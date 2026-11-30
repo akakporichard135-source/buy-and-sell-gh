@@ -1223,6 +1223,18 @@ export function hasUsableLearnMoreContent(
   return false;
 }
 
+export const HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS: string[] = [
+  "iphone",
+  "macbook-neo",
+  "apple-watch-series-12",
+  "iphone-duo",
+  "apple-home-view",
+  "gifts-they-will-love",
+  "ipad-air",
+  "macbook-air",
+  "airpods-pro-3",
+];
+
 /**
  * Returns Learn More page configurations for every product in the catalog,
  * custom campaigns, and any dynamically registered Learn More pages.

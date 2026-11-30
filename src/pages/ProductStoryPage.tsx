@@ -4,7 +4,6 @@ import { Link, useParams } from "react-router-dom";
 import { isPreviewMode } from "../admin/adminAuthorization";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { editorialStories } from "../catalog/editorialStories";
-import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import {
   fetchDraftLearnMore,
   fetchPublishedLearnMore,
@@ -32,38 +31,84 @@ import { subscribeToPublishedUpdates } from "../utils/imageVersioning";
 import "../styles/product-experience.css";
 
 export const STORY_SLUG_ALIASES: Record<string, string> = {
+  // Homepage priority aliases
+  "mac-neo": "macbook-neo",
+  "macbook-neo-13": "macbook-neo",
+  "home-view": "apple-home-view",
+  "homeview": "apple-home-view",
+  "apple-homeview": "apple-home-view",
+  "gifts": "gifts-they-will-love",
+  "gifts-theyll-love": "gifts-they-will-love",
+  "holiday-gifts": "gifts-they-will-love",
   // Mac aliases
   "macbook-air-15-m4": "macbook-air",
   "macbook-air-13-m3": "macbook-air",
+  "macbook-air-13-m4": "macbook-air",
   "macbook-air-13-m5": "macbook-air",
+  "macbook-air-15-m5": "macbook-air",
+  "macbook-air-13-inch-m4": "macbook-air",
   "macbook-air-15-inch-m4": "macbook-air",
+  "macbook-air-13-inch-m5": "macbook-air",
+  "macbook-air-15-inch-m5": "macbook-air",
   "macbook-air-13-inch-m3": "macbook-air",
   "macbook-pro-16-m4-pro-max": "macbook-pro",
   "macbook-pro-14-m4": "macbook-pro",
   "macbook-pro-14-m5": "macbook-pro",
-  "macbook-pro-16-inch-m4-pro-max": "macbook-pro",
   "macbook-pro-14-inch-m4": "macbook-pro",
+  "macbook-pro-14-inch-m5": "macbook-pro",
+  "macbook-pro-16-inch-m4-pro-max": "macbook-pro",
+  "macbook-pro-16-inch-m5-pro-m5-max": "macbook-pro",
+  "macbook-pro-14-inch-m4-pro-m4-max": "macbook-pro",
+  "imac": "mac-mini",
   // iPad aliases
   "ipad-pro-13-inch-m4": "ipad-pro",
   "ipad-pro-11-inch-m4": "ipad-pro",
+  "ipad-pro-13-inch-m5": "ipad-pro",
+  "ipad-pro-11-inch-m5": "ipad-pro",
   "ipad-air-11-inch-m4": "ipad-air",
+  "ipad-air-13-inch-m4": "ipad-air",
+  "ipad-air-11-inch-m3": "ipad-air",
+  "ipad-air-13-inch-m3": "ipad-air",
+  "ipad": "ipad-a16",
+  "ipad-11": "ipad-a16",
+  "ipad-mini": "ipad-mini-a17-pro",
+  // iPhone aliases
+  "iphone-18-pro-max": "iphone-18-pro",
+  "iphone-17-pro": "iphone-18-pro",
+  "iphone-17-pro-max": "iphone-18-pro",
+  "iphone-17e": "iphone-16e",
+  "iphone-16-plus": "iphone-16",
   // Watch aliases
   "apple-watch-ultra-2": "apple-watch-ultra-4",
+  "apple-watch-ultra-3": "apple-watch-ultra-4",
   "apple-watch-series-10": "apple-watch-series-12",
+  "apple-watch-series-11": "apple-watch-series-12",
+  "apple-watch-se": "apple-watch-se-3",
   // AirPods aliases
   "airpods-pro-2": "airpods-pro-3",
+  "airpods-4": "airpods-5",
+  "airpods-4-anc": "airpods-5",
+  "airpods-max": "airpods-max-2",
   // Accessories aliases
   "apple-magsafe-charger": "charging-and-power",
 };
 
 export function resolveStorySlug(slug: string): string {
-  if (editorialStories[slug]) return slug;
-  if (STORY_SLUG_ALIASES[slug]) return STORY_SLUG_ALIASES[slug];
-  return slug;
+  const normalized = slug.trim().toLowerCase();
+  if (editorialStories[normalized]) return normalized;
+  if (STORY_SLUG_ALIASES[normalized]) return STORY_SLUG_ALIASES[normalized];
+  return normalized;
 }
 
-export function ProductStoryPage({ family }: { family: ProductFamilyKey | "custom" }) {
-  const { slug = "" } = useParams();
+export function ProductStoryPage({
+  family,
+  forcedSlug,
+}: {
+  family: ProductFamilyKey | "custom";
+  forcedSlug?: string;
+}) {
+  const params = useParams();
+  const slug = forcedSlug || params.slug || "";
   const resolvedSlug = resolveStorySlug(slug);
   const previewActive = isPreviewMode();
   const [published, setPublished] = useState<LearnMoreContent | null>(() => {
@@ -144,13 +189,29 @@ export function ProductStoryPage({ family }: { family: ProductFamilyKey | "custo
     (published.story.slug === slug || published.story.slug === resolvedSlug);
 
   if (matchesPublished && published.kind === "editorial") {
+    const mergedStory = editorialStory
+      ? {
+          ...refreshBundledStoryAssets(published.story, editorialStory),
+          // Preserve owner hero, title, tagline, intro, CTAs, and custom sections while enriching
+          // non-Admin-editable editorial highlights, chapters, and specs from editorialStories.ts
+          highlights:
+            editorialStory.highlights.length > 0
+              ? editorialStory.highlights
+              : published.story.highlights,
+          chapters:
+            editorialStory.chapters.length > 0
+              ? editorialStory.chapters
+              : published.story.chapters,
+          information:
+            editorialStory.information?.items?.length > 0
+              ? editorialStory.information
+              : published.story.information,
+        }
+      : published.story;
+
     return (
       <MinimalEditorialProductStory
-        story={
-          editorialStory
-            ? refreshBundledStoryAssets(published.story, editorialStory)
-            : published.story
-        }
+        story={mergedStory}
         sections={published.sections}
       />
     );
@@ -160,7 +221,6 @@ export function ProductStoryPage({ family }: { family: ProductFamilyKey | "custo
     return (
       <MinimalEditorialProductStory
         story={editorialStory}
-        sections={defaultEditorialShowcases(editorialStory)}
       />
     );
   }

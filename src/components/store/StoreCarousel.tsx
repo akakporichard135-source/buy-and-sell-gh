@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { attachDragAndResizeScroll } from "../../hooks/useHorizontalCarousel";
 
 interface StoreCarouselProps {
   id?: string;
@@ -62,13 +63,16 @@ export function StoreCarousel({
   const trackRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
+  const [scrollProgress, setScrollProgress] = useState(0);
 
   const checkScroll = useCallback(() => {
     const el = trackRef.current;
     if (!el) return;
     const { scrollLeft, scrollWidth, clientWidth } = el;
+    const maxScroll = Math.max(0, scrollWidth - clientWidth);
     setCanScrollLeft(scrollLeft > 8);
     setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 8);
+    setScrollProgress(maxScroll > 8 ? Math.min(1, Math.max(0, scrollLeft / maxScroll)) : 0);
   }, []);
 
   useEffect(() => {
@@ -90,15 +94,13 @@ export function StoreCarousel({
     const mutationObserver = new MutationObserver(checkScroll);
     mutationObserver.observe(el, { childList: true, subtree: true });
 
-    const resizeObserver =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(checkScroll) : null;
-    resizeObserver?.observe(el);
+    const detachDrag = attachDragAndResizeScroll(el, checkScroll);
 
     return () => {
       el.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", checkScroll);
       mutationObserver.disconnect();
-      resizeObserver?.disconnect();
+      detachDrag();
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [checkScroll]);
@@ -165,32 +167,40 @@ export function StoreCarousel({
           </div>
         </div>
 
-        {/* Bottom-right circular < > paddles matching the uploaded reference screenshots */}
+        {/* Bottom-right circular < > paddles + subtle scroll progress bar */}
         {showControls && hasOverflow && (
           <div className="store-container">
-            <div
-              className="store-shelf-bottom-paddles"
-              role="group"
-              aria-label={controlsAriaLabel || `${regionLabel} navigation`}
-            >
-              <button
-                type="button"
-                className="store-shelf-paddle-btn"
-                onClick={() => scroll("left")}
-                disabled={!canScrollLeft}
-                aria-label={`Previous items in ${regionLabel}`}
+            <div className="store-shelf-bottom-bar">
+              <div className="store-shelf-progress-track" aria-hidden="true">
+                <div
+                  className="store-shelf-progress-fill"
+                  style={{ width: `${Math.max(18, Math.round(scrollProgress * 100))}%` }}
+                />
+              </div>
+              <div
+                className="store-shelf-bottom-paddles"
+                role="group"
+                aria-label={controlsAriaLabel || `${regionLabel} navigation`}
               >
-                <ChevronLeft size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="store-shelf-paddle-btn"
-                onClick={() => scroll("right")}
-                disabled={!canScrollRight}
-                aria-label={`Next items in ${regionLabel}`}
-              >
-                <ChevronRight size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
+                <button
+                  type="button"
+                  className="store-shelf-paddle-btn"
+                  onClick={() => scroll("left")}
+                  disabled={!canScrollLeft}
+                  aria-label={`Previous items in ${regionLabel}`}
+                >
+                  <ChevronLeft size={18} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="store-shelf-paddle-btn"
+                  onClick={() => scroll("right")}
+                  disabled={!canScrollRight}
+                  aria-label={`Next items in ${regionLabel}`}
+                >
+                  <ChevronRight size={18} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
         )}

@@ -64,6 +64,7 @@ import {
   getLearnMoreFamily,
   getLearnMoreHeroThumbnail,
   getLearnMorePublicPath,
+  HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS,
   isUnwantedAiAsset,
   listLearnMoreMedia,
   normalizeLearnMoreContent,
@@ -316,6 +317,7 @@ const FOCAL_POSITIONS = [
 
 const CATEGORY_LABELS: Record<string, string> = {
   all: "All Pages",
+  homepage9: "★ Homepage 9",
   iphone: "iPhone",
   mac: "Mac",
   ipad: "iPad",
@@ -835,8 +837,10 @@ export function AdminLearnMorePages() {
 
   // Category counts for filter pills
   const categoryCounts = useMemo(() => {
+    const homepagePrioritySet = new Set<string>(HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS);
     const counts: Record<string, number> = {
       all: allChoices.length,
+      homepage9: 0,
       iphone: 0,
       mac: 0,
       ipad: 0,
@@ -846,6 +850,9 @@ export function AdminLearnMorePages() {
       custom: 0,
     };
     for (const c of allChoices) {
+      if (homepagePrioritySet.has(c.story.slug)) {
+        counts.homepage9 += 1;
+      }
       const fam = getLearnMoreFamily(c);
       counts[fam] = (counts[fam] || 0) + 1;
     }
@@ -854,7 +861,10 @@ export function AdminLearnMorePages() {
 
   // Filtered eligible product choices
   const filteredChoices = useMemo(() => {
-    return allChoices.filter((item) => {
+    const homepagePriorityOrder = new Map<string, number>(
+      HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS.map((s, idx) => [s, idx])
+    );
+    const filtered = allChoices.filter((item) => {
       const fam = getLearnMoreFamily(item);
       const publicPath = getLearnMorePublicPath(item);
       const q = searchQuery.trim().toLowerCase();
@@ -866,8 +876,19 @@ export function AdminLearnMorePages() {
         fam.toLowerCase().includes(q);
       if (!matchesSearch) return false;
       if (categoryFilter === "all") return true;
+      if (categoryFilter === "homepage9") {
+        return homepagePriorityOrder.has(item.story.slug);
+      }
       return fam === categoryFilter;
     });
+    if (categoryFilter === "homepage9") {
+      return [...filtered].sort(
+        (a, b) =>
+          (homepagePriorityOrder.get(a.story.slug) ?? 99) -
+          (homepagePriorityOrder.get(b.story.slug) ?? 99)
+      );
+    }
+    return filtered;
   }, [allChoices, searchQuery, categoryFilter]);
 
   const handleSelectProduct = (slug: string) => {
@@ -1658,7 +1679,7 @@ export function AdminLearnMorePages() {
           </div>
 
           <div className="vlearn-category-chips" role="tablist" aria-label="Filter Learn More pages by category">
-            {(["all", "iphone", "mac", "ipad", "watch", "airpods", "accessories", "custom"] as const).map((cat) => (
+            {(["all", "homepage9", "iphone", "mac", "ipad", "watch", "airpods", "accessories", "custom"] as const).map((cat) => (
               <button
                 key={cat}
                 type="button"
@@ -1725,6 +1746,25 @@ export function AdminLearnMorePages() {
                       </div>
                       <span className="vlearn-prod-slug">{publicPath}</span>
                       <div className="vlearn-prod-badges">
+                        {(() => {
+                          const hpIdx = HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS.indexOf(
+                            slug as (typeof HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS)[number]
+                          );
+                          return hpIdx >= 0 ? (
+                            <span
+                              className="vlearn-mini-tag"
+                              style={{
+                                background: "#fef3c7",
+                                color: "#92400e",
+                                border: "1px solid #fcd34d",
+                                fontWeight: 700,
+                              }}
+                              title={`Homepage Priority #${hpIdx + 1}`}
+                            >
+                              Homepage #{hpIdx + 1}
+                            </span>
+                          ) : null;
+                        })()}
                         <span className="vlearn-mini-tag">{CATEGORY_LABELS[fam]}</span>
                         {isPub ? (
                           <span className="vlearn-mini-status is-published">Published</span>

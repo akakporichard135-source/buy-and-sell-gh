@@ -592,3 +592,44 @@ export function resolveColorGallery({
     hasDedicatedColorImages: false,
   };
 }
+
+export interface ProductColorCoverageSummary {
+  totalColors: number;
+  coveredColors: string[];
+  missingColors: string[];
+  hasAllDedicatedPhotos: boolean;
+}
+
+/**
+ * Audits which colours of a product have real dedicated colour-specific photos
+ * versus which colours still need colour photography uploaded in Admin.
+ */
+export function auditProductColorCoverage(
+  product: Product,
+  publishedGallery?: ProductBuyGallery | null
+): ProductColorCoverageSummary {
+  const colors = (product.colors || []).map((c) => c.trim()).filter(Boolean);
+  const coveredColors: string[] = [];
+  const missingColors: string[] = [];
+
+  for (const color of colors) {
+    const resolved = resolveColorGallery({
+      product,
+      slug: product.slug,
+      selectedColor: color,
+      publishedGallery,
+    });
+    if (resolved.hasDedicatedColorImages && resolved.images.length > 0) {
+      coveredColors.push(color);
+    } else {
+      missingColors.push(color);
+    }
+  }
+
+  return {
+    totalColors: colors.length,
+    coveredColors,
+    missingColors,
+    hasAllDedicatedPhotos: colors.length > 0 && missingColors.length === 0,
+  };
+}

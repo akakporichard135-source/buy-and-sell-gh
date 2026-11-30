@@ -3367,7 +3367,7 @@ export function AdminPromotionsPage() {
       {/* 5. MEDIA LIBRARY PICKER MODAL */}
       {mediaPickerTarget && (
         <div className="fixed inset-0 z-60 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-4xl max-h-[85vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+          <div className="bg-white w-[96vw] max-w-[1440px] h-[88vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
             <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <span className="text-xs font-bold text-slate-800">Select Promotional Artwork from Media Library</span>
               <button

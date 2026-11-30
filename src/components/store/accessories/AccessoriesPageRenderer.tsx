@@ -23,6 +23,7 @@ import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import "../../../styles/accessories-page.css";
 
 interface AccessoriesPageRendererProps {
@@ -95,9 +96,11 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
     syncWhyScroll();
     const t = window.setTimeout(syncWhyScroll, 300);
     window.addEventListener("resize", syncWhyScroll);
+    const detachWhy = attachDragAndResizeScroll(whyTrackRef.current, syncWhyScroll);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener("resize", syncWhyScroll);
+      detachWhy();
     };
   }, [visibleWhyCards.length]);
 

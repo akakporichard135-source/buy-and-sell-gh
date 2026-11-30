@@ -20,6 +20,7 @@ import { resolveCatalogueProductImage, resolveProductImage } from "../../../util
 import { compareMacbooksNewest } from "../../../utils/productPresentation";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
 import { whatsappUrl } from "../../../utils/whatsapp";
+import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import { MacFinderModal } from "./MacFinderModal";
 import "../../../styles/mac-page.css";
 
@@ -128,10 +129,12 @@ function useHorizontalCarousel(deps: unknown[] = []) {
     const onResize = () => syncScrollState();
     el.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
+    const detachDrag = attachDragAndResizeScroll(el, syncScrollState);
     return () => {
       cancelAnimationFrame(raf);
       el.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
+      detachDrag();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncScrollState, ...deps]);

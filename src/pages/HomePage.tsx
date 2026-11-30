@@ -83,25 +83,126 @@ function resolveCssObjectPosition(pos?: string): string {
   }
 }
 
+function sanitizeHomepageActionPath(rawTo?: string, fallback = "/store"): string {
+  const trimmed = (rawTo || "").trim();
+  if (!trimmed) return fallback;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("/") && !/\s/.test(trimmed)) return trimmed;
+  // Normalize missing leading slash on valid internal slugs (e.g. "learn-more/iphone")
+  if (!/\s/.test(trimmed) && /^[a-z0-9/_-]+$/i.test(trimmed)) {
+    return `/${trimmed.replace(/^\/+/, "")}`;
+  }
+  return fallback;
+}
+
 function normalizeHomepageCampaign(campaign: Campaign): Campaign {
+  let next: Campaign = {
+    ...campaign,
+    title: typeof campaign.title === "string" ? campaign.title.trim() : campaign.title,
+  };
+
   if (
-    (campaign.id === "iphone-18-pro" && !campaign.image && campaign.mediaMode !== "video") ||
-    campaign.image?.includes("1792586241422-iphone-18-pro-the-new-features-you-should-try-1.jpg") ||
-    campaign.image === "/products/homepage/iphone-18-pro-hero.webp" ||
-    campaign.image === "/products/homepage/iphone-18-pro-hero.jpg"
+    (next.id === "iphone-18-pro" && !next.image && next.mediaMode !== "video") ||
+    next.image?.includes("1792586241422-iphone-18-pro-the-new-features-you-should-try-1.jpg") ||
+    next.image === "/products/homepage/iphone-18-pro-hero.webp" ||
+    next.image === "/products/homepage/iphone-18-pro-hero.jpg"
   ) {
-    return {
-      ...campaign,
+    next = {
+      ...next,
       image: "/products/homepage/iphone-18-pro-hero-2x.webp",
       mobileImage:
-        campaign.mobileImage &&
-        !campaign.mobileImage.includes("1792004900948-iphone-18-promax-1.jpg") &&
-        campaign.mobileImage !== "/products/homepage/iphone-18-pro-hero-mobile.webp"
-          ? campaign.mobileImage
+        next.mobileImage &&
+        !next.mobileImage.includes("1792004900948-iphone-18-promax-1.jpg") &&
+        next.mobileImage !== "/products/homepage/iphone-18-pro-hero-mobile.webp"
+          ? next.mobileImage
           : "/products/homepage/iphone-18-pro-hero-mobile.jpg",
     };
   }
-  return campaign;
+
+  const titleLower = (next.title || "").toLowerCase();
+
+  // Fix live broken/placeholder CTA destinations without altering owner images, layout, or copy
+  if (titleLower === "mac neo" || titleLower === "macbook neo") {
+    const primaryLabel = (next.primary?.label || "").toLowerCase();
+    const secondaryLabel = (next.secondary?.label || "").toLowerCase();
+    next = {
+      ...next,
+      primary: {
+        label: next.primary?.label || "Buy",
+        to: sanitizeHomepageActionPath(
+          next.primary?.to,
+          primaryLabel.includes("learn") ? "/mac/macbook-neo" : "/shop/buy-mac/macbook-neo"
+        ),
+      },
+      secondary: next.secondary
+        ? {
+            label: next.secondary.label,
+            to: sanitizeHomepageActionPath(
+              next.secondary.to,
+              secondaryLabel.includes("buy") ? "/shop/buy-mac/macbook-neo" : "/mac/macbook-neo"
+            ),
+          }
+        : { label: "Learn more", to: "/mac/macbook-neo" },
+    };
+  } else if (titleLower.includes("home view") || titleLower.includes("homeview")) {
+    const primaryLabel = (next.primary?.label || "").toLowerCase();
+    const secondaryLabel = (next.secondary?.label || "").toLowerCase();
+    next = {
+      ...next,
+      primary: {
+        label: next.primary?.label || "Learn more",
+        to: sanitizeHomepageActionPath(
+          next.primary?.to,
+          primaryLabel.includes("buy")
+            ? "/pre-order?device=Apple%20HomeView"
+            : "/learn-more/apple-home-view"
+        ),
+      },
+      secondary: next.secondary
+        ? {
+            label: next.secondary.label,
+            to: sanitizeHomepageActionPath(
+              next.secondary.to,
+              secondaryLabel.includes("learn")
+                ? "/learn-more/apple-home-view"
+                : "/pre-order?device=Apple%20HomeView"
+            ),
+          }
+        : { label: "Buy", to: "/pre-order?device=Apple%20HomeView" },
+    };
+  } else if (titleLower.includes("gifts")) {
+    next = {
+      ...next,
+      primary: {
+        label: next.primary?.label || "Shop Gifts",
+        to: sanitizeHomepageActionPath(next.primary?.to, "/store"),
+      },
+      secondary: next.secondary?.label
+        ? {
+            label: next.secondary.label,
+            to: sanitizeHomepageActionPath(next.secondary.to, "/learn-more/gifts-they-will-love"),
+          }
+        : { label: "Learn more", to: "/learn-more/gifts-they-will-love" },
+    };
+  } else {
+    next = {
+      ...next,
+      primary: {
+        label: next.primary?.label || "",
+        to: sanitizeHomepageActionPath(next.primary?.to, "/store"),
+      },
+      ...(next.secondary
+        ? {
+            secondary: {
+              label: next.secondary.label,
+              to: sanitizeHomepageActionPath(next.secondary.to, "/store"),
+            },
+          }
+        : {}),
+    };
+  }
+
+  return next;
 }
 
 function withPublishedProductAction(campaign: Campaign, products: Product[]): Campaign {

@@ -31,6 +31,7 @@ import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import "../../../styles/airpods-page.css";
 
 interface AirpodsPageRendererProps {
@@ -91,9 +92,11 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
     syncFeatureScroll();
     const timer = window.setTimeout(syncFeatureScroll, 300);
     window.addEventListener("resize", syncFeatureScroll);
+    const detachFeature = attachDragAndResizeScroll(featureTrackRef.current, syncFeatureScroll);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("resize", syncFeatureScroll);
+      detachFeature();
     };
   }, [visibleFeatureCards.length]);
 

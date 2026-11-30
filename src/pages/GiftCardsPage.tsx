@@ -17,7 +17,11 @@ export function GiftCardsPage() {
   const subtitle =
     visaCard?.subtitle ||
     "Send details for review. Buy & Sell GH confirms accepted card types and value before any next step.";
-  const image = visaCard?.image || defaultVisaCardCampaign;
+  const rawImage = visaCard?.image?.trim() || "";
+  const image =
+    !rawImage || rawImage.startsWith("/assets/homepage/")
+      ? defaultVisaCardCampaign
+      : rawImage;
   const sideCardHeading = visaCard?.sideCardHeading || "No rate promise online";
   const sideCardText =
     visaCard?.sideCardText ||

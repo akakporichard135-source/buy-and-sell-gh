@@ -1,21 +1,21 @@
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUpDown,
   Check,
   CheckCircle2,
+  CloudUpload,
   Copy,
   Edit3,
   ExternalLink,
   Eye,
-  Filter,
   FolderMinus,
+  Grid,
   Image as ImageIcon,
-  Maximize2,
-  Plus,
+  LayoutGrid,
   RefreshCw,
   Search,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -30,6 +30,22 @@ interface AdminMediaLibraryProps {
   isPicker?: boolean;
 }
 
+type SortMode = "newest" | "name-asc" | "category" | "in-use";
+type GridDensity = "comfortable" | "compact";
+
+const CATEGORIES: Array<{ id: string; label: string }> = [
+  { id: "all", label: "All Assets" },
+  { id: "hero", label: "Hero Banners" },
+  { id: "storefront", label: "Storefront & Tiles" },
+  { id: "product", label: "Product Imagery" },
+  { id: "flyer", label: "Service Flyers" },
+  { id: "brand", label: "Brand & Logos" },
+  { id: "other", label: "Other" },
+];
+
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MIME_REGEX = /^image\/(jpeg|png|webp|avif)$/;
+
 export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibraryProps) {
   const {
     media,
@@ -38,30 +54,42 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
     settings,
     uploadMedia,
     updateMedia,
-    deleteMedia,
     removeFromLibrary,
     deletePermanently,
   } = useCms();
+
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("newest");
+  const [density, setDensity] = useState<GridDensity>("comfortable");
+
+  // Upload & drag-drop queue state
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    current: number;
+    total: number;
+    filename: string;
+  } | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
   const [selectedAsset, setSelectedAsset] = useState<MediaItem | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // New upload state
-  const [uploadCategory, setUploadCategory] = useState<MediaItem["category"]>("hero");
+  // Upload options
+  const [uploadCategory, setUploadCategory] = useState<MediaItem["category"]>(
+    isPicker ? "storefront" : "hero"
+  );
   const [customTitle, setCustomTitle] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pickerUploadRef = useRef<HTMLInputElement>(null);
 
   // Edit / Replace asset state
   const [editingAsset, setEditingAsset] = useState<MediaItem | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editAlt, setEditAlt] = useState("");
   const [editCategory, setEditCategory] = useState<MediaItem["category"]>("other");
-  const [editFit, setEditFit] = useState<"cover" | "contain">("cover");
+  const [editFit, setEditFit] = useState<"cover" | "contain">("contain");
   const [editPosition, setEditPosition] = useState<"center" | "top" | "bottom">("center");
   const [replacementFile, setReplacementFile] = useState<File | null>(null);
   const [replacementPreview, setReplacementPreview] = useState<string | null>(null);
@@ -76,65 +104,143 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
   const [deleteError, setDeleteError] = useState("");
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
-  const categories = [
-    { id: "all", label: "All Assets" },
-    { id: "hero", label: "Hero Banners" },
-    { id: "storefront", label: "Storefront & Tiles" },
-    { id: "flyer", label: "Service Flyers" },
-    { id: "product", label: "Product Imagery" },
-    { id: "brand", label: "Brand & Logos" },
-    { id: "other", label: "Other" },
-  ];
+  // Precompute usage counts once per CMS state change so cards & sorting stay fast
+  const usageMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getMediaAssetUsages>>();
+    for (const item of media) {
+      map.set(item.id, getMediaAssetUsages(item, homepage, departments, settings));
+    }
+    return map;
+  }, [media, homepage, departments, settings]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: media.length };
+    for (const item of media) {
+      counts[item.category] = (counts[item.category] || 0) + 1;
+    }
+    return counts;
+  }, [media]);
 
   const filteredMedia = useMemo(() => {
-    return media.filter((item) => {
-      const matchesCategory =
-        activeCategory === "all" || item.category === activeCategory;
-      const terms = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
-      const matchesSearch =
-        terms.length === 0 ||
-        terms.every(
-          (t) =>
-            item.title.toLowerCase().includes(t) ||
-            item.filename.toLowerCase().includes(t) ||
-            item.alt.toLowerCase().includes(t)
-        );
-      return matchesCategory && matchesSearch;
+    const terms = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const list = media.filter((item) => {
+      const matchesCategory = activeCategory === "all" || item.category === activeCategory;
+      if (!matchesCategory) return false;
+      if (terms.length === 0) return true;
+      return terms.every(
+        (t) =>
+          item.title.toLowerCase().includes(t) ||
+          item.filename.toLowerCase().includes(t) ||
+          (item.alt || "").toLowerCase().includes(t) ||
+          item.category.toLowerCase().includes(t)
+      );
     });
-  }, [media, activeCategory, searchQuery]);
+
+    if (sortMode === "name-asc") {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    if (sortMode === "category") {
+      return [...list].sort(
+        (a, b) => a.category.localeCompare(b.category) || a.title.localeCompare(b.title)
+      );
+    }
+    if (sortMode === "in-use") {
+      return [...list].sort((a, b) => {
+        const aUse = usageMap.get(a.id)?.length || 0;
+        const bUse = usageMap.get(b.id)?.length || 0;
+        if (bUse !== aUse) return bUse - aUse;
+        return a.title.localeCompare(b.title);
+      });
+    }
+    return list;
+  }, [media, activeCategory, searchQuery, sortMode, usageMap]);
 
   const deleteUsages = useMemo(() => {
     if (!deleteConfirm) return [];
-    return getMediaAssetUsages(deleteConfirm, homepage, departments, settings);
-  }, [deleteConfirm, homepage, departments, settings]);
+    return usageMap.get(deleteConfirm.id) || [];
+  }, [deleteConfirm, usageMap]);
 
-  const handleFileChange = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const file = files[0];
+  const selectedAssetUsages = useMemo(() => {
+    if (!selectedAsset) return [];
+    return usageMap.get(selectedAsset.id) || [];
+  }, [selectedAsset, usageMap]);
 
-    const maxBytes = 5 * 1024 * 1024;
-    if (file.size > maxBytes) {
-      setUploadError(`"${file.name}" exceeds 5MB limit. Please upload an optimized image.`);
-      return;
+  const handleUploadFiles = async (fileList: FileList | File[] | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+
+    const validFiles: File[] = [];
+    const rejected: string[] = [];
+
+    for (const file of files) {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        rejected.push(`"${file.name}" exceeds the 5MB limit`);
+      } else if (!file.type.match(ALLOWED_MIME_REGEX)) {
+        rejected.push(`"${file.name}" is not a JPG, PNG, WebP, or AVIF image`);
+      } else {
+        validFiles.push(file);
+      }
     }
 
-    if (!file.type.match(/^image\/(jpeg|png|webp|avif)$/)) {
-      setUploadError("Only JPG, PNG, WebP, and AVIF images are supported.");
+    if (rejected.length > 0 && validFiles.length === 0) {
+      setUploadError(rejected.join("; ") + ".");
       return;
     }
 
     setUploading(true);
-    setUploadError("");
+    setUploadError(rejected.length > 0 ? `Skipped: ${rejected.join("; ")}.` : "");
+    const uploadedItems: MediaItem[] = [];
+
     try {
-      const newItem = await uploadMedia(file, uploadCategory, customTitle.trim() || undefined);
-      setSuccessMessage(`Successfully uploaded "${newItem.title}" to media library.`);
+      for (let i = 0; i < validFiles.length; i += 1) {
+        const file = validFiles[i];
+        setUploadProgress({ current: i + 1, total: validFiles.length, filename: file.name });
+        const titleForFile =
+          validFiles.length === 1 && customTitle.trim()
+            ? customTitle.trim()
+            : file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+        const item = await uploadMedia(file, uploadCategory, titleForFile);
+        uploadedItems.push(item);
+      }
+
       setCustomTitle("");
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setTimeout(() => setSuccessMessage(""), 4000);
+
+      if (uploadedItems.length === 1) {
+        setSuccessMessage(`Uploaded "${uploadedItems[0].title}" to Supabase Media Library.`);
+        if (isPicker && onSelect) {
+          onSelect(uploadedItems[0]);
+        }
+      } else if (uploadedItems.length > 1) {
+        setSuccessMessage(`Uploaded ${uploadedItems.length} images to Supabase Media Library.`);
+      }
+      setTimeout(() => setSuccessMessage(""), 4500);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Failed to upload image asset.");
     } finally {
       setUploading(false);
+      setUploadProgress(null);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDraggingOver) setIsDraggingOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      void handleUploadFiles(e.dataTransfer.files);
     }
   };
 
@@ -143,7 +249,7 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
     setEditTitle(item.title);
     setEditAlt(item.alt || "");
     setEditCategory(item.category);
-    setEditFit((item.fit as "cover" | "contain") || "cover");
+    setEditFit((item.fit as "cover" | "contain") || "contain");
     setEditPosition((item.position as "center" | "top" | "bottom") || "center");
     setReplacementFile(null);
     setReplacementPreview(null);
@@ -153,12 +259,11 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
   const handleReplacementFileChange = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
-    const maxBytes = 5 * 1024 * 1024;
-    if (file.size > maxBytes) {
+    if (file.size > MAX_UPLOAD_BYTES) {
       setEditError(`"${file.name}" exceeds 5MB limit. Please select a smaller optimized image.`);
       return;
     }
-    if (!file.type.match(/^image\/(jpeg|png|webp|avif)$/)) {
+    if (!file.type.match(ALLOWED_MIME_REGEX)) {
       setEditError("Only JPG, PNG, WebP, and AVIF images are supported.");
       return;
     }
@@ -185,7 +290,7 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
         replacementFile || undefined
       );
 
-      setSuccessMessage(`Successfully saved changes for "${updated.title}" to Supabase.`);
+      setSuccessMessage(`Saved changes for "${updated.title}" to Supabase.`);
       if (selectedAsset?.id === editingAsset.id) {
         setSelectedAsset(updated);
       }
@@ -245,16 +350,23 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
       if (selectedAsset?.id === deleteConfirm.id) setSelectedAsset(null);
       setTimeout(() => setSuccessMessage(""), 4500);
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Failed to permanently delete media asset.");
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to permanently delete media asset."
+      );
     } finally {
       setIsDeleting(false);
       setIsDeletingAction(null);
     }
   };
 
+  const gridClass =
+    density === "comfortable"
+      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
+      : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5";
+
   return (
-    <div className="space-y-6">
-      {/* 1. Header Card */}
+    <div className="space-y-5" data-testid="admin-media-library">
+      {/* 1. Standalone Header Card */}
       {!isPicker && (
         <div className="admin-header-card">
           <div>
@@ -263,12 +375,14 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                 Digital Asset Management
               </span>
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-slate-300" />
-              <span className="text-xs font-semibold text-slate-500">Supabase Managed Media</span>
+              <span className="text-xs font-semibold text-slate-500">
+                {media.length} Assets &bull; Supabase Managed Storage
+              </span>
             </div>
-            <h2>Media Library &amp; Asset Control</h2>
+            <h2>Media Library &amp; Asset Studio</h2>
             <p>
-              Upload, preview, edit, replace, and organize images across homepage heroes, promotional tiles,
-              storefront categories, and service flyers without touching code.
+              Drag and drop new images, browse large previews, inspect live usages across the site,
+              or replace artwork in-place while preserving every existing storage URL.
             </p>
           </div>
 
@@ -279,178 +393,314 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
               className="admin-btn admin-btn-primary"
             >
               <Upload size={16} />
-              <span>Upload New Asset</span>
+              <span>Upload Images</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Messages */}
+      {/* Status & Validation Feedback */}
       {successMessage && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 size={16} />
-          <span>{successMessage}</span>
-        </div>
-      )}
-
-      {uploadError && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
-          <AlertCircle size={16} />
-          <span>{uploadError}</span>
-        </div>
-      )}
-
-      {/* Quick Upload directly in picker mode */}
-      {isPicker && (
-        <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <span className="text-xs font-bold text-amber-950 block">Pick an Image or Upload Directly</span>
-            <span className="text-[0.7rem] text-amber-800">
-              Select any asset below to assign it immediately, or upload a new photo directly from your computer.
-            </span>
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="shrink-0" />
+            <span>{successMessage}</span>
           </div>
-          <input
-            ref={pickerUploadRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
-            className="hidden"
-            onChange={async (e) => {
-              const files = e.target.files;
-              if (!files || files.length === 0) return;
-              const file = files[0];
-              setUploading(true);
-              setUploadError("");
-              try {
-                const item = await uploadMedia(file, "storefront", file.name.replace(/\.[^.]+$/, ""));
-                setSuccessMessage(`Uploaded "${item.title}".`);
-                if (onSelect) onSelect(item);
-              } catch (err) {
-                setUploadError(err instanceof Error ? err.message : "Failed to upload file.");
-              } finally {
-                setUploading(false);
-              }
-            }}
-          />
           <button
             type="button"
-            disabled={uploading}
-            onClick={() => pickerUploadRef.current?.click()}
-            className="px-3.5 py-2 rounded-lg bg-[#d4af37] hover:bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition shadow-sm disabled:opacity-50"
+            onClick={() => setSuccessMessage("")}
+            className="text-emerald-600 hover:text-emerald-900"
+            aria-label="Dismiss message"
           >
-            <Upload size={14} />
-            <span>{uploading ? "Uploading to Supabase..." : "Upload from Computer & Select"}</span>
+            <X size={14} />
           </button>
         </div>
       )}
 
-      {/* Upload Box (Standard view) */}
-      {!isPicker && (
-        <div className="admin-card space-y-4">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <Upload size={17} className="text-[#d4af37]" />
-              <h3 className="font-bold text-slate-900 text-sm">Upload Image to Supabase Storage</h3>
+      {uploadError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} className="shrink-0" />
+            <span>{uploadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUploadError("")}
+            className="text-rose-600 hover:text-rose-900"
+            aria-label="Dismiss error"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* 2. Interactive Drag-and-Drop Upload Zone (Both Standalone & Picker Mode) */}
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`rounded-2xl border-2 border-dashed transition-all ${
+          isDraggingOver
+            ? "border-[#d4af37] bg-amber-50/80 shadow-inner"
+            : "border-slate-200 bg-slate-50/70 hover:border-slate-300"
+        } ${isPicker ? "p-3.5" : "p-5"}`}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple={!isPicker}
+          accept="image/jpeg,image/png,image/webp,image/avif"
+          className="hidden"
+          onChange={(e) => void handleUploadFiles(e.target.files)}
+        />
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition ${
+                isDraggingOver
+                  ? "bg-[#d4af37] text-white"
+                  : "bg-white border border-slate-200 text-[#b4830c]"
+              }`}
+            >
+              <CloudUpload size={20} />
             </div>
-            <span className="text-xs text-slate-400">Max size: 5MB &bull; JPEG, PNG, WebP, AVIF</span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900">
+                {isDraggingOver
+                  ? "Drop images to upload directly to Supabase Storage"
+                  : isPicker
+                  ? "Drag & drop an image here to upload and select immediately"
+                  : "Drag & drop one or multiple images here, or browse from your computer"}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Supports JPG, PNG, WebP, and AVIF &bull; Up to 5MB per file
+              </p>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Asset Placement Category</label>
-              <select
-                value={uploadCategory}
-                onChange={(e) => setUploadCategory(e.target.value as MediaItem["category"])}
-                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
-              >
-                <option value="hero">Hero Carousel Banners</option>
-                <option value="storefront">Storefront / Promo Tiles</option>
-                <option value="flyer">Service Flyers (Repairs, Trade-in)</option>
-                <option value="product">Product Photography</option>
-                <option value="brand">Brand Logo &amp; Shop Banners</option>
-                <option value="other">General / Other</option>
-              </select>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              value={uploadCategory}
+              onChange={(e) => setUploadCategory(e.target.value as MediaItem["category"])}
+              aria-label="Upload placement category"
+              className="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+            >
+              <option value="hero">Hero Banners</option>
+              <option value="storefront">Storefront &amp; Tiles</option>
+              <option value="product">Product Imagery</option>
+              <option value="flyer">Service Flyers</option>
+              <option value="brand">Brand &amp; Logos</option>
+              <option value="other">Other</option>
+            </select>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Asset Title (Optional)</label>
+            {!isPicker && (
               <input
                 type="text"
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder="e.g. iPad Air Promo Tile"
-                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                placeholder="Optional asset title..."
+                className="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs w-44"
+              />
+            )}
+
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="px-4 py-2 rounded-lg bg-[#d4af37] hover:bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm disabled:opacity-50"
+            >
+              {uploading ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />}
+              <span>
+                {uploading
+                  ? "Uploading..."
+                  : isPicker
+                  ? "Upload & Select"
+                  : "Browse Computer"}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Live Upload Progress Bar */}
+        {uploadProgress && (
+          <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
+              <span className="truncate">
+                Uploading {uploadProgress.current} of {uploadProgress.total}:{" "}
+                <strong className="text-slate-900">{uploadProgress.filename}</strong>
+              </span>
+              <span>
+                {Math.round((uploadProgress.current / Math.max(1, uploadProgress.total)) * 100)}%
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
+              <div
+                className="h-full bg-[#d4af37] transition-all duration-300"
+                style={{
+                  width: `${Math.round(
+                    (uploadProgress.current / Math.max(1, uploadProgress.total)) * 100
+                  )}%`,
+                }}
               />
             </div>
+          </div>
+        )}
+      </div>
 
-            <div className="flex items-end">
+      {/* 3. Rich Filter, Search, Sort & Density Toolbar */}
+      <div className="space-y-3">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          {/* Category Pills with Counts */}
+          <div className="overflow-x-auto scrollbar-none pb-1 xl:pb-0">
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 min-w-max">
+              {CATEGORIES.map((c) => {
+                const count = categoryCounts[c.id] || 0;
+                const active = activeCategory === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveCategory(c.id)}
+                    className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                      active
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <span>{c.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                        active ? "bg-amber-100 text-amber-900" : "bg-slate-200/80 text-slate-600"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Search + Sort + Grid Density */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:flex-none sm:w-64">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
               <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                className="hidden"
-                onChange={(e) => handleFileChange(e.target.files)}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search title, filename, or alt..."
+                className="w-full pl-9 pr-8 py-2 rounded-lg border border-slate-200 bg-white text-xs"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs">
+              <ArrowUpDown size={13} className="text-slate-400 shrink-0" />
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                aria-label="Sort media assets"
+                className="bg-transparent font-semibold text-slate-700 focus:outline-none text-xs"
+              >
+                <option value="newest">Newest First</option>
+                <option value="name-asc">Name (A → Z)</option>
+                <option value="category">Category</option>
+                <option value="in-use">In Use First</option>
+              </select>
+            </div>
+
+            <div
+              className="flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200"
+              role="group"
+              aria-label="Preview size"
+            >
               <button
                 type="button"
-                disabled={uploading}
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full p-2.5 rounded-lg bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50"
+                onClick={() => setDensity("comfortable")}
+                className={`px-2 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 transition ${
+                  density === "comfortable"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+                title="Large previews"
               >
-                <Upload size={15} />
-                <span>{uploading ? "Uploading to Supabase..." : "Select Image from Computer"}</span>
+                <LayoutGrid size={13} />
+                <span className="hidden sm:inline">Large</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDensity("compact")}
+                className={`px-2 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 transition ${
+                  density === "compact"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+                title="Compact grid"
+              >
+                <Grid size={13} />
+                <span className="hidden sm:inline">Compact</span>
               </button>
             </div>
           </div>
         </div>
-      )}
 
-      {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        {/* Category Pills */}
-        <div className="overflow-x-auto scrollbar-none pb-1 sm:pb-0">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 min-w-max">
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setActiveCategory(c.id)}
-                className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  activeCategory === c.id
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Search */}
-        <div className="relative w-full sm:w-64">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search assets..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-          />
+        <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
+          <span>
+            Showing <strong className="text-slate-800">{filteredMedia.length}</strong> of{" "}
+            <strong className="text-slate-800">{media.length}</strong> media assets
+          </span>
+          {(activeCategory !== "all" || searchQuery) && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveCategory("all");
+                setSearchQuery("");
+              }}
+              className="font-bold text-[#9a6f08] hover:underline"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Asset Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+      {/* 4. Spacious Asset Grid */}
+      <div className={gridClass}>
         {filteredMedia.map((item) => {
-          const cardUsages = getMediaAssetUsages(item, homepage, departments, settings);
+          const cardUsages = usageMap.get(item.id) || [];
           const isCardInUse = cardUsages.length > 0;
+          const previewFit =
+            (item.fit as "cover" | "contain" | undefined) ||
+            (item.category === "brand" || item.category === "flyer" || item.category === "product"
+              ? "contain"
+              : "cover");
+
           return (
             <div
               key={item.id}
-              className="group relative rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between"
+              className="group relative rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm hover:shadow-md hover:border-amber-300/80 transition flex flex-col justify-between"
             >
-              {/* Image Preview Container */}
-              <div className="aspect-[4/3] bg-slate-100 relative overflow-hidden flex items-center justify-center p-1">
+              {/* Crisp Studio Image Frame */}
+              <div
+                className={`aspect-[4/3] bg-slate-50 relative overflow-hidden flex items-center justify-center ${
+                  previewFit === "contain" ? "p-2.5" : ""
+                } cursor-pointer`}
+                onClick={() => (isPicker && onSelect ? onSelect(item) : setSelectedAsset(item))}
+              >
                 {!imgErrors[item.id] ? (
                   <img
                     src={item.url}
@@ -458,64 +708,72 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                     loading="lazy"
                     onError={() => setImgErrors((prev) => ({ ...prev, [item.id]: true }))}
                     style={{
-                      objectFit:
-                        (item.fit as any) ||
-                        (item.category === "brand" || item.category === "flyer"
-                          ? "contain"
-                          : "cover"),
+                      objectFit: previewFit,
                       objectPosition: item.position || "center",
                     }}
-                    className="w-full h-full max-h-full max-w-full"
+                    className="w-full h-full max-h-full max-w-full transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                 ) : (
-                  <div className="flex flex-col items-center justify-center text-slate-400 p-2 text-center">
-                    <ImageIcon size={24} className="mb-1 opacity-50" />
-                    <span className="text-[0.65rem] font-semibold text-slate-500 truncate max-w-full">
+                  <div className="flex flex-col items-center justify-center text-slate-400 p-3 text-center">
+                    <ImageIcon size={28} className="mb-1 opacity-50" />
+                    <span className="text-[0.7rem] font-semibold text-slate-500 truncate max-w-full">
                       Preview unavailable
                     </span>
                   </div>
                 )}
-                <div className="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
-                  <span className="px-2 py-0.5 rounded-full bg-slate-900/75 backdrop-blur-sm text-[0.65rem] font-bold text-white uppercase tracking-wider">
+
+                {/* Top Status Badges */}
+                <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1 pointer-events-none">
+                  <span className="px-2 py-0.5 rounded-full bg-slate-900/80 backdrop-blur-sm text-[10px] font-bold text-white uppercase tracking-wider">
                     {item.category}
                   </span>
                   {isCardInUse && (
                     <span
-                      className="px-1.5 py-0.5 rounded-full bg-emerald-600/90 backdrop-blur-sm text-[0.6rem] font-bold text-white flex items-center gap-0.5 shadow-sm"
-                      title={`Active in ${cardUsages.length} website locations`}
+                      className="px-2 py-0.5 rounded-full bg-emerald-600/90 backdrop-blur-sm text-[10px] font-bold text-white flex items-center gap-1 shadow-sm"
+                      title={`Active in ${cardUsages.length} website location(s)`}
                     >
-                      <ShieldCheck size={10} />
-                      <span>In Use</span>
+                      <ShieldCheck size={11} />
+                      <span>In Use ({cardUsages.length})</span>
                     </span>
                   )}
                 </div>
 
-                {/* Hover Overlay Actions */}
-                <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 p-2">
+                {/* Desktop Hover Overlay */}
+                <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 p-2">
                   {isPicker && onSelect ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item)}
-                      className="px-3 py-1.5 rounded-lg bg-[#d4af37] text-white hover:bg-white hover:text-slate-900 text-xs font-bold transition shadow flex items-center gap-1"
-                      title="Select this image"
-                    >
-                      <Check size={14} />
-                      <span>Select</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelect(item);
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-[#d4af37] text-white hover:bg-white hover:text-slate-900 text-xs font-bold transition shadow flex items-center gap-1.5"
+                      >
+                        <Check size={14} />
+                        <span>Select Image</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedAsset(item);
+                        }}
+                        aria-label="Inspect full preview"
+                        className="p-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 transition shadow"
+                        title="Inspect full size"
+                      >
+                        <Eye size={15} />
+                      </button>
+                    </>
                   ) : (
                     <>
                       <button
                         type="button"
-                        onClick={() => handleOpenEdit(item)}
-                        aria-label="Edit or replace asset"
-                        className="p-2 rounded-full bg-white text-slate-900 hover:bg-[#d4af37] hover:text-white transition shadow"
-                        title="Edit / Replace Image"
-                      >
-                        <Edit3 size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedAsset(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedAsset(item);
+                        }}
                         aria-label="Inspect asset"
                         className="p-2 rounded-full bg-white text-slate-900 hover:bg-[#d4af37] hover:text-white transition shadow"
                         title="Inspect details"
@@ -524,55 +782,104 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleCopyUrl(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenEdit(item);
+                        }}
+                        aria-label="Edit or replace asset"
+                        className="p-2 rounded-full bg-white text-slate-900 hover:bg-[#d4af37] hover:text-white transition shadow"
+                        title="Edit / Replace Image"
+                      >
+                        <Edit3 size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCopyUrl(item);
+                        }}
                         aria-label="Copy public URL"
                         className="p-2 rounded-full bg-white text-slate-900 hover:bg-[#d4af37] hover:text-white transition shadow"
                         title="Copy URL"
                       >
-                        {copiedId === item.id ? <Check size={15} className="text-emerald-600" /> : <Copy size={15} />}
+                        {copiedId === item.id ? (
+                          <Check size={15} className="text-emerald-600" />
+                        ) : (
+                          <Copy size={15} />
+                        )}
                       </button>
                     </>
                   )}
                 </div>
               </div>
 
-              {/* Asset Metadata */}
-              <div className="p-3 border-t border-slate-100 space-y-1">
-                <h4 className="text-xs font-bold text-slate-900 truncate" title={item.title}>
-                  {item.title}
-                </h4>
-                <p className="text-[0.68rem] text-slate-400 truncate" title={item.filename}>
-                  {item.filename}
-                </p>
+              {/* Clean Card Footer (Always Accessible on Touch & Desktop) */}
+              <div className="p-3 border-t border-slate-100 space-y-2 bg-white">
+                <div className="min-w-0">
+                  <h4
+                    className="text-xs font-bold text-slate-900 truncate"
+                    title={item.title}
+                  >
+                    {item.title}
+                  </h4>
+                  <p
+                    className="text-[11px] text-slate-400 truncate font-mono"
+                    title={item.filename}
+                  >
+                    {item.filename}
+                  </p>
+                </div>
 
-                <div className="pt-2 flex items-center justify-between">
+                <div className="pt-1 flex items-center justify-between gap-2">
                   {isPicker && onSelect ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item)}
-                      className="w-full py-1.5 rounded bg-[#d4af37] hover:bg-slate-900 text-white text-[0.7rem] font-bold transition flex items-center justify-center gap-1"
-                    >
-                      <Check size={12} />
-                      <span>Select for Slot</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onSelect(item)}
+                        className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#d4af37] hover:bg-slate-900 text-white text-xs font-bold transition flex items-center justify-center gap-1"
+                      >
+                        <Check size={13} />
+                        <span>Select</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAsset(item)}
+                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition"
+                        title="Preview full image"
+                      >
+                        <Eye size={13} />
+                      </button>
+                    </>
                   ) : (
                     <>
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(item)}
-                        className="text-[0.7rem] font-bold text-[#d4af37] hover:text-slate-900 flex items-center gap-1 transition"
+                        className="text-xs font-bold text-[#9a6f08] hover:text-slate-900 flex items-center gap-1 transition"
                       >
                         <Edit3 size={12} />
                         <span>Edit / Replace</span>
                       </button>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAsset(item)}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition"
+                          title="Inspect asset details"
+                        >
+                          <Eye size={13} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleCopyUrl(item)}
-                          className="text-[0.7rem] font-semibold text-slate-400 hover:text-slate-700 transition"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition"
                           title="Copy URL"
                         >
-                          {copiedId === item.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                          {copiedId === item.id ? (
+                            <Check size={13} className="text-emerald-600" />
+                          ) : (
+                            <Copy size={13} />
+                          )}
                         </button>
                         <button
                           type="button"
@@ -580,14 +887,14 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                             setDeleteError("");
                             setDeleteConfirm(item);
                           }}
-                          className={`text-[0.7rem] font-semibold transition ${
+                          className={`p-1.5 rounded-md transition ${
                             isCardInUse
-                              ? "text-amber-500 hover:text-amber-700"
-                              : "text-rose-500 hover:text-rose-700"
+                              ? "text-amber-500 hover:text-amber-700 hover:bg-amber-50"
+                              : "text-rose-500 hover:text-rose-700 hover:bg-rose-50"
                           }`}
                           title={
                             isCardInUse
-                              ? `In use on live website (${cardUsages.length} locations) - Click for details`
+                              ? `In use in ${cardUsages.length} location(s) — click for safe removal options`
                               : "Delete unused asset"
                           }
                         >
@@ -604,10 +911,12 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
       </div>
 
       {filteredMedia.length === 0 && (
-        <div className="admin-card p-12 text-center text-slate-400">
-          <ImageIcon size={36} className="mx-auto mb-2 opacity-40" />
-          <p className="text-sm font-semibold">No media assets match your filter.</p>
-          <p className="text-xs mt-1">Upload new images using the button above.</p>
+        <div className="admin-card p-12 text-center text-slate-400 space-y-2">
+          <ImageIcon size={38} className="mx-auto opacity-40" />
+          <p className="text-sm font-bold text-slate-600">No media assets match your filter.</p>
+          <p className="text-xs">
+            Drop images into the upload zone above or reset your search/category filters.
+          </p>
         </div>
       )}
 
@@ -623,7 +932,7 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
           }}
         >
           <div
-            className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden p-6 space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -653,13 +962,12 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
               </div>
             )}
 
-            {/* Side-by-Side Image Previews */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <span className="text-[0.7rem] font-bold uppercase tracking-wider text-slate-500">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Current Image
                 </span>
-                <div className="aspect-[4/3] bg-slate-100 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center p-2">
+                <div className="aspect-[4/3] bg-slate-50 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center p-2">
                   <img
                     src={editingAsset.url}
                     alt={editingAsset.alt}
@@ -670,14 +978,14 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                     className="w-full h-full max-h-full max-w-full"
                   />
                 </div>
-                <span className="text-[0.65rem] text-slate-400 truncate block">
+                <span className="text-[11px] text-slate-400 truncate block font-mono">
                   {editingAsset.filename}
                 </span>
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[0.7rem] font-bold uppercase tracking-wider text-slate-500">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {replacementPreview ? "New Replacement (Preview)" : "Replacement Image"}
                   </span>
                   {replacementPreview && (
@@ -688,7 +996,7 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                         setReplacementPreview(null);
                         setReplacementFile(null);
                       }}
-                      className="text-[0.65rem] text-rose-600 font-bold hover:underline"
+                      className="text-[11px] text-rose-600 font-bold hover:underline"
                     >
                       Revert
                     </button>
@@ -708,8 +1016,8 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                   ) : (
                     <div className="p-4 space-y-2">
                       <ImageIcon size={28} className="mx-auto text-slate-300" />
-                      <p className="text-[0.7rem] text-slate-500">
-                        Select a file from your computer to replace this image without creating duplicates.
+                      <p className="text-xs text-slate-500">
+                        Select a replacement file without creating duplicates.
                       </p>
                       <input
                         ref={replacementInputRef}
@@ -729,14 +1037,13 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                   )}
                 </div>
                 {replacementFile && (
-                  <span className="text-[0.65rem] text-emerald-600 font-semibold truncate block">
+                  <span className="text-[11px] text-emerald-600 font-semibold truncate block">
                     ✓ New file: {replacementFile.name} ({(replacementFile.size / 1024).toFixed(0)} KB)
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Form Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="sm:col-span-2">
                 <label className="block font-bold text-slate-700 mb-1">Image Name / Title *</label>
@@ -750,13 +1057,15 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-bold text-slate-700 mb-1">Description / Alt Text *</label>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Description / Alt Text *
+                </label>
                 <input
                   type="text"
                   value={editAlt}
                   onChange={(e) => setEditAlt(e.target.value)}
                   className="w-full p-2.5 rounded-lg border border-slate-200 bg-white"
-                  placeholder="Descriptive image summary for storefront presentation and accessibility"
+                  placeholder="Descriptive image summary for accessibility"
                 />
               </div>
 
@@ -789,9 +1098,8 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
               </div>
             </div>
 
-            {/* Modal Actions */}
             <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-              <span className="text-[0.7rem] text-slate-400">
+              <span className="text-[11px] text-slate-400">
                 Saves permanently to Supabase with AAL2 authorization.
               </span>
               <div className="flex items-center gap-2">
@@ -830,90 +1138,149 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
         </div>
       )}
 
-      {/* Lightbox / Details Modal */}
+      {/* ASSET INSPECTOR LIGHTBOX MODAL */}
       {selectedAsset && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setSelectedAsset(null)}
         >
           <div
-            className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden p-6 space-y-4"
+            className="w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden p-6 space-y-5 max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <ImageIcon size={18} className="text-[#d4af37]" />
-                <h3 className="font-bold text-slate-900 text-sm">{selectedAsset.title}</h3>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ImageIcon size={18} className="text-[#d4af37] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-bold text-slate-900 text-sm truncate">
+                    {selectedAsset.title}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-mono truncate">
+                    {selectedAsset.filename}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedAsset(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-900"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="max-h-80 bg-slate-50 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200">
-              <img
-                src={selectedAsset.url}
-                alt={selectedAsset.alt}
-                className="max-h-80 object-contain mx-auto"
-              />
-            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-5 items-start">
+              <div className="min-h-[260px] max-h-[420px] bg-slate-50 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200 p-3">
+                <img
+                  src={selectedAsset.url}
+                  alt={selectedAsset.alt || selectedAsset.title}
+                  className="max-h-[390px] w-auto object-contain mx-auto"
+                />
+              </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <span className="block text-slate-400 font-medium">Filename</span>
-                <span className="font-bold text-slate-800 break-all">{selectedAsset.filename}</span>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <span className="block text-slate-400 font-medium">Category</span>
-                <span className="font-bold text-slate-800 uppercase">{selectedAsset.category}</span>
-              </div>
-              <div className="col-span-2 p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <span className="block text-slate-400 font-medium">Public URL</span>
-                <span className="font-mono text-[0.7rem] text-slate-700 break-all select-all">
-                  {selectedAsset.url}
-                </span>
-              </div>
-            </div>
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                      Category
+                    </span>
+                    <span className="font-bold text-slate-800 uppercase mt-0.5 block">
+                      {selectedAsset.category}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                      Live Usage
+                    </span>
+                    <span className="font-bold text-slate-800 mt-0.5 block">
+                      {selectedAssetUsages.length > 0
+                        ? `${selectedAssetUsages.length} location${selectedAssetUsages.length === 1 ? "" : "s"}`
+                        : "Unused"}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  handleOpenEdit(selectedAsset);
-                  setSelectedAsset(null);
-                }}
-                className="admin-btn admin-btn-secondary text-xs"
-              >
-                <Edit3 size={14} />
-                <span>Edit / Replace</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCopyUrl(selectedAsset)}
-                className="admin-btn admin-btn-secondary text-xs"
-              >
-                <Copy size={14} />
-                <span>Copy URL</span>
-              </button>
-              <a
-                href={selectedAsset.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="admin-btn admin-btn-primary text-xs"
-              >
-                <ExternalLink size={14} />
-                <span>Open in Tab</span>
-              </a>
+                {selectedAssetUsages.length > 0 && (
+                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                    <span className="text-[11px] font-bold text-emerald-900 flex items-center gap-1">
+                      <ShieldCheck size={13} />
+                      Referenced on Live Website
+                    </span>
+                    <ul className="space-y-1 text-[11px] text-emerald-800 max-h-28 overflow-y-auto">
+                      {selectedAssetUsages.map((u, i) => (
+                        <li key={i} className="truncate">
+                          &bull; {u.location}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">
+                    Permanent Storage URL
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-700 break-all select-all">
+                    {selectedAsset.url}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {isPicker && onSelect && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelect(selectedAsset);
+                        setSelectedAsset(null);
+                      }}
+                      className="w-full py-2 px-3 rounded-lg bg-[#d4af37] hover:bg-slate-900 text-white text-xs font-bold transition flex items-center justify-center gap-1.5"
+                    >
+                      <Check size={14} />
+                      <span>Use This Image</span>
+                    </button>
+                  )}
+                  {!isPicker && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleOpenEdit(selectedAsset);
+                        setSelectedAsset(null);
+                      }}
+                      className="admin-btn admin-btn-secondary text-xs flex-1"
+                    >
+                      <Edit3 size={14} />
+                      <span>Edit / Replace</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCopyUrl(selectedAsset)}
+                    className="admin-btn admin-btn-secondary text-xs"
+                  >
+                    {copiedId === selectedAsset.id ? (
+                      <Check size={14} className="text-emerald-600" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                    <span>{copiedId === selectedAsset.id ? "Copied" : "Copy URL"}</span>
+                  </button>
+                  <a
+                    href={selectedAsset.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="admin-btn admin-btn-primary text-xs"
+                  >
+                    <ExternalLink size={14} />
+                    <span>Open Original</span>
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Delete / Remove Confirmation Modal */}
+      {/* DELETE / REMOVE CONFIRMATION MODAL */}
       {deleteConfirm && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
@@ -928,7 +1295,6 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
             className="w-full max-w-lg bg-white rounded-2xl shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div
@@ -964,35 +1330,26 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
               </button>
             </div>
 
-            {/* Asset Preview & Metadata (Requirement 2) */}
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex gap-3 items-center">
-              <div className="w-20 h-20 rounded-lg overflow-hidden bg-slate-200 shrink-0 border border-slate-200 relative">
+              <div className="w-20 h-20 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200">
                 <img
                   src={deleteConfirm.url}
                   alt={deleteConfirm.alt || deleteConfirm.title}
-                  style={{
-                    objectFit:
-                      (deleteConfirm.fit as any) ||
-                      (deleteConfirm.category === "brand" || deleteConfirm.category === "flyer"
-                        ? "contain"
-                        : "cover"),
-                    objectPosition: deleteConfirm.position || "center",
-                  }}
-                  className="w-full h-full"
+                  className="w-full h-full object-contain"
                 />
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[0.62rem] font-bold uppercase tracking-wider">
+                  <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
                     {deleteConfirm.category}
                   </span>
                   {deleteUsages.length > 0 ? (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[0.62rem] font-bold flex items-center gap-1">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold flex items-center gap-1">
                       <ShieldCheck size={11} />
                       <span>In Active Use ({deleteUsages.length})</span>
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[0.62rem] font-bold flex items-center gap-1">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center gap-1">
                       <Check size={11} />
                       <span>Unused / No References</span>
                     </span>
@@ -1001,18 +1358,23 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                 <h4 className="text-xs font-bold text-slate-900 truncate" title={deleteConfirm.title}>
                   {deleteConfirm.title}
                 </h4>
-                <p className="text-[0.68rem] text-slate-400 truncate" title={deleteConfirm.filename}>
+                <p
+                  className="text-[11px] text-slate-400 truncate font-mono"
+                  title={deleteConfirm.filename}
+                >
                   {deleteConfirm.filename}
                 </p>
               </div>
             </div>
 
-            {/* In-Use Usage Warning Details (Requirement 3) */}
             {deleteUsages.length > 0 && (
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
                 <div className="flex items-center gap-1.5 text-amber-950 font-bold text-xs">
                   <AlertTriangle size={15} className="text-amber-600 shrink-0" />
-                  <span>Referenced in {deleteUsages.length} live website {deleteUsages.length === 1 ? "location" : "locations"}:</span>
+                  <span>
+                    Referenced in {deleteUsages.length} live website{" "}
+                    {deleteUsages.length === 1 ? "location" : "locations"}:
+                  </span>
                 </div>
                 <ul className="text-xs text-amber-900 space-y-1.5 pl-1 max-h-36 overflow-y-auto">
                   {deleteUsages.map((usage, idx) => (
@@ -1022,13 +1384,13 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                     </li>
                   ))}
                 </ul>
-                <p className="text-[0.7rem] text-amber-800 pt-1 border-t border-amber-200/60 leading-relaxed">
-                  <strong>Permanent deletion is disabled</strong> while this image is in use so your customer storefront never displays broken images. You can safely <strong>Remove from Library</strong> below, or replace/unlink this image first in the CMS.
+                <p className="text-[11px] text-amber-800 pt-1 border-t border-amber-200/60 leading-relaxed">
+                  <strong>Permanent deletion is disabled</strong> while this image is in use so your
+                  storefront never displays broken images.
                 </p>
               </div>
             )}
 
-            {/* Error Message if any */}
             {deleteError && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
                 <AlertCircle size={16} className="shrink-0" />
@@ -1036,18 +1398,18 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
               </div>
             )}
 
-            {/* Action Options (Requirements 4, 5, 6) */}
             <div className="space-y-3 pt-2">
-              {/* Option 1: Remove from Library */}
               <div className="p-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <span className="text-xs font-bold text-slate-900 block flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <FolderMinus size={14} className="text-slate-600" />
                     <span>Remove from Library</span>
-                    <span className="text-[0.65rem] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-medium">Safe</span>
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-medium">
+                      Safe
+                    </span>
                   </span>
-                  <p className="text-[0.7rem] text-slate-500 leading-normal">
-                    Hides this asset from the Media Library view. Does <strong>not</strong> delete the file or break any public website images.
+                  <p className="text-[11px] text-slate-500 leading-normal">
+                    Hides this asset from the Media Library view without deleting any live file.
                   </p>
                 </div>
                 <button
@@ -1064,13 +1426,12 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                   ) : (
                     <>
                       <FolderMinus size={14} />
-                      <span>Remove from Library</span>
+                      <span>Remove</span>
                     </>
                   )}
                 </button>
               </div>
 
-              {/* Option 2: Delete Permanently */}
               <div
                 className={`p-3 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                   deleteUsages.length > 0
@@ -1079,22 +1440,25 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                 }`}
               >
                 <div className="space-y-0.5">
-                  <span className="text-xs font-bold text-slate-900 block flex items-center gap-1.5">
-                    <Trash2 size={14} className={deleteUsages.length > 0 ? "text-slate-400" : "text-rose-600"} />
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <Trash2
+                      size={14}
+                      className={deleteUsages.length > 0 ? "text-slate-400" : "text-rose-600"}
+                    />
                     <span>Delete Permanently</span>
                     {deleteUsages.length > 0 ? (
-                      <span className="text-[0.65rem] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
                         Blocked (In Use)
                       </span>
                     ) : (
-                      <span className="text-[0.65rem] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-bold">
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-bold">
                         Destructive
                       </span>
                     )}
                   </span>
-                  <p className="text-[0.7rem] text-slate-500 leading-normal">
+                  <p className="text-[11px] text-slate-500 leading-normal">
                     {deleteUsages.length > 0
-                      ? "Cannot delete permanently while referenced in live website sections. Unlink or replace it first."
+                      ? "Unlink or replace this image in the CMS before permanently deleting it."
                       : "Permanently deletes this record from Supabase and removes managed storage files."}
                   </p>
                 </div>
@@ -1107,11 +1471,6 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
                       ? "bg-slate-200 text-slate-400 cursor-not-allowed"
                       : "bg-rose-600 hover:bg-rose-700 text-white shadow-sm"
                   } disabled:opacity-50`}
-                  title={
-                    deleteUsages.length > 0
-                      ? "Permanent deletion blocked: Unlink from website first, or choose 'Remove from Library'."
-                      : "Permanently delete this unused asset"
-                  }
                 >
                   {isDeletingAction === "delete" ? (
                     <>
@@ -1128,7 +1487,6 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="flex items-center justify-end pt-3 border-t border-slate-100">
               <button
                 type="button"

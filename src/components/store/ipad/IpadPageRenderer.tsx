@@ -19,6 +19,7 @@ import { resolveCatalogueProductImage, resolveProductImage } from "../../../util
 import { getCardPriceDisplay } from "../../../utils/productPricing";
 import { whatsappUrl } from "../../../utils/whatsapp";
 import { IpadCompareModal } from "./IpadCompareModal";
+import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import "../../../styles/ipad-page.css";
 
 interface IpadPageRendererProps {
@@ -122,10 +123,12 @@ function useHorizontalCarousel(deps: unknown[] = []) {
     const onResize = () => syncScrollState();
     el.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
+    const detachDrag = attachDragAndResizeScroll(el, syncScrollState);
     return () => {
       cancelAnimationFrame(raf);
       el.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
+      detachDrag();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncScrollState, ...deps]);
