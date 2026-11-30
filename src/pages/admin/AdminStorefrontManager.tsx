@@ -147,13 +147,47 @@ export function AdminStorefrontManager() {
   const { products, activeProducts, saveProduct, backendStatus } = useProductCatalog();
   const [searchParams] = useSearchParams();
 
+  const resolveInitialDept = (): StorefrontDepartmentKey => {
+    const q = searchParams.get("dept");
+    if (
+      q === "shop-experience" ||
+      q === "main-store" ||
+      q === "mac" ||
+      q === "ipad" ||
+      q === "iphone" ||
+      q === "watch" ||
+      q === "airpods" ||
+      q === "accessories"
+    ) {
+      return q;
+    }
+    return "main-store";
+  };
+
+  const resolveDefaultSectionForDept = (dept: StorefrontDepartmentKey): StorefrontSection => {
+    if (dept === "shop-experience") return "shop:uk-used";
+    if (dept === "mac") return "mac:sections";
+    if (dept === "ipad") return "ipad:sections";
+    if (dept === "iphone") return "iphone:sections";
+    if (dept === "watch") return "watch:sections";
+    if (dept === "airpods") return "airpods:sections";
+    if (dept === "accessories") return "accessories:sections";
+    return "featured";
+  };
+
   const [departments, setDepartments] = useState<Record<string, CategoryDepartmentConfig>>(cmsDepartments);
-  const [selectedDeptKey, setSelectedDeptKey] = useState<StorefrontDepartmentKey>(() =>
-    searchParams.get("dept") === "shop-experience" ? "shop-experience" : "main-store"
-  );
+  const [selectedDeptKey, setSelectedDeptKey] = useState<StorefrontDepartmentKey>(resolveInitialDept);
   const [activeSection, setActiveSection] = useState<StorefrontSection>(() =>
-    searchParams.get("dept") === "shop-experience" ? "shop:uk-used" : "featured"
+    resolveDefaultSectionForDept(resolveInitialDept())
   );
+
+  useEffect(() => {
+    const q = searchParams.get("dept");
+    if (!q) return;
+    const nextDept = resolveInitialDept();
+    setSelectedDeptKey(nextDept);
+    setActiveSection(resolveDefaultSectionForDept(nextDept));
+  }, [searchParams]);
   const [activeMainStoreSection, setActiveMainStoreSection] = useState<MainStoreSection>("sections");
   const [mainStoreConfig, setMainStoreConfigRaw] = useState<MainStoreConfig>(
     mainStoreDraft || cmsMainStore || defaultMainStoreConfig
@@ -2338,7 +2372,7 @@ export function AdminStorefrontManager() {
           onClick={() => setMediaPickerTarget(null)}
         >
           <div
-            className="w-full max-w-4xl bg-white rounded-2xl shadow-2xl p-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            className="w-[96vw] max-w-[1440px] h-[88vh] bg-white rounded-2xl shadow-2xl p-6 flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -2373,7 +2407,9 @@ export function AdminStorefrontManager() {
               </button>
             </div>
 
-            <AdminMediaLibrary isPicker onSelect={handleMediaPickerSelect} />
+            <div className="flex-1 overflow-y-auto pt-4 pr-1">
+              <AdminMediaLibrary isPicker onSelect={handleMediaPickerSelect} />
+            </div>
           </div>
         </div>
       )}

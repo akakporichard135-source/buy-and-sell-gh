@@ -40,6 +40,7 @@ import { getCardPriceDisplay } from "../../utils/productPricing";
 import { resolveColorOption } from "../../utils/productColors";
 import { getSelectableStorageOptions } from "../../utils/variantSelection";
 import { SEO } from "../SEO";
+import { attachDragAndResizeScroll } from "../../hooks/useHorizontalCarousel";
 import "../../styles/apple-shop-experience.css";
 
 interface AppleShopExperienceProps {
@@ -180,9 +181,13 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
     updateAll();
     const timer = window.setTimeout(updateAll, 250);
     window.addEventListener("resize", updateAll);
+    const detachFam = attachDragAndResizeScroll(familyTrackRef.current, () => syncTrack(familyTrackRef.current, setFamilyScroll));
+    const detachAcc = attachDragAndResizeScroll(accTrackRef.current, () => syncTrack(accTrackRef.current, setAccScroll));
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("resize", updateAll);
+      detachFam();
+      detachAcc();
     };
   }, [brandNewFamilies.length, categoryAccessories.length, activeMode]);
 

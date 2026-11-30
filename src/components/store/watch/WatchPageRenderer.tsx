@@ -9,6 +9,7 @@ import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction"
 import type { Product } from "../../../types/product";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
 import { WatchCompareModal } from "./WatchCompareModal";
+import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import "../../../styles/watch-page.css";
 
 interface WatchPageRendererProps {
@@ -92,9 +93,13 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
     syncAll();
     const timer = window.setTimeout(syncAll, 300);
     window.addEventListener("resize", syncAll);
+    const detachChapter = attachDragAndResizeScroll(chapterTrackRef.current, () => syncScroll(chapterTrackRef.current, setChapterScroll));
+    const detachWhy = attachDragAndResizeScroll(whyTrackRef.current, () => syncScroll(whyTrackRef.current, setWhyScroll));
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("resize", syncAll);
+      detachChapter();
+      detachWhy();
     };
   }, [visibleChapterItems.length, visibleWhyCards.length]);
 

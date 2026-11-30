@@ -1,10 +1,20 @@
-import { Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Pause,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { EditorialStory } from "../catalog/editorialStories";
+import type { EditorialImage, EditorialStory } from "../catalog/editorialStories";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import type { LearnMoreSection } from "../cms/learnMoreRepository";
+import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
 import { CinematicVideo } from "./CinematicVideo";
 import { LearnMoreSections } from "./LearnMoreSections";
 import { SEO } from "./SEO";
@@ -34,6 +44,50 @@ function StoryActionLink({
   );
 }
 
+function ResolvedEditorialImg({
+  image,
+  className,
+  loading = "lazy",
+}: {
+  image: EditorialImage;
+  className?: string;
+  loading?: "eager" | "lazy";
+}) {
+  const { resolvedUrl } = useResolvedMediaUrl(image.src);
+  const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(image.mobileSrc);
+  const src = resolvedUrl || image.src;
+  if (!src) return null;
+
+  const fitClass = image.fit === "cover" ? "editorial-image-cover" : "editorial-image-contain";
+  const mergedClass = [fitClass, className].filter(Boolean).join(" ");
+  const style: React.CSSProperties = {
+    objectFit: image.fit || "contain",
+    objectPosition: image.position || "center",
+  };
+
+  if (resolvedMobile) {
+    return (
+      <picture>
+        <source media="(max-width: 768px)" srcSet={resolvedMobile} />
+        <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />
+      </picture>
+    );
+  }
+
+  return <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />;
+}
+
+function resolveExploreAllPath(story: EditorialStory): { label: string; to: string } {
+  const slug = story.slug.toLowerCase();
+  const buy = (story.buyPath || "").toLowerCase();
+  if (buy.includes("/buy-mac") || slug.includes("mac")) return { label: "Explore all Mac", to: "/mac" };
+  if (buy.includes("/buy-ipad") || slug.includes("ipad")) return { label: "Explore all iPad", to: "/ipad" };
+  if (buy.includes("/buy-iphone") || slug.includes("iphone")) return { label: "Explore all iPhone", to: "/iphone" };
+  if (buy.includes("/buy-watch") || slug.includes("watch")) return { label: "Explore all Apple Watch", to: "/watch" };
+  if (buy.includes("/buy-airpods") || slug.includes("airpod")) return { label: "Explore all AirPods", to: "/airpods" };
+  return { label: "Browse Buy & Sell GH Store", to: "/store" };
+}
+
 export function MinimalEditorialProductStory({
   story,
   sections,
@@ -41,9 +95,24 @@ export function MinimalEditorialProductStory({
   story: EditorialStory;
   sections?: LearnMoreSection[];
 }) {
-  const showcases = sections ?? defaultEditorialShowcases(story);
+  const highlights = useMemo(() => story.highlights || [], [story.highlights]);
+  const chapters = useMemo(() => story.chapters || [], [story.chapters]);
+  const infoItems = useMemo(() => story.information?.items || [], [story.information]);
+
+  // Preserve ALL owner-published sections; only fall back to defaultEditorialShowcases when no chapters/highlights exist
+  const showcases = useMemo(() => {
+    if (Array.isArray(sections)) {
+      return sections.filter((s) => s.enabled !== false);
+    }
+    if (chapters.length > 0 || highlights.length > 0) {
+      return [];
+    }
+    return defaultEditorialShowcases(story);
+  }, [sections, chapters.length, highlights.length, story]);
+
   const isDark = story.heroTone === "ink" || story.heroTone === "plum";
   const heroIsFullWidth = story.hero?.layout === "full-width";
+  const exploreAll = resolveExploreAllPath(story);
 
   const { resolvedUrl: resolvedHeroImg } = useResolvedMediaUrl(story.hero?.src);
   const { resolvedUrl: resolvedHeroMobileImg } = useResolvedMediaUrl(story.hero?.mobileSrc);
@@ -63,6 +132,11 @@ export function MinimalEditorialProductStory({
   const [heroVideoFailed, setHeroVideoFailed] = useState(false);
   const [heroVideoPaused, setHeroVideoPaused] = useState(false);
   const heroVideoRef = useRef<HTMLVideoElement>(null);
+
+  const highlightsCarousel = useHorizontalCarousel<HTMLDivElement>({
+    itemSelector: ".editorial-highlight",
+    itemCount: highlights.length,
+  });
 
   useEffect(() => {
     setHeroVideoFailed(false);
@@ -107,14 +181,49 @@ export function MinimalEditorialProductStory({
     }
   };
 
+  const navLinks = [
+    { href: "#overview", label: "Overview" },
+    ...(highlights.length > 0 ? [{ href: "#highlights", label: "Highlights" }] : []),
+    ...(chapters.length > 0 ? [{ href: "#features", label: "Features" }] : []),
+    ...(infoItems.length > 0 ? [{ href: "#details", label: "Everything to know" }] : []),
+  ];
+
   return (
-    <main className={`minimal-editorial-story minimal-editorial-story-${story.slug}`}>
+    <main className={`minimal-editorial-story editorial-story minimal-editorial-story-${story.slug}`}>
       <SEO
         title={`${story.name} | Learn More`}
-        description={`${story.name}. ${story.tagline} Explore the product and shop with Buy & Sell GH.`}
+        description={`${story.name}. ${story.tagline} Explore key features and shop authentic Apple hardware with Buy & Sell GH in Accra.`}
       />
 
+      {/* Sticky Product Sub-Navigation */}
+      <nav
+        className={`minimal-editorial-subnav ${isDark ? "is-dark" : "is-light"}`}
+        aria-label={`${story.name} sections`}
+      >
+        <div className="minimal-editorial-subnav-inner">
+          <a href="#overview" className="minimal-editorial-subnav-title">
+            {story.name}
+          </a>
+          <div className="minimal-editorial-subnav-links">
+            {navLinks.map((item) => (
+              <a key={item.href} href={item.href} className="minimal-editorial-subnav-link">
+                {item.label}
+              </a>
+            ))}
+            {story.buyPath ? (
+              <StoryActionLink
+                to={story.buyPath}
+                label={story.buyLabel ?? "Buy"}
+                className="minimal-editorial-subnav-buy"
+              />
+            ) : null}
+          </div>
+        </div>
+      </nav>
+
+      {/* Hero Section */}
       <section
+        id="overview"
         className={`minimal-editorial-hero ${isDark ? "is-dark" : "is-light"} ${
           heroIsFullWidth ? "is-full-width" : ""
         }`}
@@ -219,6 +328,80 @@ export function MinimalEditorialProductStory({
         ) : null}
       </section>
 
+      {/* Get the highlights. Interactive Horizontal Carousel */}
+      {highlights.length > 0 && (
+        <section
+          id="highlights"
+          className="editorial-highlights minimal-editorial-highlights"
+          aria-labelledby="editorial-highlights-heading"
+          data-testid="learn-more-highlights-section"
+        >
+          <div className="editorial-highlights-heading">
+            <div>
+              <p className="minimal-editorial-eyebrow">Highlights</p>
+              <h2 id="editorial-highlights-heading">Get the highlights.</h2>
+            </div>
+            <div className="editorial-rail-controls" aria-label="Highlights carousel controls">
+              <button
+                type="button"
+                aria-label="Previous highlight"
+                onClick={highlightsCarousel.scrollPrev}
+                disabled={!highlightsCarousel.canScrollLeft}
+              >
+                <ChevronLeft size={20} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next highlight"
+                onClick={highlightsCarousel.scrollNext}
+                disabled={!highlightsCarousel.canScrollRight}
+              >
+                <ChevronRight size={20} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={highlightsCarousel.trackRef}
+            className={`editorial-highlight-rail ${highlightsCarousel.isDragging ? "is-dragging" : ""}`}
+            role="region"
+            aria-label={`${story.name} feature highlights`}
+            tabIndex={0}
+            {...highlightsCarousel.trackHandlers}
+          >
+            {highlights.map((item, idx) => (
+              <article
+                key={`${item.label}-${idx}`}
+                className={`editorial-highlight editorial-tone-${item.tone || "light"}`}
+              >
+                <div className="editorial-highlight-copy">
+                  <p className="editorial-eyebrow">{item.label}</p>
+                  <h3>{item.title}</h3>
+                </div>
+                {item.image?.src ? (
+                  <div className="editorial-highlight-art">
+                    <ResolvedEditorialImg image={item.image} />
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+
+          {highlightsCarousel.hasOverflow && (
+            <div className="minimal-carousel-progress-wrap" aria-hidden="true">
+              <div className="minimal-carousel-progress-track">
+                <div
+                  className="minimal-carousel-progress-fill"
+                  style={{ width: `${Math.max(18, Math.round(highlightsCarousel.scrollProgress * 100))}%` }}
+                />
+              </div>
+              <span className="minimal-carousel-hint">Swipe or use arrows to explore all {highlights.length} highlights</span>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Cinematic Product Video */}
       {story.cinematicVideo && (resolvedFilmSrc || resolvedFilmPoster) && (
         <section className="minimal-editorial-film" aria-label={`${story.name} film`}>
           {(story.cinematicVideo.headline || story.cinematicVideo.subheadline) && (
@@ -251,16 +434,144 @@ export function MinimalEditorialProductStory({
         </section>
       )}
 
-      <LearnMoreSections sections={showcases} />
+      {/* Owner-Published / Admin Custom Learn More Sections */}
+      {showcases.length > 0 && <LearnMoreSections sections={showcases} />}
 
+      {/* Deep Editorial Story Chapters */}
+      {chapters.length > 0 && (
+        <div id="features" className="minimal-editorial-chapters" data-testid="learn-more-chapters">
+          {chapters.map((chapter, index) => {
+            const isStage = chapter.layout === "stage";
+            const toneClass = `editorial-tone-${chapter.tone || (index % 2 === 0 ? "light" : "ink")}`;
+            return (
+              <section
+                key={chapter.id || `chapter-${index}`}
+                id={chapter.id}
+                className={`editorial-chapter ${toneClass}`}
+                aria-labelledby={`chapter-title-${chapter.id || index}`}
+              >
+                <div className={isStage ? "editorial-chapter-stage" : "editorial-chapter-split"}>
+                  <div className="editorial-chapter-copy">
+                    {chapter.label ? <p className="editorial-eyebrow">{chapter.label}</p> : null}
+                    <h2 id={`chapter-title-${chapter.id || index}`}>{chapter.title}</h2>
+                    {chapter.copy ? (
+                      <p className="editorial-chapter-description">{chapter.copy}</p>
+                    ) : null}
+                    {chapter.metric ? (
+                      <div className="editorial-chapter-metric">
+                        <span className="editorial-metric-val">{chapter.metric.value}</span>
+                        <span className="editorial-metric-lbl">{chapter.metric.label}</span>
+                      </div>
+                    ) : null}
+                    {chapter.pills && chapter.pills.length > 0 ? (
+                      <div className="editorial-chapter-pills">
+                        {chapter.pills.map((pill) => (
+                          <span key={pill} className="editorial-chapter-pill">
+                            {pill}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  {chapter.image?.src ? (
+                    <div className="editorial-chapter-art">
+                      <ResolvedEditorialImg image={chapter.image} />
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Everything to Know Information Grid */}
+      {infoItems.length > 0 && (
+        <section
+          id="details"
+          className="editorial-information minimal-editorial-info"
+          aria-labelledby="editorial-info-title"
+          data-testid="learn-more-info-section"
+        >
+          <div className="editorial-info-container">
+            <div className="editorial-info-header">
+              <p className="editorial-eyebrow minimal-editorial-eyebrow">
+                {story.information?.eyebrow || "EVERYTHING TO KNOW"}
+              </p>
+              <h2 id="editorial-info-title">
+                {story.information?.title || `Designed around what matters most.`}
+              </h2>
+              {story.information?.intro ? (
+                <p className="minimal-editorial-info-intro">{story.information.intro}</p>
+              ) : null}
+            </div>
+            <div className="minimal-editorial-info-grid">
+              {infoItems.map((item, idx) => (
+                <article key={`${item.category}-${idx}`} className="minimal-editorial-info-card">
+                  <span className="minimal-editorial-info-cat">{item.category}</span>
+                  <h3>{item.heading}</h3>
+                  <p>{item.description}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Buy & Sell GH Accra Shopping Assurance Strip */}
+      <section className="minimal-editorial-assurance" aria-label="Why shop with Buy & Sell GH">
+        <div className="minimal-editorial-assurance-inner">
+          <div className="minimal-editorial-assurance-head">
+            <p className="minimal-editorial-eyebrow">BUY &amp; SELL GH ACCRA</p>
+            <h2>Why buy {story.name} from Buy &amp; Sell GH.</h2>
+          </div>
+          <div className="minimal-editorial-assurance-grid">
+            <article className="minimal-editorial-assurance-card">
+              <ShieldCheck size={22} aria-hidden="true" />
+              <h3>Verified Original Hardware</h3>
+              <p>Every sealed Brand New and inspected UK Used device is verified for authenticity, serial integrity, and warranty support.</p>
+            </article>
+            <article className="minimal-editorial-assurance-card">
+              <MapPin size={22} aria-hidden="true" />
+              <h3>Dome Pillar 2 &amp; Ghana Delivery</h3>
+              <p>Collect in person at our Dome Pillar 2 showroom in Accra or arrange fast doorstep dispatch anywhere across Ghana.</p>
+            </article>
+            <article className="minimal-editorial-assurance-card">
+              <Wallet size={22} aria-hidden="true" />
+              <h3>Flexible Local Payments</h3>
+              <p>Checkout smoothly with Mobile Money (MTN, Telecel, AT), Payment on Pickup, or Pay on Delivery upon confirmation.</p>
+            </article>
+            <article className="minimal-editorial-assurance-card">
+              <RefreshCw size={22} aria-hidden="true" />
+              <h3>Trade-In &amp; Installments</h3>
+              <p>Offset your upgrade with fair trade-in credit or ask our team about structured monthly installment options.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* Final Conversion CTA Band */}
       <section className="minimal-editorial-final" aria-label={`${story.name} purchase`}>
+        {story.finalImage?.src ? (
+          <div className="minimal-editorial-final-media">
+            <ResolvedEditorialImg image={story.finalImage} />
+          </div>
+        ) : null}
+        <p className="minimal-editorial-eyebrow">{story.eyebrow || "BUY & SELL GH"}</p>
         <h2>{story.name}</h2>
-        <p>{story.tagline}</p>
-        <StoryActionLink
-          to={story.buyPath || "/store"}
-          label={story.buyLabel ?? "Buy"}
-          className="minimal-editorial-buy"
-        />
+        <p className="minimal-editorial-final-sub">{story.tagline}</p>
+        <div className="minimal-editorial-hero-actions">
+          <StoryActionLink
+            to={story.buyPath || "/store"}
+            label={story.buyLabel ?? "Buy"}
+            className="minimal-editorial-buy"
+          />
+          <StoryActionLink
+            to={story.secondaryPath || exploreAll.to}
+            label={story.secondaryLabel || exploreAll.label}
+            className="minimal-editorial-secondary-cta"
+          />
+        </div>
       </section>
     </main>
   );

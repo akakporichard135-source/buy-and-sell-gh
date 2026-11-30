@@ -3009,13 +3009,41 @@
   color: #6e6e73;
 }
 
+.store-shelf-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
+  padding-bottom: 4px;
+}
+
+.store-shelf-progress-track {
+  width: min(180px, 38vw);
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(29, 29, 31, 0.1);
+  overflow: hidden;
+}
+
+.store-shelf-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-gold, #d8a72d);
+  transition: width 0.2s ease;
+}
+
 .store-shelf-bottom-paddles {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 2px;
-  padding-bottom: 4px;
+}
+
+.is-carousel-dragging {
+  scroll-snap-type: none !important;
+  scroll-behavior: auto !important;
+  user-select: none !important;
 }
 
 .store-shelf-paddle-btn {

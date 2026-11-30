@@ -76,6 +76,10 @@ import type {
 import { isAdminHostname } from "../../config/adminHost";
 import { HomepageSectionBuilder } from "../../components/admin/HomepageSectionBuilder";
 import { HeroImageTransformControls } from "../../components/admin/HeroImageTransformControls";
+import {
+  AdminActionButtonsConfigurator,
+  isValidDestinationUrl,
+} from "../../components/admin/AdminActionButtonsConfigurator";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
 import "../../styles/admin-homepage.css";
 
@@ -240,6 +244,41 @@ export function AdminHomepageManager() {
   const [previewViewport, setPreviewViewport] = useState<1440 | 1024 | 834 | 430 | 390 | 375>(1440);
 
   const hasSavedLegacyDraft = Boolean(homepageLegacyDraft);
+  const isStaleLegacyDraft = useMemo(() => {
+    if (!homepageLegacyDraft?.updatedAt || !homepage?.updatedAt) return false;
+    const draftTs = Date.parse(homepageLegacyDraft.updatedAt);
+    const liveTs = Date.parse(homepage.updatedAt);
+    return Number.isFinite(draftTs) && Number.isFinite(liveTs) && liveTs > draftTs;
+  }, [homepageLegacyDraft?.updatedAt, homepage?.updatedAt]);
+  const [staleWarningDismissed, setStaleWarningDismissed] = useState(false);
+
+  const invalidCtaWarnings = useMemo(() => {
+    const warnings: string[] = [];
+    const check = (
+      group: string,
+      title: string,
+      primary?: { label?: string; to?: string },
+      secondary?: { label?: string; to?: string }
+    ) => {
+      if (primary?.label?.trim() && !isValidDestinationUrl(primary.to)) {
+        warnings.push(`${group} "${title}" — Primary "${primary.label}" has invalid URL: "${primary.to || "(empty)"}"`);
+      }
+      if (secondary?.label?.trim() && !isValidDestinationUrl(secondary.to)) {
+        warnings.push(`${group} "${title}" — Secondary "${secondary.label}" has invalid URL: "${secondary.to || "(empty)"}"`);
+      }
+    };
+    (content.heroes || [])
+      .filter((h) => h.enabled)
+      .forEach((h) => check("Hero", h.title || h.deviceName || h.id, h.primary, h.secondary));
+    (content.tiles || [])
+      .filter((t) => t.enabled)
+      .forEach((t) => check("Tile", t.title || t.deviceName || t.id, t.primary, t.secondary));
+    (content.customSections || [])
+      .filter((s) => s.enabled)
+      .forEach((s) => check("Section", s.title || s.internalName || s.id, s.primary, s.secondary));
+    return warnings;
+  }, [content.heroes, content.tiles, content.customSections]);
+
   const isLegacyDirty = useMemo(() => {
     const baseline = homepageLegacyDraft || homepage;
     return JSON.stringify(content) !== JSON.stringify(baseline);
@@ -739,6 +778,40 @@ export function AdminHomepageManager() {
         </div>
       </div>
 
+      {isStaleLegacyDraft && !staleWarningDismissed && (
+        <div
+          role="alert"
+          data-testid="homepage-stale-draft-warning"
+          className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle size={16} className="text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Newer live homepage detected — your saved draft may be outdated</p>
+              <p className="text-[11px] text-amber-800 mt-0.5">
+                A newer homepage was published after this draft was saved. Publishing this draft would overwrite newer live changes unless you review them first.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDiscardLegacyDraft}
+              className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-bold transition"
+            >
+              Load Latest Live Version
+            </button>
+            <button
+              type="button"
+              onClick={() => setStaleWarningDismissed(true)}
+              className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 text-[11px] font-semibold transition"
+            >
+              Keep Editing Draft
+            </button>
+          </div>
+        </div>
+      )}
+
       {saveSuccess && (
         <div
           role="status"
@@ -1198,87 +1271,27 @@ export function AdminHomepageManager() {
 
                       {/* Primary & Secondary CTAs */}
                       <div className="md:col-span-2 xl:col-span-3 space-y-3 pt-2 border-t border-slate-100">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="space-y-2 p-3 rounded-lg bg-slate-50/70 border border-slate-100 min-w-0">
-                            <span className="font-bold text-slate-800 block">
-                              Primary Action Button
-                            </span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              <input
-                                type="text"
-                                data-testid={`campaign-primary-label-hero-${index}`}
-                                value={hero.primary.label}
-                                onChange={(e) => {
-                                  const heroes = [...content.heroes];
-                                  heroes[index] = {
-                                    ...heroes[index],
-                                    primary: { ...hero.primary, label: e.target.value },
-                                  };
-                                  setContent({ ...content, heroes });
-                                }}
-                                placeholder="Button Label (e.g. Learn more)"
-                                className="p-2 rounded border border-slate-200 bg-white"
-                              />
-                              <input
-                                type="text"
-                                data-testid={`campaign-primary-to-hero-${index}`}
-                                value={hero.primary.to}
-                                onChange={(e) => {
-                                  const heroes = [...content.heroes];
-                                  heroes[index] = {
-                                    ...heroes[index],
-                                    primary: { ...hero.primary, to: e.target.value },
-                                  };
-                                  setContent({ ...content, heroes });
-                                }}
-                                placeholder="Destination URL (e.g. /iphone/iphone-18-pro)"
-                                className="p-2 rounded border border-slate-200 bg-white font-mono text-[0.7rem]"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="space-y-2 p-3 rounded-lg bg-slate-50/70 border border-slate-100 min-w-0">
-                            <span className="font-bold text-slate-800 block">
-                              Secondary Action Button (Optional)
-                            </span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              <input
-                                type="text"
-                                data-testid={`campaign-secondary-label-hero-${index}`}
-                                value={hero.secondary?.label || ""}
-                                onChange={(e) => {
-                                  const heroes = [...content.heroes];
-                                  const label = e.target.value;
-                                  heroes[index] = {
-                                    ...heroes[index],
-                                    secondary: label
-                                      ? { label, to: hero.secondary?.to || "/store" }
-                                      : undefined,
-                                  };
-                                  setContent({ ...content, heroes });
-                                }}
-                                placeholder="Button Label (e.g. Buy)"
-                                className="p-2 rounded border border-slate-200 bg-white"
-                              />
-                              <input
-                                type="text"
-                                data-testid={`campaign-secondary-to-hero-${index}`}
-                                value={hero.secondary?.to || ""}
-                                onChange={(e) => {
-                                  const heroes = [...content.heroes];
-                                  const to = e.target.value;
-                                  heroes[index] = {
-                                    ...heroes[index],
-                                    secondary: { label: hero.secondary?.label || "Buy", to },
-                                  };
-                                  setContent({ ...content, heroes });
-                                }}
-                                placeholder="Destination URL (e.g. /shop/buy-iphone/...)"
-                                className="p-2 rounded border border-slate-200 bg-white font-mono text-[0.7rem]"
-                              />
-                            </div>
-                          </div>
-                        </div>
+                        <AdminActionButtonsConfigurator
+                          primary={hero.primary}
+                          secondary={hero.secondary}
+                          products={activeCatalogProducts}
+                          campaignTitle={hero.title}
+                          productId={hero.productId}
+                          primaryLabelTestId={`campaign-primary-label-hero-${index}`}
+                          primaryToTestId={`campaign-primary-to-hero-${index}`}
+                          secondaryLabelTestId={`campaign-secondary-label-hero-${index}`}
+                          secondaryToTestId={`campaign-secondary-to-hero-${index}`}
+                          onChange={({ primary: nextPrimary, secondary: nextSecondary }) => {
+                            const heroes = [...content.heroes];
+                            heroes[index] = {
+                              ...heroes[index],
+                              primary: nextPrimary,
+                              secondary: nextSecondary,
+                            };
+                            setContent({ ...content, heroes });
+                          }}
+                          onOpenLearnMoreEditor={() => void handleOpenCampaignLearnMoreEditor(hero)}
+                        />
 
                         <CampaignLearnMoreBar
                           testId={`open-learn-more-hero-${index}`}
@@ -1633,83 +1646,27 @@ export function AdminHomepageManager() {
                       />
 
                       <div className="space-y-3 pt-2 border-t border-slate-100">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <div>
-                            <span className="font-semibold text-[0.68rem] text-slate-500 block mb-1">
-                              Primary CTA
-                            </span>
-                            <input
-                              type="text"
-                              data-testid={`campaign-primary-label-tile-${index}`}
-                              value={tile.primary.label}
-                              onChange={(e) => {
-                                const tiles = [...content.tiles];
-                                tiles[index] = {
-                                  ...tiles[index],
-                                  primary: { ...tile.primary, label: e.target.value },
-                                };
-                                setContent({ ...content, tiles });
-                              }}
-                              placeholder="Label"
-                              className="w-full p-1.5 rounded border border-slate-200 bg-white mb-1"
-                            />
-                            <input
-                              type="text"
-                              data-testid={`campaign-primary-to-tile-${index}`}
-                              value={tile.primary.to}
-                              onChange={(e) => {
-                                const tiles = [...content.tiles];
-                                tiles[index] = {
-                                  ...tiles[index],
-                                  primary: { ...tile.primary, to: e.target.value },
-                                };
-                                setContent({ ...content, tiles });
-                              }}
-                              placeholder="URL"
-                              className="w-full p-1.5 rounded border border-slate-200 bg-white font-mono text-[0.68rem]"
-                            />
-                          </div>
-
-                          <div>
-                            <span className="font-semibold text-[0.68rem] text-slate-500 block mb-1">
-                              Secondary CTA (Optional)
-                            </span>
-                            <input
-                              type="text"
-                              data-testid={`campaign-secondary-label-tile-${index}`}
-                              value={tile.secondary?.label || ""}
-                              onChange={(e) => {
-                                const tiles = [...content.tiles];
-                                const label = e.target.value;
-                                tiles[index] = {
-                                  ...tiles[index],
-                                  secondary: label
-                                    ? { label, to: tile.secondary?.to || "/store" }
-                                    : undefined,
-                                };
-                                setContent({ ...content, tiles });
-                              }}
-                              placeholder="Label (Leave blank to hide)"
-                              className="w-full p-1.5 rounded border border-slate-200 bg-white mb-1"
-                            />
-                            <input
-                              type="text"
-                              data-testid={`campaign-secondary-to-tile-${index}`}
-                              value={tile.secondary?.to || ""}
-                              onChange={(e) => {
-                                const tiles = [...content.tiles];
-                                const to = e.target.value;
-                                tiles[index] = {
-                                  ...tiles[index],
-                                  secondary: { label: tile.secondary?.label || "Buy", to },
-                                };
-                                setContent({ ...content, tiles });
-                              }}
-                              placeholder="URL"
-                              className="w-full p-1.5 rounded border border-slate-200 bg-white font-mono text-[0.68rem]"
-                            />
-                          </div>
-                        </div>
+                        <AdminActionButtonsConfigurator
+                          primary={tile.primary}
+                          secondary={tile.secondary}
+                          products={activeCatalogProducts}
+                          campaignTitle={tile.title}
+                          productId={tile.productId}
+                          primaryLabelTestId={`campaign-primary-label-tile-${index}`}
+                          primaryToTestId={`campaign-primary-to-tile-${index}`}
+                          secondaryLabelTestId={`campaign-secondary-label-tile-${index}`}
+                          secondaryToTestId={`campaign-secondary-to-tile-${index}`}
+                          onChange={({ primary: nextPrimary, secondary: nextSecondary }) => {
+                            const tiles = [...content.tiles];
+                            tiles[index] = {
+                              ...tiles[index],
+                              primary: nextPrimary,
+                              secondary: nextSecondary,
+                            };
+                            setContent({ ...content, tiles });
+                          }}
+                          onOpenLearnMoreEditor={() => void handleOpenCampaignLearnMoreEditor(tile)}
+                        />
 
                         <CampaignLearnMoreBar
                           testId={`open-learn-more-tile-${index}`}
@@ -2409,111 +2366,27 @@ export function AdminHomepageManager() {
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="space-y-2 p-3 rounded-lg bg-white border border-slate-200">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-bold text-slate-800">
-                                Primary Action Button
-                              </span>
-                              <div className="flex flex-wrap gap-1">
-                                {["Shop Now", "Shop Gifts", "Buy", "Learn more"].map((lbl) => (
-                                  <button
-                                    key={lbl}
-                                    type="button"
-                                    onClick={() => {
-                                      const next = [...customSectionsList];
-                                      next[index] = {
-                                        ...next[index],
-                                        primary: { ...section.primary, label: lbl },
-                                      };
-                                      setContent({ ...content, customSections: next });
-                                    }}
-                                    className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700"
-                                  >
-                                    {lbl}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              <input
-                                type="text"
-                                data-testid={`custom-section-primary-label-${index}`}
-                                value={section.primary.label}
-                                onChange={(e) => {
-                                  const next = [...customSectionsList];
-                                  next[index] = {
-                                    ...next[index],
-                                    primary: { ...section.primary, label: e.target.value },
-                                  };
-                                  setContent({ ...content, customSections: next });
-                                }}
-                                placeholder="Label (e.g. Shop Gifts)"
-                                className="p-2 rounded border border-slate-200 bg-white"
-                              />
-                              <input
-                                type="text"
-                                data-testid={`custom-section-primary-to-${index}`}
-                                value={section.primary.to}
-                                onChange={(e) => {
-                                  const next = [...customSectionsList];
-                                  next[index] = {
-                                    ...next[index],
-                                    primary: { ...section.primary, to: e.target.value },
-                                  };
-                                  setContent({ ...content, customSections: next });
-                                }}
-                                placeholder="Destination URL (e.g. /store)"
-                                className="p-2 rounded border border-slate-200 bg-white font-mono text-[0.7rem]"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="space-y-2 p-3 rounded-lg bg-white border border-slate-200">
-                            <span className="font-bold text-slate-800 block">
-                              Secondary Action Button (Optional)
-                            </span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              <input
-                                type="text"
-                                data-testid={`custom-section-secondary-label-${index}`}
-                                value={section.secondary?.label || ""}
-                                onChange={(e) => {
-                                  const next = [...customSectionsList];
-                                  const label = e.target.value;
-                                  next[index] = {
-                                    ...next[index],
-                                    secondary: label
-                                      ? { label, to: section.secondary?.to || "/store" }
-                                      : undefined,
-                                  };
-                                  setContent({ ...content, customSections: next });
-                                }}
-                                placeholder="Label (e.g. Learn more)"
-                                className="p-2 rounded border border-slate-200 bg-white"
-                              />
-                              <input
-                                type="text"
-                                data-testid={`custom-section-secondary-to-${index}`}
-                                value={section.secondary?.to || ""}
-                                onChange={(e) => {
-                                  const next = [...customSectionsList];
-                                  const to = e.target.value;
-                                  next[index] = {
-                                    ...next[index],
-                                    secondary: {
-                                      label: section.secondary?.label || "Learn more",
-                                      to,
-                                    },
-                                  };
-                                  setContent({ ...content, customSections: next });
-                                }}
-                                placeholder="Destination URL"
-                                className="p-2 rounded border border-slate-200 bg-white font-mono text-[0.7rem]"
-                              />
-                            </div>
-                          </div>
-                        </div>
+                        <AdminActionButtonsConfigurator
+                          primary={section.primary}
+                          secondary={section.secondary}
+                          products={activeCatalogProducts}
+                          campaignTitle={section.title}
+                          productId={section.productId}
+                          primaryLabelTestId={`custom-section-primary-label-${index}`}
+                          primaryToTestId={`custom-section-primary-to-${index}`}
+                          secondaryLabelTestId={`custom-section-secondary-label-${index}`}
+                          secondaryToTestId={`custom-section-secondary-to-${index}`}
+                          onChange={({ primary: nextPrimary, secondary: nextSecondary }) => {
+                            const next = [...customSectionsList];
+                            next[index] = {
+                              ...next[index],
+                              primary: nextPrimary,
+                              secondary: nextSecondary,
+                            };
+                            setContent({ ...content, customSections: next });
+                          }}
+                          onOpenLearnMoreEditor={() => void handleOpenCampaignLearnMoreEditor(section)}
+                        />
 
                         {(section.extraActions || []).length > 0 && (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -2822,6 +2695,26 @@ export function AdminHomepageManager() {
                 </ul>
               </div>
 
+              {invalidCtaWarnings.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-1.5">
+                  <p className="font-bold text-amber-950 flex items-center gap-1.5">
+                    <AlertCircle size={14} className="text-amber-700 shrink-0" />
+                    <span>
+                      {invalidCtaWarnings.length} action button{" "}
+                      {invalidCtaWarnings.length === 1 ? "link needs" : "links need"} attention:
+                    </span>
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-[11px] text-amber-900">
+                    {invalidCtaWarnings.slice(0, 6).map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-amber-800">
+                    Tip: Cancel and use the Destination Picker or &ldquo;Fix URL&rdquo; button inside each card so customers never hit broken links.
+                  </p>
+                </div>
+              )}
+
               <p className="text-slate-600 leading-relaxed">
                 If any media upload, authentication check, or validation fails, the live website
                 remains untouched and your saved draft will be preserved.
@@ -2859,7 +2752,7 @@ export function AdminHomepageManager() {
           onClick={() => setMediaPickerTarget(null)}
         >
           <div
-            className="admin-modal-box max-w-4xl max-h-[85vh] flex flex-col"
+            className="admin-modal-box w-[96vw] max-w-[1440px] h-[88vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="admin-modal-header">

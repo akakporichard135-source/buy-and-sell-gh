@@ -1355,7 +1355,7 @@ export function AdminServicesManager() {
           onClick={() => setMediaPickerTarget(null)}
         >
           <div
-            className="w-full max-w-4xl max-h-[85vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+            className="w-[96vw] max-w-[1440px] h-[88vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between p-4 border-b border-slate-100">

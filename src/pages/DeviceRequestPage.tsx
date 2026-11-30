@@ -23,7 +23,11 @@ export function DeviceRequestPage() {
   const subtitle =
     preOrder?.subtitle ||
     "This is a sourcing request, not a stock promise. Tell us exactly what you need and Buy & Sell GH will review availability before any payment step.";
-  const image = preOrder?.image || defaultPreOrderArtwork;
+  const rawImage = preOrder?.image?.trim() || "";
+  const image =
+    !rawImage || rawImage.startsWith("/assets/homepage/")
+      ? defaultPreOrderArtwork
+      : rawImage;
   const howItWorksHeading = preOrder?.howItWorksHeading || "A request first. Confirmation second.";
   const steps =
     preOrder?.steps && preOrder.steps.length > 0

@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Monitor,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
@@ -20,6 +21,8 @@ import {
   X,
 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
+import { useProductCatalog } from "../../catalog/ProductCatalogContext";
+import { isUkUsedProduct } from "../../catalog/shopClassification";
 import { uploadProductImage } from "../../catalog/supabaseProductRepository";
 import {
   buildDefaultBuyGallery,
@@ -35,7 +38,7 @@ import {
 import type { MediaItem } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { resolveColorOption } from "../../utils/productColors";
-import { resolveColorGallery } from "../../utils/productColorGallery";
+import { auditProductColorCoverage, resolveColorGallery } from "../../utils/productColorGallery";
 import { buildColorVariantId, normalizeColorKey } from "../../utils/variantSelection";
 import { SwipeableProductGallery } from "../buy/SwipeableProductGallery";
 import { AdminMediaLibrary } from "../../pages/admin/AdminMediaLibrary";
@@ -107,7 +110,22 @@ export function AdminBuyPageGallery({
   onProductUpdated,
   onClose,
 }: AdminBuyPageGalleryProps) {
+  const { saveProduct } = useProductCatalog();
   const slug = product.slug;
+  const isUkUsed = isUkUsedProduct(product);
+
+  // Local colour list synced with product.colors so Admin can add/rename/reorder/remove finishes directly
+  const [managedColors, setManagedColors] = useState<string[]>(() =>
+    (product.colors || []).map((c) => c.trim()).filter(Boolean)
+  );
+  const [newColorInput, setNewColorInput] = useState("");
+  const [renamingColor, setRenamingColor] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [savingColors, setSavingColors] = useState(false);
+
+  useEffect(() => {
+    setManagedColors((product.colors || []).map((c) => c.trim()).filter(Boolean));
+  }, [product.id, product.colors]);
 
   // Initialize draft or published or default gallery
   const [gallery, setGallery] = useState<ProductBuyGallery>(() => {
@@ -158,10 +176,102 @@ export function AdminBuyPageGallery({
     return () => { active = false; };
   }, [slug, product.id]);
 
-  // Derived finish list
+  // Derived finish list (from managedColors so live additions/reorders appear immediately)
   const colorFinishes = useMemo(() => {
-    return (product.colors || []).filter(Boolean);
-  }, [product.colors]);
+    return managedColors.filter(Boolean);
+  }, [managedColors]);
+
+  const colorCoverage = useMemo(
+    () => auditProductColorCoverage({ ...product, colors: colorFinishes }, gallery),
+    [product, colorFinishes, gallery]
+  );
+
+  const persistColorsChange = async (nextColors: string[], successNote: string) => {
+    try {
+      setSavingColors(true);
+      setErrorMessage(null);
+      const cleaned = Array.from(new Set(nextColors.map((c) => c.trim()).filter(Boolean)));
+      const updatedProd = await saveProduct({
+        ...product,
+        colors: cleaned,
+        defaultColor:
+          product.defaultColor && cleaned.includes(product.defaultColor)
+            ? product.defaultColor
+            : cleaned[0] || product.defaultColor,
+      });
+      setManagedColors(cleaned);
+      onProductUpdated?.(updatedProd);
+      setStatusMessage(successNote);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "Could not save colour finishes.");
+    } finally {
+      setSavingColors(false);
+    }
+  };
+
+  const handleAddColorFinish = async () => {
+    const trimmed = newColorInput.trim();
+    if (!trimmed) return;
+    if (managedColors.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+      setErrorMessage(`"${trimmed}" is already in this product's colour finishes.`);
+      return;
+    }
+    const next = [...managedColors, trimmed];
+    setNewColorInput("");
+    await persistColorsChange(next, `Added colour finish "${trimmed}". Select it below to upload dedicated photos.`);
+    setActiveFinish(trimmed);
+  };
+
+  const handleReorderColorFinish = async (colorName: string, direction: -1 | 1) => {
+    const idx = managedColors.indexOf(colorName);
+    const target = idx + direction;
+    if (idx < 0 || target < 0 || target >= managedColors.length) return;
+    const next = [...managedColors];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    await persistColorsChange(next, `Reordered colour finishes.`);
+  };
+
+  const handleRenameColorFinish = async (oldName: string) => {
+    const trimmed = renameDraft.trim();
+    if (!trimmed || trimmed === oldName) {
+      setRenamingColor(null);
+      return;
+    }
+    const next = managedColors.map((c) => (c === oldName ? trimmed : c));
+    // Re-key dedicated gallery entries cleanly so existing colour photos are preserved!
+    const oldCvId = buildColorVariantId(slug, oldName);
+    const newCvId = buildColorVariantId(slug, trimmed);
+    setGallery((prev) => {
+      const existing = getDedicatedFinishItems(prev, slug, oldName);
+      if (existing.length === 0) return prev;
+      const retagged = normalizeList(existing, trimmed, slug);
+      const nextCvMap = { ...(prev.colorVariantGalleries || {}) };
+      const nextFinishMap = { ...(prev.finishItems || {}) };
+      delete nextCvMap[oldCvId];
+      delete nextFinishMap[oldName];
+      nextCvMap[newCvId] = retagged;
+      nextFinishMap[trimmed] = retagged;
+      return {
+        ...prev,
+        colorVariantGalleries: nextCvMap,
+        finishItems: nextFinishMap,
+        hasDraft: true,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    setRenamingColor(null);
+    if (activeFinish === oldName) setActiveFinish(trimmed);
+    await persistColorsChange(next, `Renamed colour "${oldName}" to "${trimmed}" and preserved its gallery.`);
+  };
+
+  const handleRemoveColorFinish = async (colorName: string) => {
+    if (!window.confirm(`Remove "${colorName}" from ${product.name}'s colour options? (Existing images remain safe in Media Library.)`)) {
+      return;
+    }
+    const next = managedColors.filter((c) => c !== colorName);
+    if (activeFinish === colorName) setActiveFinish("all");
+    await persistColorsChange(next, `Removed colour option "${colorName}".`);
+  };
 
   // Photo counts per finish for at-a-glance owner readiness
   const finishCounts = useMemo(() => {
@@ -636,68 +746,187 @@ export function AdminBuyPageGallery({
         </div>
       )}
 
-      {/* 2. Color Finish Filtering Bar (if product has finishes) */}
-      {colorFinishes.length > 0 && (
-        <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-            Manage Gallery by Colour Variant:
-          </span>
-          <div className="buy-gallery-finish-bar">
+      {/* 2. Color Finish Management & Missing Photo Readiness Bar */}
+      <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+              Colour Variants &amp; Galleries
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                isUkUsed
+                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200"
+              }`}
+            >
+              {isUkUsed ? "UK Used Inventory (Isolated from Brand New)" : "Brand New Inventory"}
+            </span>
+            {colorCoverage.totalColors > 0 && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                  colorCoverage.hasAllDedicatedPhotos
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-900"
+                }`}
+              >
+                {colorCoverage.hasAllDedicatedPhotos
+                  ? `All ${colorCoverage.totalColors} colours have photos`
+                  : `${colorCoverage.coveredColors.length}/${colorCoverage.totalColors} colours covered · ${colorCoverage.missingColors.length} missing photos`}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={newColorInput}
+              onChange={(e) => setNewColorInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleAddColorFinish();
+                }
+              }}
+              placeholder="Add colour (e.g. Sky Blue)"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 w-44 focus:outline-none focus:border-amber-500"
+            />
             <button
               type="button"
-              onClick={() => setActiveFinish("all")}
-              className={`buy-gallery-finish-pill ${activeFinish === "all" ? "is-active" : ""}`}
+              disabled={savingColors || !newColorInput.trim()}
+              onClick={() => void handleAddColorFinish()}
+              className="admin-btn admin-btn-secondary admin-btn-sm inline-flex items-center gap-1 text-xs"
             >
-              <span>Universal Gallery ({gallery.items.length})</span>
+              <Plus size={13} />
+              <span>Add Colour</span>
             </button>
-            {colorFinishes.map((fName) => {
-              const opt = resolveColorOption(fName);
-              const isAct = activeFinish.toLowerCase() === fName.toLowerCase();
-              const count = finishCounts[fName] ?? 0;
-              return (
-                <button
-                  key={fName}
-                  type="button"
-                  data-testid={`admin-finish-pill-${normalizeColorKey(fName)}`}
-                  onClick={() => setActiveFinish(fName)}
-                  className={`buy-gallery-finish-pill ${isAct ? "is-active" : ""}`}
-                >
-                  <span
-                    className="w-3 h-3 rounded-full border border-white/50 shadow-xs inline-block"
-                    style={{ backgroundColor: opt.hex }}
-                  />
-                  <span>{fName}</span>
-                  <span
-                    className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      count > 0
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
           </div>
-          {activeFinish !== "all" && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
-              <span>
-                Editing dedicated gallery for <strong>{activeFinish}</strong>{" "}
-                <code className="rounded bg-white px-1.5 py-0.5 text-[10px] text-slate-500 border border-slate-200">
-                  {activeColorVariantId}
-                </code>
-                . Customers selecting <strong>{activeFinish}</strong> will see ONLY the photos below.
-              </span>
-              {displayItems.length === 0 && (
-                <span className="font-semibold text-amber-700">
-                  No dedicated photos uploaded yet — upload 1 or more angles below.
+        </div>
+
+        {colorCoverage.missingColors.length > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
+            <strong>Missing colour photos flagged:</strong> {colorCoverage.missingColors.join(", ")}. Click each colour pill below to upload real photos (never CSS filters).
+          </div>
+        )}
+
+        <div className="buy-gallery-finish-bar">
+          <button
+            type="button"
+            onClick={() => setActiveFinish("all")}
+            className={`buy-gallery-finish-pill ${activeFinish === "all" ? "is-active" : ""}`}
+          >
+            <span>Universal Gallery ({gallery.items.length})</span>
+          </button>
+          {colorFinishes.map((fName) => {
+            const opt = resolveColorOption(fName);
+            const isAct = activeFinish.toLowerCase() === fName.toLowerCase();
+            const count = finishCounts[fName] ?? 0;
+            const hasAnyDedicated = colorCoverage.coveredColors.includes(fName);
+            return (
+              <button
+                key={fName}
+                type="button"
+                data-testid={`admin-finish-pill-${normalizeColorKey(fName)}`}
+                onClick={() => setActiveFinish(fName)}
+                className={`buy-gallery-finish-pill ${isAct ? "is-active" : ""}`}
+              >
+                <span
+                  className="w-3 h-3 rounded-full border border-white/50 shadow-xs inline-block"
+                  style={{ backgroundColor: opt.hex }}
+                />
+                <span>{fName}</span>
+                <span
+                  className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    count > 0 || hasAnyDedicated
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {count > 0 ? count : hasAnyDedicated ? "Studio" : "Needs Photo"}
                 </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeFinish !== "all" && (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              Editing dedicated gallery for <strong>{activeFinish}</strong>{" "}
+              <code className="rounded bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-500 border border-slate-200">
+                {activeColorVariantId}
+              </code>
+              . Customers selecting <strong>{activeFinish}</strong> see ONLY this colour&apos;s verified photos.
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {renamingColor === activeFinish ? (
+                <>
+                  <input
+                    type="text"
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-800 w-32"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleRenameColorFinish(activeFinish)}
+                    className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRenamingColor(null)}
+                    className="rounded border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={savingColors || managedColors.indexOf(activeFinish) <= 0}
+                    onClick={() => void handleReorderColorFinish(activeFinish, -1)}
+                    className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                    title="Move colour left"
+                  >
+                    ◀ Move
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingColors || managedColors.indexOf(activeFinish) >= managedColors.length - 1}
+                    onClick={() => void handleReorderColorFinish(activeFinish, 1)}
+                    className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                    title="Move colour right"
+                  >
+                    Move ▶
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingColors}
+                    onClick={() => {
+                      setRenamingColor(activeFinish);
+                      setRenameDraft(activeFinish);
+                    }}
+                    className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingColors}
+                    onClick={() => void handleRemoveColorFinish(activeFinish)}
+                    className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    Remove Colour
+                  </button>
+                </>
               )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {/* 3. Image Grid */}
       <div className="space-y-2">
@@ -1193,10 +1422,10 @@ export function AdminBuyPageGallery({
       {showMediaPicker && (
         <div className="buy-gallery-modal-overlay" onClick={() => setShowMediaPicker(false)}>
           <div
-            className="w-full max-w-4xl bg-white rounded-2xl shadow-2xl p-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            className="w-[96vw] max-w-[1440px] h-[88vh] bg-white rounded-2xl shadow-2xl p-6 flex flex-col gap-4 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
                 <ImageIcon size={18} className="text-[#d4af37]" />
                 Select Photo from Media Library
@@ -1204,18 +1433,20 @@ export function AdminBuyPageGallery({
               <button
                 type="button"
                 onClick={() => setShowMediaPicker(false)}
-                className="p-1 text-slate-400 hover:text-slate-800"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <AdminMediaLibrary
-              isPicker
-              onSelect={(asset: MediaItem) => {
-                handleMediaSelect(asset);
-              }}
-            />
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              <AdminMediaLibrary
+                isPicker
+                onSelect={(asset: MediaItem) => {
+                  handleMediaSelect(asset);
+                }}
+              />
+            </div>
           </div>
         </div>
       )}

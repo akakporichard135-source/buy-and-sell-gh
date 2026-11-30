@@ -17,7 +17,11 @@ export function ReferFriendPage() {
   const subtitle =
     referral?.subtitle ||
     "Send a simple referral enquiry for someone looking for a device, repair, trade-in or pre-order.";
-  const image = referral?.image || defaultReferralCampaign;
+  const rawImage = referral?.image?.trim() || "";
+  const image =
+    !rawImage || rawImage.startsWith("/assets/homepage/")
+      ? defaultReferralCampaign
+      : rawImage;
   const sideCardHeading = referral?.sideCardHeading || "Referral note";
   const sideCardText =
     referral?.sideCardText ||

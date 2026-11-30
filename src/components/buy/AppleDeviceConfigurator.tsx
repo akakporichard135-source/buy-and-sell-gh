@@ -450,6 +450,7 @@ export function AppleDeviceConfigurator({
     images: brandNewGallery,
     mainImage: brandNewMainImage,
     colorVariantId,
+    hasDedicatedColorImages,
   } = useBuyGallery(
     activeProduct,
     selectedColor || "Standard",
@@ -672,6 +673,23 @@ export function AppleDeviceConfigurator({
             activeColorKey={colorVariantId}
             activeColorLabel={selectedColor || undefined}
           />
+          {selectedColor && selectedColor !== "Standard" && (
+            <p
+              data-testid="cfg-color-photo-caption"
+              style={{
+                margin: "8px 0 0",
+                fontSize: 12,
+                color: "#6e6e73",
+                textAlign: "center",
+              }}
+            >
+              {activeIsUkUsed && ukUsedCustomGallery.length > 0
+                ? `Showing inspected UK Used gallery · Selected finish: ${selectedColor}`
+                : hasDedicatedColorImages
+                ? `Showing ${activeProduct.name} in ${selectedColor}`
+                : `Selected finish: ${selectedColor} (representative model view shown — exact finish confirmed before handover)`}
+            </p>
+          )}
 
           <div className="bsg-cfg-assurance-box">
             <div className="bsg-cfg-assurance-item">
@@ -734,7 +752,17 @@ export function AppleDeviceConfigurator({
                     ? `Verified ${activeCondition} ${activeProduct.name} inspected in Accra with Dome Pillar 2 pickup or nationwide delivery.`
                     : `Genuine Brand New Apple ${activeProduct.name} in stock at Buy & Sell GH — inspect at Dome Pillar 2 or request delivery across Ghana.`;
                 }
-                return rawDesc;
+                const cleaned = rawDesc
+                  .split(/\*\*Product Details\*\*|Product Details\s*[-:]/i)[0]
+                  .replace(/\*\*/g, "")
+                  .replace(/\s+/g, " ")
+                  .trim();
+                return (
+                  cleaned ||
+                  (activeIsUkUsed
+                    ? `Verified ${activeCondition} ${activeProduct.name} inspected in Accra with Dome Pillar 2 pickup or nationwide delivery.`
+                    : `Genuine Brand New Apple ${activeProduct.name} available at Buy & Sell GH — Dome Pillar 2 pickup or delivery across Ghana.`)
+                );
               })()}
             </p>
             <div style={{ marginTop: 12 }}>

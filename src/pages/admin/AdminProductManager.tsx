@@ -2680,10 +2680,10 @@ function ProductForm({
           onClick={() => setShowMediaLibraryPicker(false)}
         >
           <div
-            className="w-full max-w-4xl bg-white rounded-2xl shadow-2xl p-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            className="w-[96vw] max-w-[1440px] h-[88vh] bg-white rounded-2xl shadow-2xl p-6 flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2">
                 <ImageIcon size={18} className="text-[#d4af37]" />
                 <h3 className="font-bold text-slate-900 text-sm">Select Product Image from Media Library</h3>
@@ -2696,7 +2696,9 @@ function ProductForm({
                 <X size={18} />
               </button>
             </div>
-            <AdminMediaLibrary isPicker onSelect={handleMediaPickerSelect} />
+            <div className="flex-1 overflow-y-auto pt-4 pr-1">
+              <AdminMediaLibrary isPicker onSelect={handleMediaPickerSelect} />
+            </div>
           </div>
         </div>
       )}

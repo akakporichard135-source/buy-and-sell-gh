@@ -1,7 +1,9 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import type { LearnMoreSection, LearnMoreSectionItem } from "../cms/learnMoreRepository";
+import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
 import "../styles/learn-more-sections.css";
 
 function SectionActionLink({
@@ -202,6 +204,60 @@ function ComparisonCardItem({ col }: { col: LearnMoreSectionItem }) {
   );
 }
 
+function HorizontalSectionGallery({ section }: { section: LearnMoreSection }) {
+  const images = section.images || [];
+  const carousel = useHorizontalCarousel<HTMLDivElement>({
+    itemSelector: ".learn-more-gallery-slide",
+    itemCount: images.length,
+  });
+
+  return (
+    <div className="learn-more-carousel-shell">
+      <div
+        ref={carousel.trackRef}
+        className={`learn-more-extra-gallery is-horizontal-gallery ${carousel.isDragging ? "is-dragging" : ""}`}
+        tabIndex={0}
+        role="region"
+        aria-label={`${section.title || "Product"} gallery`}
+        {...carousel.trackHandlers}
+      >
+        {images.map((src, index) => (
+          <div className="learn-more-gallery-slide" key={`${src}-${index}`}>
+            <SectionImage
+              section={section}
+              src={src}
+              alt={`${section.alt || section.title} ${index + 1}`}
+              caption={section.galleryCaptions?.[index]}
+            />
+          </div>
+        ))}
+      </div>
+      {carousel.hasOverflow && (
+        <div className="learn-more-carousel-controls" aria-label="Gallery navigation">
+          <button
+            type="button"
+            className="learn-more-carousel-arrow"
+            onClick={carousel.scrollPrev}
+            disabled={!carousel.canScrollLeft}
+            aria-label="Previous image"
+          >
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="learn-more-carousel-arrow"
+            onClick={carousel.scrollNext}
+            disabled={!carousel.canScrollRight}
+            aria-label="Next image"
+          >
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LearnMoreSections({ sections }: { sections: LearnMoreSection[] }) {
   const visible = sections.filter((section) => section.enabled !== false);
   if (!visible.length) return null;
@@ -307,21 +363,21 @@ export function LearnMoreSections({ sections }: { sections: LearnMoreSection[] }
 
               {/* Multi-Angle Gallery */}
               {isGallery && section.images?.length ? (
-                <div
-                  className={`learn-more-extra-gallery ${
-                    section.layout === "carousel" ? "is-horizontal-gallery" : ""
-                  }`}
-                >
-                  {section.images.map((src, index) => (
-                    <SectionImage
-                      key={`${src}-${index}`}
-                      section={section}
-                      src={src}
-                      alt={`${section.alt || section.title} ${index + 1}`}
-                      caption={section.galleryCaptions?.[index]}
-                    />
-                  ))}
-                </div>
+                section.layout === "carousel" ? (
+                  <HorizontalSectionGallery section={section} />
+                ) : (
+                  <div className="learn-more-extra-gallery">
+                    {section.images.map((src, index) => (
+                      <SectionImage
+                        key={`${src}-${index}`}
+                        section={section}
+                        src={src}
+                        alt={`${section.alt || section.title} ${index + 1}`}
+                        caption={section.galleryCaptions?.[index]}
+                      />
+                    ))}
+                  </div>
+                )
               ) : null}
 
               {/* Feature Cards / Highlights Grid */}

@@ -115,8 +115,17 @@ export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updat
         writeLocalJson(opts.storageDraftKey, merged);
         return merged;
       }
+      if (!error && !data?.config) {
+        // Supabase confirmed no remote draft exists (published or discarded elsewhere); clear stale local cache
+        try {
+          localStorage.removeItem(opts.storageDraftKey);
+        } catch {
+          // ignore
+        }
+        return null;
+      }
     } catch {
-      // Non-blocking fallback
+      // Non-blocking fallback on transient network error
     }
     return localDraft;
   };
@@ -200,7 +209,20 @@ export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updat
 
     if (error) {
       throw new Error(
-        `Failed to publish ${opts.label} configuration to Supabase (${error.message}, code: ${error.code || "ERR"}).`
+        `Failed to publish ${opts.label} configuration to Supabase (${error.message}, code: ${error.code || "ERR"}). Your draft was preserved.`
+      );
+    }
+
+    // Verify published row can be read back from Supabase before clearing draft state
+    const { data: verifyRow, error: verifyErr } = await client
+      .from("storefront_content")
+      .select("key, updated_at")
+      .eq("key", opts.supabaseKey)
+      .maybeSingle();
+
+    if (verifyErr || !verifyRow) {
+      throw new Error(
+        `Publish write completed, but live verification read failed for ${opts.label} (${verifyErr?.message || "empty row"}). Your draft was preserved.`
       );
     }
 

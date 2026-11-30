@@ -724,8 +724,40 @@ export const getInitialHomepageLegacyDraft = (): HomepageContent | null => {
   }
 };
 
+const CMS_HOMEPAGE_LEGACY_DRAFT_REMOTE_KEY = "homepage_legacy_draft";
+
 export const fetchHomepageLegacyDraft = async (): Promise<HomepageContent | null> => {
-  return getInitialHomepageLegacyDraft();
+  const localDraft = getInitialHomepageLegacyDraft();
+  if (isLocalAdminActive() || !supabase) {
+    return localDraft;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("storefront_content")
+      .select("config")
+      .eq("key", CMS_HOMEPAGE_LEGACY_DRAFT_REMOTE_KEY)
+      .maybeSingle();
+
+    if (!error && data?.config) {
+      const remoteDraft = normalizeHomepageContent({
+        ...(data.config as Partial<HomepageContent>),
+        layoutMode: "legacy",
+        hasDraft: true,
+      });
+      const localTs = localDraft?.updatedAt ? Date.parse(localDraft.updatedAt) : 0;
+      const remoteTs = remoteDraft.updatedAt ? Date.parse(remoteDraft.updatedAt) : 0;
+      if (!localDraft || remoteTs >= localTs) {
+        writeLocal(CMS_STORAGE_KEY_HOMEPAGE_LEGACY_DRAFT, remoteDraft);
+        return remoteDraft;
+      }
+      return localDraft;
+    }
+  } catch {
+    // Non-blocking fallback to local draft
+  }
+
+  return localDraft;
 };
 
 export const saveHomepageLegacyDraft = async (
@@ -739,6 +771,20 @@ export const saveHomepageLegacyDraft = async (
   });
 
   writeLocal(CMS_STORAGE_KEY_HOMEPAGE_LEGACY_DRAFT, normalized);
+
+  // Best-effort cross-device draft sync to storefront_content without touching live homepage_content
+  if (!isLocalAdminActive() && supabase) {
+    try {
+      await supabase.from("storefront_content").upsert({
+        key: CMS_HOMEPAGE_LEGACY_DRAFT_REMOTE_KEY,
+        config: normalized,
+        updated_at: normalized.updatedAt,
+      });
+    } catch {
+      // Non-blocking: localStorage draft remains safely persisted
+    }
+  }
+
   notifyListeners();
   return normalized;
 };
@@ -748,6 +794,16 @@ export const discardHomepageLegacyDraft = async (): Promise<void> => {
     localStorage.removeItem(CMS_STORAGE_KEY_HOMEPAGE_LEGACY_DRAFT);
   } catch {
     // ignore
+  }
+  if (!isLocalAdminActive() && supabase) {
+    try {
+      await supabase
+        .from("storefront_content")
+        .delete()
+        .eq("key", CMS_HOMEPAGE_LEGACY_DRAFT_REMOTE_KEY);
+    } catch {
+      // ignore
+    }
   }
   notifyListeners();
 };
@@ -1253,7 +1309,7 @@ export const saveHomepageContent = async (
     }
   }
 
-  // Clear matching unpublished local draft only AFTER authoritative Supabase write & verify succeed
+  // Clear matching unpublished local & remote draft only AFTER authoritative Supabase write & verify succeed
   try {
     if (cleanContent.layoutMode === "modular") {
       localStorage.removeItem(CMS_STORAGE_KEY_HOMEPAGE_DRAFT);
@@ -1262,6 +1318,16 @@ export const saveHomepageContent = async (
     }
   } catch {
     // ignore
+  }
+  if (cleanContent.layoutMode !== "modular") {
+    try {
+      await client
+        .from("storefront_content")
+        .delete()
+        .eq("key", CMS_HOMEPAGE_LEGACY_DRAFT_REMOTE_KEY);
+    } catch {
+      // non-blocking remote draft cleanup
+    }
   }
 
   // Only update client cache after authoritative Supabase write succeeds
@@ -2476,6 +2542,14 @@ export const fetchMainStoreDraft = async (): Promise<MainStoreConfig | null> => 
       writeLocal(CMS_STORAGE_KEY_MAIN_STORE_DRAFT, merged);
       return merged;
     }
+    if (!error && !data?.config) {
+      try {
+        localStorage.removeItem(CMS_STORAGE_KEY_MAIN_STORE_DRAFT);
+      } catch {
+        // ignore
+      }
+      return null;
+    }
   } catch {
     // Non-blocking fallback
   }
@@ -2570,7 +2644,19 @@ export const saveMainStoreContent = async (
 
   if (error) {
     throw new Error(
-      `Failed to publish Store Page configuration to Supabase (${error.message}, code: ${error.code || "ERR"}). Ensure migration 016 has been run in Supabase SQL Editor.`
+      `Failed to publish Store Page configuration to Supabase (${error.message}, code: ${error.code || "ERR"}). Ensure migration 016 has been run in Supabase SQL Editor. Your draft was preserved.`
+    );
+  }
+
+  const { data: verifyRow, error: verifyErr } = await client
+    .from("storefront_content")
+    .select("key, updated_at")
+    .eq("key", "main_store")
+    .maybeSingle();
+
+  if (verifyErr || !verifyRow) {
+    throw new Error(
+      `Store Page write completed, but live verification read failed (${verifyErr?.message || "empty row"}). Your draft was preserved.`
     );
   }
 
@@ -2798,6 +2884,14 @@ export const fetchMacPageDraft = async (): Promise<MacPageConfig | null> => {
       writeLocal(CMS_STORAGE_KEY_MAC_PAGE_DRAFT, merged);
       return merged;
     }
+    if (!error && !data?.config) {
+      try {
+        localStorage.removeItem(CMS_STORAGE_KEY_MAC_PAGE_DRAFT);
+      } catch {
+        // ignore
+      }
+      return null;
+    }
   } catch {
     // Non-blocking fallback
   }
@@ -2886,7 +2980,19 @@ export const saveMacPageContent = async (config: MacPageConfig): Promise<MacPage
 
   if (error) {
     throw new Error(
-      `Failed to publish Mac Page configuration to Supabase (${error.message}, code: ${error.code || "ERR"}).`
+      `Failed to publish Mac Page configuration to Supabase (${error.message}, code: ${error.code || "ERR"}). Your draft was preserved.`
+    );
+  }
+
+  const { data: verifyMac, error: verifyMacErr } = await client
+    .from("storefront_content")
+    .select("key, updated_at")
+    .eq("key", "mac_page")
+    .maybeSingle();
+
+  if (verifyMacErr || !verifyMac) {
+    throw new Error(
+      `Mac Page write completed, but live verification read failed (${verifyMacErr?.message || "empty row"}). Your draft was preserved.`
     );
   }
 
@@ -3110,6 +3216,14 @@ export const fetchIpadPageDraft = async (): Promise<IpadPageConfig | null> => {
       writeLocal(CMS_STORAGE_KEY_IPAD_PAGE_DRAFT, merged);
       return merged;
     }
+    if (!error && !data?.config) {
+      try {
+        localStorage.removeItem(CMS_STORAGE_KEY_IPAD_PAGE_DRAFT);
+      } catch {
+        // ignore
+      }
+      return null;
+    }
   } catch {
     // Non-blocking fallback
   }
@@ -3198,7 +3312,19 @@ export const saveIpadPageContent = async (config: IpadPageConfig): Promise<IpadP
 
   if (error) {
     throw new Error(
-      `Failed to publish iPad Page configuration to Supabase (${error.message}, code: ${error.code || "ERR"}).`
+      `Failed to publish iPad Page configuration to Supabase (${error.message}, code: ${error.code || "ERR"}). Your draft was preserved.`
+    );
+  }
+
+  const { data: verifyIpad, error: verifyIpadErr } = await client
+    .from("storefront_content")
+    .select("key, updated_at")
+    .eq("key", "ipad_page")
+    .maybeSingle();
+
+  if (verifyIpadErr || !verifyIpad) {
+    throw new Error(
+      `iPad Page write completed, but live verification read failed (${verifyIpadErr?.message || "empty row"}). Your draft was preserved.`
     );
   }
 

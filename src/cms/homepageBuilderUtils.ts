@@ -963,7 +963,7 @@ export const HOMEPAGE_SECTION_LAYOUT_PRESETS: HomepageSectionLayoutPreset[] = [
     defaults: {
       internalName: "Holiday Gift Campaign",
       deviceName: "Gifts They'll Love",
-      learnMoreSlug: "gifts-theyll-love",
+      learnMoreSlug: "gifts-they-will-love",
       eyebrow: "BUY & SELL GH GIFT GUIDE",
       title: "Gifts They'll Love",
       subtitle: "Find their perfect match this holiday.",
@@ -974,7 +974,7 @@ export const HOMEPAGE_SECTION_LAYOUT_PRESETS: HomepageSectionLayoutPreset[] = [
       mediaFit: "contain",
       mediaPosition: "bottom",
       primary: { label: "Shop Gifts", to: "/store" },
-      secondary: { label: "Learn more", to: "/learn-more/gifts-theyll-love" },
+      secondary: { label: "Learn more", to: "/learn-more/gifts-they-will-love" },
     },
   },
   {
@@ -994,7 +994,7 @@ export const HOMEPAGE_SECTION_LAYOUT_PRESETS: HomepageSectionLayoutPreset[] = [
       mediaFit: "contain",
       mediaPosition: "center",
       primary: { label: "Shop Now", to: "/store" },
-      secondary: { label: "Learn more", to: "/trade-in" },
+      secondary: { label: "Learn more", to: "/sell-or-trade" },
     },
   },
   {

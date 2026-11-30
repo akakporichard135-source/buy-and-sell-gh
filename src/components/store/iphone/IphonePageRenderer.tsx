@@ -22,6 +22,7 @@ import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction"
 import type { Product } from "../../../types/product";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
 import { IphoneCompareModal } from "./IphoneCompareModal";
+import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import "../../../styles/iphone-page.css";
 
 interface IphonePageRendererProps {
@@ -141,9 +142,15 @@ export function IphonePageRenderer({
     syncAll();
     const timer = window.setTimeout(syncAll, 300);
     window.addEventListener("resize", syncAll);
+    const detachChapter = attachDragAndResizeScroll(chapterTrackRef.current, () => syncScrollState(chapterTrackRef.current, setChapterScroll));
+    const detachLineup = attachDragAndResizeScroll(lineupTrackRef.current, () => syncScrollState(lineupTrackRef.current, setLineupScroll));
+    const detachWhy = attachDragAndResizeScroll(whyTrackRef.current, () => syncScrollState(whyTrackRef.current, setWhyScroll));
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("resize", syncAll);
+      detachChapter();
+      detachLineup();
+      detachWhy();
     };
   }, [visibleChapterItems.length, visibleLineupCards.length, visibleWhyCards.length]);
 

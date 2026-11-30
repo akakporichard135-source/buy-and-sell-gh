@@ -1,3 +1,6 @@
+import defaultVisaCardCampaignImg from "../assets/homepage/homepage-visa-card-single.webp";
+import defaultPreOrderArtworkImg from "../assets/homepage/homepage-preorder-premium.jpg";
+import defaultReferralCampaignImg from "../assets/homepage/owner-refer-friend.jpg";
 import type {
   CategoryDepartmentConfig,
   FaqItem,
@@ -1156,7 +1159,7 @@ export const defaultPageContent: PageContentRegistry = {
     eyebrow: "Visa Card Trading",
     heading: "Check a supported card.",
     subtitle: "Send details for review. Buy & Sell GH confirms accepted card types and value before any next step.",
-    image: "/assets/homepage/homepage-visa-card-single.webp",
+    image: defaultVisaCardCampaignImg,
     sideCardHeading: "No rate promise online",
     sideCardText: "Rates, acceptance and next steps are confirmed directly by Buy & Sell GH. This page does not guarantee a value.",
     whatsappLabel: "Check on WhatsApp",
@@ -1166,7 +1169,7 @@ export const defaultPageContent: PageContentRegistry = {
     eyebrow: "Pre-Order",
     heading: "Can't find the device you want?",
     subtitle: "This is a sourcing request, not a stock promise. Tell us exactly what you need and Buy & Sell GH will review availability before any payment step.",
-    image: "/assets/homepage/homepage-preorder-premium.jpg",
+    image: defaultPreOrderArtworkImg,
     howItWorksHeading: "A request first. Confirmation second.",
     steps: [
       "Share the device and preferences.",
@@ -1180,7 +1183,7 @@ export const defaultPageContent: PageContentRegistry = {
     eyebrow: "Refer a Friend",
     heading: "Good tech is better when shared.",
     subtitle: "Send a simple referral enquiry for someone looking for a device, repair, trade-in or pre-order.",
-    image: "/assets/homepage/owner-refer-friend.jpg",
+    image: defaultReferralCampaignImg,
     sideCardHeading: "Referral note",
     sideCardText: "No reward or discount is promised here unless Buy & Sell GH confirms a current offer directly.",
     whatsappLabel: "Referral WhatsApp",

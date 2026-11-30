@@ -159,6 +159,9 @@ function PublicShell() {
           <Route path="/accessories/:slug" element={<ProductStoryPage family="accessories" />} />
           <Route path="/learn-more/:slug" element={<ProductStoryPage family="custom" />} />
           <Route path="/campaigns/:slug" element={<ProductStoryPage family="custom" />} />
+          <Route path="/gifts" element={<ProductStoryPage family="custom" forcedSlug="gifts-they-will-love" />} />
+          <Route path="/apple-home-view" element={<Navigate to="/learn-more/apple-home-view" replace />} />
+          <Route path="/macbook-neo" element={<Navigate to="/mac/macbook-neo" replace />} />
           <Route path="/shop/buy-iphone" element={<ProductFamilyPage family="iphone" catalogMode />} />
           <Route path="/shop/buy-iphone/:slug" element={<ProductBuyPage family="iphone" />} />
           <Route path="/shop/buy-mac" element={<ProductFamilyPage family="mac" catalogMode />} />
