@@ -34,7 +34,7 @@ import {
   Video,
   X,
 } from "lucide-react";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { useCms } from "../../cms/CmsContext";
@@ -49,7 +49,17 @@ import {
   useResolvedMediaUrl,
   validateLocalMediaFile,
 } from "../../cms/localMediaStore";
-import { getLearnMoreMediaSource, replaceLearnMoreMedia, type LearnMoreMediaTarget } from "../../cms/learnMoreMedia";
+import {
+  extractAllLearnMoreImages,
+  getLearnMoreMediaSource,
+  replaceLearnMoreMedia,
+  validateLearnMoreMediaUrl,
+  type LearnMoreMediaTarget,
+} from "../../cms/learnMoreMedia";
+import {
+  LearnMoreAllImagesPanel,
+  LearnMoreStorySlotInspector,
+} from "../../components/admin/AdminLearnMoreImagePanels";
 import {
   collectLearnMoreMediaReferences,
   createCustomEditorialLearnMorePage,
@@ -67,6 +77,7 @@ import {
   HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS,
   isUnwantedAiAsset,
   listLearnMoreMedia,
+  mergeLearnMoreWithBundled,
   normalizeLearnMoreContent,
   publishLearnMore,
   resolveApprovedProductThumbnail,
@@ -632,7 +643,7 @@ export function getCinematicVideoThumbnail(content: LearnMoreContent | null): st
 export function AdminLearnMorePages() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { products: catalogProducts, getProductBySlug } = useProductCatalog();
-  const { homepage, homepageLegacyDraft } = useCms();
+  const { homepage, homepageLegacyDraft, media: cmsMediaLibrary } = useCms();
 
   const [customRegistryVersion, setCustomRegistryVersion] = useState(0);
   const querySlug = searchParams.get("slug")?.trim() || "";
@@ -726,7 +737,10 @@ export function AdminLearnMorePages() {
   const [publishedContent, setPublishedContent] = useState<LearnMoreContent | null>(null);
   const [baselineJson, setBaselineJson] = useState<string>("");
   const [hasDraft, setHasDraft] = useState(false);
+  const [loadedSlug, setLoadedSlug] = useState<string>("");
   const [statusMap, setStatusMap] = useState<Record<string, LearnMorePageStatus>>({});
+  const allChoicesRef = useRef(allChoices);
+  allChoicesRef.current = allChoices;
 
   const [activeItemKey, setActiveItemKey] = useState<string>("hero"); // "hero", "video", or section ID
   const [previewDevice, setPreviewDevice] = useState<"1440" | "1024" | "834" | "390" | "375">("1440");
@@ -746,16 +760,10 @@ export function AdminLearnMorePages() {
   const [showMediaModal, setShowMediaModal] = useState(false);
   const [mediaLibrary, setMediaLibrary] = useState<string[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
-  const [mediaSourceTab, setMediaSourceTab] = useState<"all" | "uploaded" | "builtin">("all");
+  const [mediaSourceTab, setMediaSourceTab] = useState<"all" | "cms" | "uploaded" | "builtin">("all");
   const [mediaFilter, setMediaFilter] = useState<"all" | "images" | "videos">("all");
   const [mediaSearch, setMediaSearch] = useState<string>("");
-  const [mediaTarget, setMediaTarget] = useState<{
-    sectionId?: string;
-    field: string;
-    itemIndex?: number;
-    galleryAppend?: boolean;
-    galleryIndex?: number;
-  } | null>(null);
+  const [mediaTarget, setMediaTarget] = useState<LearnMoreMediaTarget | null>(null);
 
   // Upload & Save state
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -784,15 +792,46 @@ export function AdminLearnMorePages() {
     void refreshStatusMap();
   }, []);
 
-  // Load active product story on selection change
+  // Load active product story on selection change (immune to background catalog refreshes)
   useEffect(() => {
     let active = true;
-    const baseChoice = allChoices.find((c) => c.story.slug === selectedSlug) || allChoices[0];
+    const baseChoice =
+      allChoicesRef.current.find((c) => c.story.slug === selectedSlug) || allChoicesRef.current[0];
     if (!baseChoice) return;
 
+    const keepOrDefaultActiveKey = (nextContent: LearnMoreContent) => {
+      setActiveItemKey((prev) => {
+        if (
+          prev === "all-images" ||
+          prev === "hero" ||
+          prev === "cinematic-video" ||
+          prev === "final-image" ||
+          prev.startsWith("catalog-")
+        ) {
+          return prev;
+        }
+        if (nextContent.kind === "editorial" && prev.startsWith("highlight:")) {
+          const idx = Number.parseInt(prev.split(":")[1] || "", 10);
+          if (Number.isFinite(idx) && nextContent.story.highlights?.[idx]) return prev;
+        }
+        if (nextContent.kind === "editorial" && prev.startsWith("chapter:")) {
+          const idx = Number.parseInt(prev.split(":")[1] || "", 10);
+          if (Number.isFinite(idx) && nextContent.story.chapters?.[idx]) return prev;
+        }
+        if (prev && nextContent.sections.some((s) => s.id === prev)) {
+          return prev;
+        }
+        return nextContent.isEmptyPage ? (nextContent.sections[0]?.id || "hero") : "hero";
+      });
+    };
+
     setStatusMsg(null);
+    setLoadedSlug("");
     const cachedPub = getPublishedLearnMoreSync(selectedSlug);
-    const initialClone = normalizeLearnMoreContent(clone(cachedPub || baseChoice));
+    const initialClone = normalizeLearnMoreContent(
+      mergeLearnMoreWithBundled(clone(cachedPub || baseChoice), selectedSlug),
+      selectedSlug
+    );
     setWorkingContent(initialClone);
     setBaselineJson(JSON.stringify(initialClone));
     setActiveItemKey(initialClone.isEmptyPage ? (initialClone.sections[0]?.id || "hero") : "hero");
@@ -804,28 +843,39 @@ export function AdminLearnMorePages() {
           fetchDraftLearnMore(selectedSlug).catch(() => null),
         ]);
         if (!active) return;
-        setPublishedContent(published);
+        const syncedPub = published
+          ? normalizeLearnMoreContent(mergeLearnMoreWithBundled(clone(published), selectedSlug), selectedSlug)
+          : null;
+        setPublishedContent(syncedPub);
         if (draft) {
           setHasDraft(true);
-          const draftClone = clone(draft);
+          const draftClone = normalizeLearnMoreContent(
+            mergeLearnMoreWithBundled(clone(draft), selectedSlug),
+            selectedSlug
+          );
           setWorkingContent(draftClone);
           setBaselineJson(JSON.stringify(draftClone));
-          setActiveItemKey(draftClone.isEmptyPage ? (draftClone.sections[0]?.id || "hero") : "hero");
-        } else if (published) {
+          keepOrDefaultActiveKey(draftClone);
+        } else if (syncedPub) {
           setHasDraft(false);
-          const pubClone = clone(published);
+          const pubClone = clone(syncedPub);
           setWorkingContent(pubClone);
           setBaselineJson(JSON.stringify(pubClone));
-          setActiveItemKey(pubClone.isEmptyPage ? (pubClone.sections[0]?.id || "hero") : "hero");
+          keepOrDefaultActiveKey(pubClone);
         } else {
           setHasDraft(false);
-          const defClone = clone(baseChoice);
+          const defClone = normalizeLearnMoreContent(
+            mergeLearnMoreWithBundled(clone(baseChoice), selectedSlug),
+            selectedSlug
+          );
           setWorkingContent(defClone);
           setBaselineJson(JSON.stringify(defClone));
-          setActiveItemKey(defClone.isEmptyPage ? (defClone.sections[0]?.id || "hero") : "hero");
+          keepOrDefaultActiveKey(defClone);
         }
+        setLoadedSlug(selectedSlug);
       } catch (err) {
         console.warn("Could not load published/draft data:", err);
+        if (active) setLoadedSlug(selectedSlug);
       }
     }
 
@@ -833,7 +883,7 @@ export function AdminLearnMorePages() {
     return () => {
       active = false;
     };
-  }, [selectedSlug, allChoices]);
+  }, [selectedSlug, customRegistryVersion]);
 
   // Category counts for filter pills
   const categoryCounts = useMemo(() => {
@@ -995,13 +1045,7 @@ export function AdminLearnMorePages() {
   };
 
   // Load Media Library
-  const handleOpenMediaLibrary = async (target: {
-    sectionId?: string;
-    field: string;
-    itemIndex?: number;
-    galleryAppend?: boolean;
-    galleryIndex?: number;
-  }) => {
+  const handleOpenMediaLibrary = async (target: LearnMoreMediaTarget) => {
     setMediaTarget(target);
     setShowMediaModal(true);
     setLoadingMedia(true);
@@ -1038,13 +1082,7 @@ export function AdminLearnMorePages() {
   // Validate and stage local file into persistent IndexedDB (`local-media://...`) so drafts never alter live media until Publish Live
   const handleFileUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    target: {
-      sectionId?: string;
-      field: string;
-      itemIndex?: number;
-      galleryAppend?: boolean;
-      galleryIndex?: number;
-    }
+    target: LearnMoreMediaTarget
   ): Promise<boolean> => {
     const file = e.target.files?.[0];
     if (!file) return false;
@@ -1077,9 +1115,31 @@ export function AdminLearnMorePages() {
     }
   };
 
+  const validateAllImageUrls = (contentToCheck: LearnMoreContent): string | null => {
+    const slots = extractAllLearnMoreImages(contentToCheck);
+    for (const slot of slots) {
+      const check = validateLearnMoreMediaUrl(slot.url);
+      if (!check.valid) {
+        return `${slot.sectionGroup} — ${slot.roleLabel} ("${slot.sectionTitle}"): ${check.reason}`;
+      }
+      if (slot.mobileUrl) {
+        const mobCheck = validateLearnMoreMediaUrl(slot.mobileUrl);
+        if (!mobCheck.valid) {
+          return `${slot.sectionGroup} — ${slot.roleLabel} (Mobile): ${mobCheck.reason}`;
+        }
+      }
+    }
+    return null;
+  };
+
   // Save Draft
   const handleSaveDraft = async () => {
     if (!workingContent) return;
+    const invalidErr = validateAllImageUrls(workingContent);
+    if (invalidErr) {
+      setStatusMsg({ text: `Draft save blocked — ${invalidErr}`, type: "error" });
+      return;
+    }
     try {
       setIsSaving(true);
       if (workingContent.kind === "editorial") {
@@ -1104,6 +1164,11 @@ export function AdminLearnMorePages() {
   // Publish Live
   const handlePublish = async () => {
     if (!workingContent) return;
+    const invalidErr = validateAllImageUrls(workingContent);
+    if (invalidErr) {
+      setStatusMsg({ text: `Publish blocked — ${invalidErr}`, type: "error" });
+      return;
+    }
     if (workingContent.isEmptyPage && (!workingContent.sections || workingContent.sections.length === 0)) {
       setStatusMsg({
         text: "Cannot publish an empty page. Please add at least one section before publishing live.",
@@ -1324,41 +1389,122 @@ export function AdminLearnMorePages() {
   const activeSectionIndex = workingContent?.sections.findIndex((s) => s.id === activeItemKey) ?? -1;
   const activeSection = activeSectionIndex >= 0 ? workingContent?.sections[activeSectionIndex] : undefined;
 
-  // Ordered keys for Prev/Next section navigation
+  const pageImageSlots = useMemo(
+    () => extractAllLearnMoreImages(workingContent),
+    [workingContent]
+  );
+
+  // Ordered keys for Prev/Next section navigation (mirrors exact public page section order)
   const outlineKeys = useMemo(() => {
     if (!workingContent) return [];
-    const keys = ["hero"];
-    if (workingContent.kind === "editorial" && workingContent.story.cinematicVideo) {
-      keys.push("video");
+    const keys = ["all-images", "hero"];
+    if (workingContent.kind === "editorial") {
+      (workingContent.story.highlights || []).forEach((_, idx) => keys.push(`highlight:${idx}`));
+      if (workingContent.story.cinematicVideo) {
+        keys.push("video");
+      }
     }
     for (const s of workingContent.sections) {
       keys.push(s.id);
     }
+    if (workingContent.kind === "editorial") {
+      (workingContent.story.chapters || []).forEach((_, idx) => keys.push(`chapter:${idx}`));
+      if (workingContent.story.finalImage?.src) {
+        keys.push("final-image");
+      }
+    } else if (workingContent.kind === "catalog") {
+      for (const slot of pageImageSlots) {
+        if (slot.outlineKey.startsWith("catalog-") && !keys.includes(slot.outlineKey)) {
+          keys.push(slot.outlineKey);
+        }
+      }
+    }
     return keys;
-  }, [workingContent]);
+  }, [workingContent, pageImageSlots]);
 
   const currentOutlinePos = outlineKeys.indexOf(activeItemKey);
 
-  // Filtered media list for Media Library modal
+  // Unified media list for Media Library modal: Main Admin Media Library + Learn More Uploads + Page & Studio Assets
   const displayedMedia = useMemo(() => {
-    let pool: string[] = [];
-    if (mediaSourceTab === "uploaded") {
-      pool = mediaLibrary;
-    } else if (mediaSourceTab === "builtin") {
-      pool = builtInMedia;
-    } else {
-      pool = Array.from(new Set([...mediaLibrary, ...builtInMedia]));
+    type PickerMediaEntry = {
+      url: string;
+      title: string;
+      category: string;
+      source: "cms" | "uploaded" | "builtin";
+    };
+    const byUrl = new Map<string, PickerMediaEntry>();
+
+    const add = (entry: PickerMediaEntry) => {
+      const cleanUrl = (entry.url || "").trim();
+      if (!cleanUrl || byUrl.has(cleanUrl)) return;
+      byUrl.set(cleanUrl, { ...entry, url: cleanUrl });
+    };
+
+    if (mediaSourceTab === "all" || mediaSourceTab === "cms") {
+      for (const item of cmsMediaLibrary) {
+        add({
+          url: item.url,
+          title: item.title || item.filename || "Media Asset",
+          category: item.category || "media",
+          source: "cms",
+        });
+      }
     }
-    return pool.filter((url) => {
-      const isVid = /\.(mp4|webm)(\?|$)/i.test(url);
+    if (mediaSourceTab === "all" || mediaSourceTab === "uploaded") {
+      for (const url of mediaLibrary) {
+        add({
+          url,
+          title: url.split("/").pop()?.split("?")[0] || url,
+          category: "learn-more",
+          source: "uploaded",
+        });
+      }
+    }
+    if (mediaSourceTab === "all" || mediaSourceTab === "builtin") {
+      // Include all images currently on the active page too so they are always selectable
+      for (const slot of pageImageSlots) {
+        if (slot.url && !slot.url.startsWith("local-media://")) {
+          add({
+            url: slot.url,
+            title: slot.sectionTitle || slot.url.split("/").pop() || "Page Asset",
+            category: "page",
+            source: "builtin",
+          });
+        }
+      }
+      for (const url of builtInMedia) {
+        add({
+          url,
+          title: url.split("/").pop()?.split("?")[0] || url,
+          category: "studio",
+          source: "builtin",
+        });
+      }
+    }
+
+    const q = mediaSearch.trim().toLowerCase();
+    return Array.from(byUrl.values()).filter((entry) => {
+      const isVid = /\.(mp4|webm)(\?|$)/i.test(entry.url);
       if (mediaFilter === "images" && isVid) return false;
       if (mediaFilter === "videos" && !isVid) return false;
-      if (mediaSearch.trim()) {
-        return url.toLowerCase().includes(mediaSearch.trim().toLowerCase());
+      if (q) {
+        return (
+          entry.url.toLowerCase().includes(q) ||
+          entry.title.toLowerCase().includes(q) ||
+          entry.category.toLowerCase().includes(q)
+        );
       }
       return true;
     });
-  }, [mediaLibrary, builtInMedia, mediaSourceTab, mediaFilter, mediaSearch]);
+  }, [
+    cmsMediaLibrary,
+    mediaLibrary,
+    builtInMedia,
+    pageImageSlots,
+    mediaSourceTab,
+    mediaFilter,
+    mediaSearch,
+  ]);
 
   const filteredPresets = useMemo(() => {
     if (libraryCategory === "all") return SECTION_TYPE_PRESETS;
@@ -1402,7 +1548,7 @@ export function AdminLearnMorePages() {
   };
 
   return (
-    <div className="vlearn-container">
+    <div className="vlearn-container" data-loaded-slug={loadedSlug}>
       {/* 1. Sticky Action Toolbar */}
       <header className="vlearn-topbar">
         <div className="vlearn-topbar-left">
@@ -1788,7 +1934,7 @@ export function AdminLearnMorePages() {
             <div>
               <h3>Story Outline</h3>
               <span className="vlearn-panel-subtitle">
-                {(workingContent?.sections.length || 0) + 1} visual blocks · Drag or use arrows to reorder
+                {Math.max(1, outlineKeys.length - 1)} page blocks · {pageImageSlots.length} images
               </span>
             </div>
             <button
@@ -1802,6 +1948,57 @@ export function AdminLearnMorePages() {
           </div>
 
           <div className="vlearn-section-cards-list">
+            {/* Pinned All Page Images Overview Card */}
+            {workingContent && pageImageSlots.length > 0 && (
+              <div
+                data-testid="outline-card-all-images"
+                className={`vlearn-section-card ${activeItemKey === "all-images" ? "is-selected" : ""}`}
+                style={{
+                  borderColor: activeItemKey === "all-images" ? "#d4af37" : "#f5d77f",
+                  background: activeItemKey === "all-images" ? "#fffbeb" : "#fffdf5",
+                }}
+                onClick={() => {
+                  setActiveItemKey("all-images");
+                  setWorkspaceMode("inspector");
+                  setMobileStep("editor");
+                }}
+              >
+                <div
+                  className="vlearn-card-thumb"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: 2,
+                    padding: 3,
+                    background: "#fef3c7",
+                  }}
+                >
+                  {pageImageSlots.slice(0, 4).map((slot) => (
+                    <ResolvedImg
+                      key={slot.id}
+                      src={slot.url}
+                      alt=""
+                      style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 3 }}
+                    />
+                  ))}
+                </div>
+                <div className="vlearn-card-body">
+                  <div className="vlearn-card-header">
+                    <span
+                      className="vlearn-card-type is-core"
+                      style={{ background: "#d4af37", color: "#fff" }}
+                    >
+                      ALL PAGE IMAGES
+                    </span>
+                    <span className="vlearn-card-meta-pill">{pageImageSlots.length} images</span>
+                  </div>
+                  <h4 className="vlearn-card-title">Manage Every Image on This Page</h4>
+                  <p className="vlearn-card-desc">
+                    Hero, Highlights, Chapters &amp; Sections — view or replace any image
+                  </p>
+                </div>
+              </div>
+            )}
             {workingContent?.isEmptyPage && (!workingContent.sections || workingContent.sections.length === 0) ? (
               <div className="vlearn-outline-empty" data-testid="outline-empty-state" style={{ padding: "48px 16px", textAlign: "center", color: "#86868b" }}>
                 <Layers size={32} strokeWidth={1.5} style={{ opacity: 0.5, marginBottom: 10 }} />
@@ -1864,6 +2061,40 @@ export function AdminLearnMorePages() {
                     </div>
                   </div>
                 )}
+
+                {/* Editorial Highlights Carousel Cards (synced with public "Get the highlights.") */}
+                {workingContent?.kind === "editorial" &&
+                  (workingContent.story.highlights || []).map((hl, hIdx) => {
+                    const key = `highlight:${hIdx}`;
+                    return (
+                      <div
+                        key={key}
+                        data-testid={`outline-card-highlight-${hIdx}`}
+                        className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""}`}
+                        onClick={() => {
+                          setActiveItemKey(key);
+                          setWorkspaceMode("inspector");
+                          setMobileStep("editor");
+                        }}
+                      >
+                        <div className="vlearn-card-thumb">
+                          {hl.image?.src ? (
+                            <ResolvedImg src={hl.image.src} alt={hl.image.alt || hl.title} />
+                          ) : (
+                            <ImageIcon size={18} />
+                          )}
+                        </div>
+                        <div className="vlearn-card-body">
+                          <div className="vlearn-card-header">
+                            <span className="vlearn-card-type">HIGHLIGHT #{hIdx + 1}</span>
+                            <span className="vlearn-card-meta-pill">Carousel</span>
+                          </div>
+                          <h4 className="vlearn-card-title">{hl.title || `Highlight ${hIdx + 1}`}</h4>
+                          <p className="vlearn-card-desc">{hl.label || "Get the highlights."}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
 
                 {/* Cinematic Film Card (if present on editorial story) */}
                 {workingContent?.kind === "editorial" && workingContent.story.cinematicVideo && (
@@ -2029,6 +2260,98 @@ export function AdminLearnMorePages() {
                 </div>
               );
             })}
+
+            {/* Editorial Story Chapters (synced with public Features / Story Chapters) */}
+            {workingContent?.kind === "editorial" &&
+              (workingContent.story.chapters || []).map((ch, cIdx) => {
+                const key = `chapter:${cIdx}`;
+                return (
+                  <div
+                    key={ch.id || key}
+                    data-testid={`outline-card-chapter-${cIdx}`}
+                    className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""}`}
+                    onClick={() => {
+                      setActiveItemKey(key);
+                      setWorkspaceMode("inspector");
+                      setMobileStep("editor");
+                    }}
+                  >
+                    <div className="vlearn-card-thumb">
+                      {ch.image?.src ? (
+                        <ResolvedImg src={ch.image.src} alt={ch.image.alt || ch.title} />
+                      ) : (
+                        <ImageIcon size={18} />
+                      )}
+                    </div>
+                    <div className="vlearn-card-body">
+                      <div className="vlearn-card-header">
+                        <span className="vlearn-card-type">CHAPTER #{cIdx + 1}</span>
+                        <span className="vlearn-card-meta-pill">{ch.layout || "split"}</span>
+                      </div>
+                      <h4 className="vlearn-card-title">{ch.title || `Chapter ${cIdx + 1}`}</h4>
+                      <p className="vlearn-card-desc">
+                        {ch.label ? `${ch.label} — ` : ""}
+                        {ch.copy || "Editorial story chapter"}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+
+            {/* Editorial Final Banner Image (when present) */}
+            {workingContent?.kind === "editorial" && workingContent.story.finalImage?.src && (
+              <div
+                data-testid="outline-card-final-image"
+                className={`vlearn-section-card ${activeItemKey === "final-image" ? "is-selected" : ""}`}
+                onClick={() => {
+                  setActiveItemKey("final-image");
+                  setWorkspaceMode("inspector");
+                  setMobileStep("editor");
+                }}
+              >
+                <div className="vlearn-card-thumb">
+                  <ResolvedImg
+                    src={workingContent.story.finalImage.src}
+                    alt={workingContent.story.finalImage.alt || workingContent.story.name}
+                  />
+                </div>
+                <div className="vlearn-card-body">
+                  <div className="vlearn-card-header">
+                    <span className="vlearn-card-type is-core">FINAL BANNER</span>
+                  </div>
+                  <h4 className="vlearn-card-title">{workingContent.story.name} Closing Visual</h4>
+                  <p className="vlearn-card-desc">Displayed above the bottom purchase CTA</p>
+                </div>
+              </div>
+            )}
+
+            {/* Catalog Story Visual Slots (for non-editorial catalog story pages) */}
+            {workingContent?.kind === "catalog" &&
+              pageImageSlots
+                .filter((slot) => slot.outlineKey.startsWith("catalog-"))
+                .map((slot) => (
+                  <div
+                    key={slot.id}
+                    data-testid={`outline-card-${slot.id}`}
+                    className={`vlearn-section-card ${activeItemKey === slot.outlineKey ? "is-selected" : ""}`}
+                    onClick={() => {
+                      setActiveItemKey(slot.outlineKey);
+                      setWorkspaceMode("inspector");
+                      setMobileStep("editor");
+                    }}
+                  >
+                    <div className="vlearn-card-thumb">
+                      <ResolvedImg src={slot.url} alt={slot.alt} />
+                    </div>
+                    <div className="vlearn-card-body">
+                      <div className="vlearn-card-header">
+                        <span className="vlearn-card-type">{slot.roleLabel}</span>
+                      </div>
+                      <h4 className="vlearn-card-title">{slot.sectionTitle}</h4>
+                      <p className="vlearn-card-desc">{slot.sectionGroup}</p>
+                    </div>
+                  </div>
+                ))}
           </div>
 
           {/* Prominent + Add Section Footer Control */}
@@ -2087,10 +2410,20 @@ export function AdminLearnMorePages() {
                     <span className="vlearn-crumb-product">{workingContent?.story.name}</span>
                     <span>›</span>
                     <span className="vlearn-crumb-section">
-                      {activeItemKey === "hero"
+                      {activeItemKey === "all-images"
+                        ? `All Page Images (${pageImageSlots.length})`
+                        : activeItemKey === "hero"
                         ? "Hero Stage"
                         : activeItemKey === "video"
                         ? "Cinematic Video"
+                        : activeItemKey.startsWith("highlight:")
+                        ? `Highlight Card #${Number.parseInt(activeItemKey.split(":")[1] || "0", 10) + 1}`
+                        : activeItemKey.startsWith("chapter:")
+                        ? `Editorial Chapter #${Number.parseInt(activeItemKey.split(":")[1] || "0", 10) + 1}`
+                        : activeItemKey === "final-image"
+                        ? "Final Banner Image"
+                        : activeItemKey.startsWith("catalog-")
+                        ? pageImageSlots.find((s) => s.outlineKey === activeItemKey)?.roleLabel || "Story Visual"
                         : activeSection
                         ? `Section ${String(activeSectionIndex + 1).padStart(2, "0")}: ${getSectionPresetLabel(activeSection.type)}`
                         : "Select Section"}
@@ -2125,7 +2458,31 @@ export function AdminLearnMorePages() {
                   </div>
                 </div>
 
-                {activeItemKey === "hero" && workingContent ? (
+                {activeItemKey === "all-images" && workingContent ? (
+                  <LearnMoreAllImagesPanel
+                    content={workingContent}
+                    onUploadFile={handleFileUpload}
+                    onOpenMediaLibrary={handleOpenMediaLibrary}
+                    onApplyUrl={(url, target) => void applyMedia(url, target)}
+                    onJumpToSection={(outlineKey) => {
+                      setActiveItemKey(outlineKey);
+                      setWorkspaceMode("inspector");
+                      setMobileStep("editor");
+                    }}
+                  />
+                ) : (activeItemKey.startsWith("highlight:") ||
+                    activeItemKey.startsWith("chapter:") ||
+                    activeItemKey === "final-image" ||
+                    activeItemKey.startsWith("catalog-")) &&
+                  workingContent ? (
+                  <LearnMoreStorySlotInspector
+                    activeItemKey={activeItemKey}
+                    content={workingContent}
+                    onChangeContent={setWorkingContent}
+                    onUploadFile={handleFileUpload}
+                    onOpenMediaLibrary={handleOpenMediaLibrary}
+                  />
+                ) : activeItemKey === "hero" && workingContent ? (
                   <div className="vlearn-inspector-cards">
                     {/* Live Visual Hero Stage Preview Card */}
                     <div
@@ -4120,15 +4477,20 @@ export function AdminLearnMorePages() {
         </main>
       </div>
 
-      {/* 3. Media Library Modal */}
+      {/* 3. Unified Visual Media Library Modal (Main Media Library + Learn More Uploads + Page/Studio Assets) */}
       {showMediaModal && (
         <div className="vlearn-modal-backdrop" onClick={() => setShowMediaModal(false)}>
-          <div className="vlearn-modal-dialog vlearn-media-modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="vlearn-modal-dialog vlearn-media-modal"
+            style={{ width: "96vw", maxWidth: "1440px", height: "88vh", maxHeight: "88vh" }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="vlearn-modal-header">
               <div>
                 <h3>Visual Media Library ({displayedMedia.length} assets)</h3>
                 <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#6e6e73" }}>
-                  Select an existing product image/video or upload a new file directly to Supabase.
+                  Browse all Buy &amp; Sell GH Media Library images, Learn More uploads, and studio
+                  assets — or upload a new replacement image directly.
                 </p>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -4164,17 +4526,24 @@ export function AdminLearnMorePages() {
                 </button>
                 <button
                   type="button"
+                  className={`vlearn-device-btn ${mediaSourceTab === "cms" ? "is-active" : ""}`}
+                  onClick={() => setMediaSourceTab("cms")}
+                >
+                  Media Library ({cmsMediaLibrary.length})
+                </button>
+                <button
+                  type="button"
                   className={`vlearn-device-btn ${mediaSourceTab === "uploaded" ? "is-active" : ""}`}
                   onClick={() => setMediaSourceTab("uploaded")}
                 >
-                  Uploaded ({mediaLibrary.length})
+                  Learn More Uploads ({mediaLibrary.length})
                 </button>
                 <button
                   type="button"
                   className={`vlearn-device-btn ${mediaSourceTab === "builtin" ? "is-active" : ""}`}
                   onClick={() => setMediaSourceTab("builtin")}
                 >
-                  Product Studio ({builtInMedia.length})
+                  Page &amp; Studio ({builtInMedia.length})
                 </button>
               </div>
 
@@ -4205,8 +4574,8 @@ export function AdminLearnMorePages() {
               <input
                 type="search"
                 className="vlearn-search-input"
-                style={{ maxWidth: 240 }}
-                placeholder="Filter by filename..."
+                style={{ maxWidth: 260 }}
+                placeholder="Search title, category, or filename..."
                 value={mediaSearch}
                 onChange={(e) => setMediaSearch(e.target.value)}
               />
@@ -4219,25 +4588,46 @@ export function AdminLearnMorePages() {
                 </div>
               ) : displayedMedia.length === 0 ? (
                 <div style={{ textAlign: "center", padding: 40, color: "#86868b" }}>
-                  No matching media assets found. Use "Upload New File" above to add an image or video.
+                  No matching media assets found. Use &ldquo;Upload New File&rdquo; above to add an image or video.
                 </div>
               ) : (
                 <div className="vlearn-media-grid">
-                  {displayedMedia.map((url) => {
-                    const isVid = /\.(mp4|webm)(\?|$)/i.test(url);
-                    const fileName = url.split("/").pop()?.split("?")[0] || url;
+                  {displayedMedia.map((entry) => {
+                    const isVid = /\.(mp4|webm)(\?|$)/i.test(entry.url);
                     return (
                       <button
                         type="button"
-                        key={url}
+                        key={entry.url}
                         className="vlearn-media-thumb-card"
-                        onClick={() => handleSelectMedia(url)}
-                        title={`Select ${fileName}`}
+                        onClick={() => handleSelectMedia(entry.url)}
+                        title={`Select ${entry.title}`}
                       >
                         <div className="vlearn-media-thumb-stage">
-                          {isVid ? <video src={url} muted /> : <img src={url} alt="" loading="lazy" />}
+                          {isVid ? (
+                            <>
+                              <video src={entry.url} muted preload="metadata" playsInline />
+                              <span
+                                style={{
+                                  position: "absolute",
+                                  top: 4,
+                                  right: 4,
+                                  padding: "2px 6px",
+                                  borderRadius: 4,
+                                  background: "rgba(15,23,42,0.8)",
+                                  color: "#fff",
+                                  fontSize: 9,
+                                  fontWeight: 700,
+                                  letterSpacing: "0.04em",
+                                }}
+                              >
+                                VIDEO
+                              </span>
+                            </>
+                          ) : (
+                            <img src={entry.url} alt={entry.title} decoding="async" />
+                          )}
                         </div>
-                        <span className="vlearn-media-thumb-name">{fileName}</span>
+                        <span className="vlearn-media-thumb-name">{entry.title}</span>
                       </button>
                     );
                   })}

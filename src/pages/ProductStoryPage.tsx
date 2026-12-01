@@ -9,6 +9,7 @@ import {
   fetchPublishedLearnMore,
   getCustomLearnMoreRegistryEntries,
   getPublishedLearnMoreSync,
+  mergeLearnMoreWithBundled,
   refreshBundledStoryAssets,
   sectionsAt,
   type LearnMoreContent,
@@ -189,25 +190,9 @@ export function ProductStoryPage({
     (published.story.slug === slug || published.story.slug === resolvedSlug);
 
   if (matchesPublished && published.kind === "editorial") {
-    const mergedStory = editorialStory
-      ? {
-          ...refreshBundledStoryAssets(published.story, editorialStory),
-          // Preserve owner hero, title, tagline, intro, CTAs, and custom sections while enriching
-          // non-Admin-editable editorial highlights, chapters, and specs from editorialStories.ts
-          highlights:
-            editorialStory.highlights.length > 0
-              ? editorialStory.highlights
-              : published.story.highlights,
-          chapters:
-            editorialStory.chapters.length > 0
-              ? editorialStory.chapters
-              : published.story.chapters,
-          information:
-            editorialStory.information?.items?.length > 0
-              ? editorialStory.information
-              : published.story.information,
-        }
-      : published.story;
+    const mergedContent = mergeLearnMoreWithBundled(published, resolvedSlug);
+    const mergedStory =
+      mergedContent.kind === "editorial" ? mergedContent.story : published.story;
 
     return (
       <MinimalEditorialProductStory

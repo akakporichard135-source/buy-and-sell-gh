@@ -166,6 +166,92 @@ export function refreshBundledStoryAssets<T>(published: T, current: T): T {
   return published;
 }
 
+export function mergeLearnMoreWithBundled(
+  saved: LearnMoreContent,
+  resolvedSlug?: string
+): LearnMoreContent {
+  if (!saved) return saved;
+  const slug = (resolvedSlug || saved.story?.slug || "").trim().toLowerCase();
+
+  if (saved.kind === "editorial") {
+    const bundled = editorialStories[slug] || editorialStories[saved.story.slug];
+    if (!bundled) return saved;
+
+    const refreshed = refreshBundledStoryAssets(saved.story, bundled);
+
+    const hasCmsHighlights =
+      Boolean(saved.story.cmsHighlightsManaged) ||
+      (saved.story.highlights || []).some(
+        (h) =>
+          h?.image?.cmsAssetOverride === true ||
+          Boolean(h?.image?.src && (h.image.src.includes("/storage/v1/object/") || isLocalMediaUri(h.image.src)))
+      );
+
+    const hasCmsChapters =
+      Boolean(saved.story.cmsChaptersManaged) ||
+      (saved.story.chapters || []).some(
+        (ch) =>
+          ch?.image?.cmsAssetOverride === true ||
+          Boolean(ch?.image?.src && (ch.image.src.includes("/storage/v1/object/") || isLocalMediaUri(ch.image.src)))
+      );
+
+    const mergedHighlights =
+      hasCmsHighlights && Array.isArray(refreshed.highlights) && refreshed.highlights.length > 0
+        ? refreshed.highlights
+        : bundled.highlights.length > 0
+        ? bundled.highlights
+        : refreshed.highlights || [];
+
+    const mergedChapters =
+      hasCmsChapters && Array.isArray(refreshed.chapters) && refreshed.chapters.length > 0
+        ? refreshed.chapters
+        : bundled.chapters.length > 0
+        ? bundled.chapters
+        : refreshed.chapters || [];
+
+    const mergedFinalImage =
+      refreshed.finalImage?.cmsAssetOverride === true || refreshed.finalImage?.src
+        ? refreshed.finalImage
+        : bundled.finalImage;
+
+    const mergedInformation =
+      hasCmsChapters && refreshed.information?.items?.length
+        ? refreshed.information
+        : bundled.information?.items?.length
+        ? bundled.information
+        : refreshed.information;
+
+    return {
+      ...saved,
+      story: {
+        ...refreshed,
+        highlights: mergedHighlights,
+        chapters: mergedChapters,
+        finalImage: mergedFinalImage,
+        information: mergedInformation,
+      },
+    };
+  }
+
+  if (saved.kind === "mac-studio") {
+    return {
+      ...saved,
+      story: refreshBundledStoryAssets(saved.story, macStudioStory),
+    };
+  }
+
+  if (saved.kind === "catalog") {
+    const bundledCatalog = productStories.find((s) => s.slug === slug || s.slug === saved.story.slug);
+    if (!bundledCatalog) return saved;
+    return {
+      ...saved,
+      story: refreshBundledStoryAssets(saved.story, bundledCatalog),
+    };
+  }
+
+  return saved;
+}
+
 export function isUnwantedAiAsset(url?: string | null): boolean {
   if (!url || typeof url !== "string") return false;
   const lower = url.toLowerCase();
@@ -491,7 +577,16 @@ export function collectLearnMoreMediaReferences(content: LearnMoreContent): {
       inspect(content.story.cinematicVideo.mobileSrc, "video");
       inspect(content.story.cinematicVideo.poster, "image");
     }
+    for (const hl of content.story.highlights || []) {
+      inspect(hl?.image?.src, "image");
+      inspect(hl?.image?.mobileSrc, "image");
+    }
+    for (const ch of content.story.chapters || []) {
+      inspect(ch?.image?.src, "image");
+      inspect(ch?.image?.mobileSrc, "image");
+    }
     inspect(content.story.finalImage?.src, "image");
+    inspect(content.story.finalImage?.mobileSrc, "image");
   } else if (content.kind === "mac-studio" && content.story) {
     inspect(content.story.image?.src, "image");
     inspect(content.story.image?.mobileSrc, "image");
@@ -500,7 +595,11 @@ export function collectLearnMoreMediaReferences(content: LearnMoreContent): {
       content.story.media?.src,
       content.story.media?.type === "video" ? "video" : "image"
     );
+    for (const hl of content.story.highlights || []) {
+      inspect(hl?.media?.src, "image");
+    }
     inspect(content.story.designMedia?.src, "image");
+    inspect(content.story.colorStory?.media?.src, "image");
     for (const g of content.story.galleryMedia || []) {
       inspect(g?.src, "image");
     }
@@ -550,8 +649,37 @@ export function replaceLearnMoreMediaReferences(
       next.story.cinematicVideo.mobileSrc = sub(next.story.cinematicVideo.mobileSrc);
       next.story.cinematicVideo.poster = sub(next.story.cinematicVideo.poster) || "";
     }
+    if (Array.isArray(next.story.highlights)) {
+      next.story.highlights = next.story.highlights.map((hl) =>
+        hl?.image
+          ? {
+              ...hl,
+              image: {
+                ...hl.image,
+                src: sub(hl.image.src) || "",
+                mobileSrc: sub(hl.image.mobileSrc),
+              },
+            }
+          : hl
+      );
+    }
+    if (Array.isArray(next.story.chapters)) {
+      next.story.chapters = next.story.chapters.map((ch) =>
+        ch?.image
+          ? {
+              ...ch,
+              image: {
+                ...ch.image,
+                src: sub(ch.image.src) || "",
+                mobileSrc: sub(ch.image.mobileSrc),
+              },
+            }
+          : ch
+      );
+    }
     if (next.story.finalImage) {
       next.story.finalImage.src = sub(next.story.finalImage.src) || "";
+      next.story.finalImage.mobileSrc = sub(next.story.finalImage.mobileSrc);
     }
   } else if (next.kind === "mac-studio" && next.story?.image) {
     next.story.image.src = sub(next.story.image.src) || "";
@@ -560,8 +688,18 @@ export function replaceLearnMoreMediaReferences(
     if (next.story.media) {
       next.story.media.src = sub(next.story.media.src) || "";
     }
+    if (Array.isArray(next.story.highlights)) {
+      next.story.highlights = next.story.highlights.map((hl) =>
+        hl?.media
+          ? { ...hl, media: { ...hl.media, src: sub(hl.media.src) || "" } }
+          : hl
+      );
+    }
     if (next.story.designMedia) {
       next.story.designMedia.src = sub(next.story.designMedia.src) || "";
+    }
+    if (next.story.colorStory?.media) {
+      next.story.colorStory.media.src = sub(next.story.colorStory.media.src) || "";
     }
     if (next.story.galleryMedia) {
       next.story.galleryMedia = next.story.galleryMedia.map((g) => ({
@@ -1247,7 +1385,12 @@ export function getEligibleLearnMoreProducts(
     ...Object.values(editorialStories).map((story) => ({
       kind: "editorial" as const,
       story,
-      sections: defaultEditorialShowcases(story),
+      // Mirror MinimalEditorialProductStory: only fall back to defaultEditorialShowcases when
+      // a story has neither highlights nor chapters so Admin never creates duplicate phantom sections.
+      sections:
+        (story.highlights?.length || 0) > 0 || (story.chapters?.length || 0) > 0
+          ? []
+          : defaultEditorialShowcases(story),
       ...(story.slug === "iphone-18-pro" ? { education: iphone18ProEducation } : {}),
     })),
     ...productStories

@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { SEO } from "../components/SEO";
 import { editorialStories } from "../catalog/editorialStories";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
-import { fetchPublishedLearnMore, getPublishedLearnMoreSync, refreshBundledStoryAssets, sectionsAt, type LearnMoreContent } from "../cms/learnMoreRepository";
+import { fetchPublishedLearnMore, getPublishedLearnMoreSync, mergeLearnMoreWithBundled, refreshBundledStoryAssets, sectionsAt, type LearnMoreContent } from "../cms/learnMoreRepository";
+import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import { MinimalEditorialProductStory } from "../components/MinimalEditorialProductStory";
 import { LearnMoreSections } from "../components/LearnMoreSections";
 import { macStudioStory, type MacStudioPanel } from "../data/macStudioStory";
@@ -53,6 +54,13 @@ export function MacLaunchPage({ product, preview }: { product: NewMacLaunchKey; 
   }, [product, preview]);
 
   const content = preview || published;
+  const launch = newMacLaunches[product];
+  const macStudioResolvedStory =
+    content?.kind === "mac-studio"
+      ? refreshBundledStoryAssets(content.story, macStudioStory)
+      : macStudioStory;
+  const { resolvedUrl: resolvedHeroSrc } = useResolvedMediaUrl(macStudioResolvedStory.image.src);
+  const { resolvedUrl: resolvedMobileSrc } = useResolvedMediaUrl(macStudioResolvedStory.image.mobileSrc);
 
   if (isResolving && !content) {
     return (
@@ -66,13 +74,17 @@ export function MacLaunchPage({ product, preview }: { product: NewMacLaunchKey; 
   }
   if (product === "mac-mini") {
     const current = editorialStories["mac-mini"];
-    return <MinimalEditorialProductStory
-      story={content?.kind === "editorial" ? refreshBundledStoryAssets(content.story, current) : current}
-      sections={content?.sections ?? defaultEditorialShowcases(current)} />;
+    const merged =
+      content?.kind === "editorial" ? mergeLearnMoreWithBundled(content, "mac-mini") : null;
+    return (
+      <MinimalEditorialProductStory
+        story={merged?.kind === "editorial" ? merged.story : current}
+        sections={content?.sections ?? defaultEditorialShowcases(current)}
+      />
+    );
   }
 
-  const launch = newMacLaunches[product];
-  const story = content?.kind === "mac-studio" ? refreshBundledStoryAssets(content.story, macStudioStory) : macStudioStory;
+  const story = macStudioResolvedStory;
   const sections = story.panels.filter((section) => section.enabled !== false);
   const macStudioSlots = ["after-hero", "after-panels", "after-film", "end"];
 
@@ -91,8 +103,8 @@ export function MacLaunchPage({ product, preview }: { product: NewMacLaunchKey; 
               <Link className="store-button store-button-secondary" to={story.exploreTo}>{story.exploreLabel}</Link>
             </div>
           </div>
-          <picture>{story.image.mobileSrc && <source media="(max-width: 600px)" srcSet={story.image.mobileSrc} />}
-            <img src={story.image.src} alt={story.image.alt} fetchPriority="high" decoding="async"
+          <picture>{(resolvedMobileSrc || story.image.mobileSrc) && <source media="(max-width: 600px)" srcSet={resolvedMobileSrc || story.image.mobileSrc} />}
+            <img src={resolvedHeroSrc || story.image.src} alt={story.image.alt} fetchPriority="high" decoding="async"
               style={{ objectFit: story.image.fit, objectPosition: story.image.position }} /></picture>
         </section>
         <LearnMoreSections sections={sectionsAt(content?.sections || [], "after-hero")} />
