@@ -1354,3 +1354,198 @@ export function resolveUnifiedCampaignVideoMedia(input: {
     isUnifiedCinema: false,
   };
 }
+
+/**
+ * Validates whether a Homepage CTA destination is a clean, routable URL:
+ * - Full http(s) URL with no whitespace, OR
+ * - Root-relative internal path starting with "/" (no leading dot like "/.learn-more",
+ *   no double slashes, and no raw spaces).
+ */
+export function isValidHomepageDestinationUrl(raw?: string | null): boolean {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return false;
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return true;
+  if (!trimmed.startsWith("/")) return false;
+  if (/\s/.test(trimmed)) return false;
+  const [pathOnly] = trimmed.split(/[?#]/);
+  if (!pathOnly || pathOnly.startsWith("/.") || pathOnly.includes("//")) return false;
+  return /^\/[a-z0-9/_-]*$/i.test(pathOnly);
+}
+
+/**
+ * Normalizes a Homepage CTA destination into a valid canonical route:
+ * - Strips stray leading dots ("/.learn-more/iPhone" -> "/learn-more/iphone")
+ * - Adds missing leading slashes ("learn-more/iphone" -> "/learn-more/iphone")
+ * - Lowercases internal route pathnames while preserving query-string casing
+ * - Falls back cleanly when spaces or non-routable segments are present.
+ */
+export function normalizeHomepageDestinationUrl(
+  raw?: string | null,
+  fallback = "/store"
+): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return fallback;
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
+
+  const queryIdx = trimmed.search(/[?#]/);
+  const rawPath = queryIdx >= 0 ? trimmed.slice(0, queryIdx) : trimmed;
+  const suffix = queryIdx >= 0 ? trimmed.slice(queryIdx) : "";
+
+  if (/\s/.test(rawPath)) {
+    return fallback;
+  }
+
+  // Repair stray leading dot ("/.learn-more/iPhone") or missing leading slash ("learn-more/iphone")
+  let cleanedPath = rawPath.replace(/^\/+\.+/, "/").replace(/^\.+/, "");
+  if (!cleanedPath.startsWith("/")) {
+    cleanedPath = `/${cleanedPath}`;
+  }
+  cleanedPath = cleanedPath.replace(/\/{2,}/g, "/");
+
+  if (!/^\/[a-z0-9/_-]*$/i.test(cleanedPath)) {
+    return fallback;
+  }
+
+  // Canonical internal routes in App.tsx are lowercase
+  const normalizedPath = cleanedPath.toLowerCase();
+  const safeSuffix = suffix.replace(/\s+/g, "%20");
+  return `${normalizedPath}${safeSuffix}`;
+}
+
+export function repairHomepageCampaignActions<
+  T extends {
+    id?: string;
+    title?: string;
+    deviceName?: string;
+    primary?: ActionLink;
+    secondary?: ActionLink;
+  }
+>(campaign: T): T {
+  const cleanTitle =
+    typeof campaign.title === "string"
+      ? campaign.title.replace(/^[\s\t]+|[\s\t]+$/g, "")
+      : campaign.title;
+  const cleanDeviceName =
+    typeof campaign.deviceName === "string"
+      ? campaign.deviceName.replace(/^[\s\t]+|[\s\t]+$/g, "")
+      : campaign.deviceName;
+
+  const titleLower = (cleanTitle || cleanDeviceName || "").toLowerCase();
+
+  const fixAction = (
+    action: ActionLink | undefined,
+    defaultLabel: string,
+    fallbackTo: string,
+    mismatchPredicate?: (normalizedTo: string) => boolean
+  ): ActionLink => {
+    const label = (action?.label || defaultLabel).trim() || defaultLabel;
+    let to = normalizeHomepageDestinationUrl(action?.to, fallbackTo);
+    if (mismatchPredicate && mismatchPredicate(to)) {
+      to = fallbackTo;
+    }
+    return { label, to };
+  };
+
+  if (titleLower === "mac neo" || titleLower === "macbook neo") {
+    const primaryLabel = (campaign.primary?.label || "").toLowerCase();
+    const secondaryLabel = (campaign.secondary?.label || "").toLowerCase();
+    const primaryIsLearn = primaryLabel.includes("learn");
+    const secondaryIsBuy = secondaryLabel.includes("buy") || secondaryLabel.includes("shop");
+
+    const isWrongProductRoute = (route: string) =>
+      route.startsWith("/ipad/") ||
+      route.startsWith("/shop/buy-ipad") ||
+      route.startsWith("/iphone/") ||
+      route.startsWith("/shop/buy-iphone") ||
+      route.startsWith("/watch/") ||
+      route.startsWith("/airpods/");
+
+    return {
+      ...campaign,
+      title: cleanTitle,
+      deviceName: cleanDeviceName,
+      primary: fixAction(
+        campaign.primary,
+        "Buy",
+        primaryIsLearn ? "/mac/macbook-neo" : "/shop/buy-mac/macbook-neo",
+        isWrongProductRoute
+      ),
+      secondary: campaign.secondary
+        ? fixAction(
+            campaign.secondary,
+            "Learn more",
+            secondaryIsBuy ? "/shop/buy-mac/macbook-neo" : "/mac/macbook-neo",
+            isWrongProductRoute
+          )
+        : { label: "Learn more", to: "/mac/macbook-neo" },
+    };
+  }
+
+  if (titleLower.includes("home view") || titleLower.includes("homeview")) {
+    const primaryLabel = (campaign.primary?.label || "").toLowerCase();
+    const secondaryLabel = (campaign.secondary?.label || "").toLowerCase();
+    const primaryIsBuy = primaryLabel.includes("buy") || primaryLabel.includes("reserve");
+    const secondaryIsLearn = secondaryLabel.includes("learn");
+
+    const isMalformedHomeViewRoute = (route: string) =>
+      route.includes("home view") ||
+      route.includes("home%20view") ||
+      route.startsWith("/store/buy-home");
+
+    return {
+      ...campaign,
+      title: cleanTitle,
+      deviceName: cleanDeviceName,
+      primary: fixAction(
+        campaign.primary,
+        "Learn more",
+        primaryIsBuy ? "/pre-order?device=Apple%20HomeView" : "/learn-more/apple-home-view",
+        isMalformedHomeViewRoute
+      ),
+      secondary: campaign.secondary
+        ? fixAction(
+            campaign.secondary,
+            "Buy",
+            secondaryIsLearn
+              ? "/learn-more/apple-home-view"
+              : "/pre-order?device=Apple%20HomeView",
+            isMalformedHomeViewRoute
+          )
+        : { label: "Buy", to: "/pre-order?device=Apple%20HomeView" },
+    };
+  }
+
+  if (titleLower.includes("gifts")) {
+    return {
+      ...campaign,
+      title: cleanTitle,
+      deviceName: cleanDeviceName,
+      primary: fixAction(campaign.primary, "Shop Gifts", "/store"),
+      secondary: campaign.secondary?.label
+        ? fixAction(campaign.secondary, "Learn more", "/learn-more/gifts-they-will-love")
+        : { label: "Learn more", to: "/learn-more/gifts-they-will-love" },
+    };
+  }
+
+  return {
+    ...campaign,
+    title: cleanTitle,
+    deviceName: cleanDeviceName,
+    ...(campaign.primary
+      ? {
+          primary: {
+            label: campaign.primary.label || "",
+            to: normalizeHomepageDestinationUrl(campaign.primary.to, "/store"),
+          },
+        }
+      : {}),
+    ...(campaign.secondary
+      ? {
+          secondary: {
+            label: campaign.secondary.label || "",
+            to: normalizeHomepageDestinationUrl(campaign.secondary.to, "/store"),
+          },
+        }
+      : {}),
+  };
+}

@@ -2,7 +2,10 @@ import { getSupabaseOrThrow, productImagesBucket, supabase } from "../lib/supaba
 import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization";
 import { CATEGORY_DEPARTMENTS } from "../components/store/category/categoryData";
 import { broadcastPublishedUpdate } from "../utils/imageVersioning";
-import { inferLegacyMediaAttributesForUrl } from "./homepageBuilderUtils";
+import {
+  inferLegacyMediaAttributesForUrl,
+  repairHomepageCampaignActions,
+} from "./homepageBuilderUtils";
 import { sanitizeHeroImageTransformForStorage } from "./heroImageTransform";
 import {
   getLocalStagedMediaRecord,
@@ -484,7 +487,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
     const finalDeviceName =
       h.deviceName !== undefined ? h.deviceName : finalTitle;
 
-    return {
+    return repairHomepageCampaignActions({
       ...def,
       ...h,
       id: h.id || def?.id || `hero-${idx + 1}`,
@@ -508,7 +511,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
         : rawMobileImage || undefined,
       placement: "top" as const,
       order: typeof h.order === "number" ? h.order : idx + 1,
-    };
+    });
   });
 
   const mergedTiles = (source.tiles || defaultHomepageContent.tiles).map((t, idx) => {
@@ -557,7 +560,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
         ? "bottom"
         : t.mediaPosition || def?.mediaPosition || "bottom";
 
-    return {
+    return repairHomepageCampaignActions({
       ...def,
       ...t,
       id: t.id || def?.id || `tile-${idx + 1}`,
@@ -578,7 +581,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
       mobileImage: "mobileImage" in t ? t.mobileImage || undefined : def?.mobileImage,
       placement: "top" as const,
       order: typeof t.order === "number" ? t.order : idx + 1,
-    };
+    });
   });
 
   const mergedCustomSections = Array.isArray(source.customSections)
@@ -589,7 +592,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
             ? cs.backgroundColor
             : resolveFallbackBg(finalTone);
         const finalTitle = cs.title || cs.deviceName || `Custom Section ${idx + 1}`;
-        return {
+        return repairHomepageCampaignActions({
           ...cs,
           id: cs.id || `custom-section-${idx + 1}`,
           internalName: cs.internalName || finalTitle,
@@ -612,7 +615,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
           placement: "top" as const,
           enabled: cs.enabled ?? true,
           order: typeof cs.order === "number" ? cs.order : idx + 1,
-        };
+        });
       })
     : [];
 
@@ -1272,12 +1275,12 @@ export const saveHomepageContent = async (
   const client = getSupabaseOrThrow();
 
   const resolvedContent = await promoteHomepageLocalMediaForPublish(content);
-  const cleanContent: HomepageContent = {
+  const cleanContent: HomepageContent = normalizeHomepageContent({
     ...resolvedContent,
     layoutMode: resolvedContent.layoutMode === "modular" ? "modular" : "legacy",
     hasDraft: false,
     updatedAt: new Date().toISOString(),
-  };
+  });
 
   validateHomepagePayloadForPublish(cleanContent);
 

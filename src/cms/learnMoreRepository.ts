@@ -1,4 +1,3 @@
-import * as tus from "tus-js-client";
 import { assertAdminAal2, isLocalAdminActive, isPreviewMode } from "../admin/adminAuthorization";
 import { editorialStories, type EditorialStory } from "../catalog/editorialStories";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
@@ -1030,6 +1029,7 @@ export async function uploadLearnMoreMedia(
     if (!token) throw new Error("Your admin session expired. Sign in again.");
     const projectUrl = import.meta.env.VITE_SUPABASE_URL as string;
     const projectId = new URL(projectUrl).hostname.split(".")[0];
+    const tus = await import("tus-js-client");
     await new Promise<void>((resolve, reject) => {
       const upload = new tus.Upload(file, {
         endpoint: `https://${projectId}.storage.supabase.co/storage/v1/upload/resumable`,

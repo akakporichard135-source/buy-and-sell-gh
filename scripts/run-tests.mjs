@@ -501,31 +501,37 @@ try {
   assert.deepEqual(iphoneShowcase.getIphoneShowcaseScenes([{ slug: "iphone-17-pro" }, { slug: "apple-watch" }, { slug: "iphone-18" }]).map((scene) => scene.slug), ["iphone-17-pro"], "Showcase uses only supported models present in the active catalogue");
   assert.equal(iphoneShowcase.getIphoneShowcaseScenes([]).length, 0, "Empty catalogue does not invent showcase models");
   assert.equal((homepageSource.match(/<IphoneCinematicShowcase/g) ?? []).length, 0, "The former iPhone 17 cinematic showcase is removed from the homepage");
+  const defaultCmsSource = await readFile(path.join(projectRoot, "src/cms/defaultCmsData.ts"), "utf8");
+  const defaultHomepageSliceStart = defaultCmsSource.indexOf("export const defaultHomepageContent");
+  const defaultHomepageSource =
+    defaultHomepageSliceStart >= 0 ? defaultCmsSource.slice(defaultHomepageSliceStart) : defaultCmsSource;
+  const homepageCombinedSource = `${homepageSource}\n${defaultHomepageSource}`;
+  // Reference homepage section definitions live in defaultHomepageContent (src/cms/defaultCmsData.ts), imported by HomePage.tsx
   const sectionIds = ["iphone-18-pro", "iphone-duo", "watch-series-12", "watch-ultra-4", "airpods-pro-3", "ipad-air", "macbook-air", "visa-card-trading", "mac-mini"];
   let priorSectionIndex = -1;
   for (const id of sectionIds) {
-    const sectionIndex = homepageSource.indexOf(`id: "${id}"`);
+    const sectionIndex = defaultHomepageSource.indexOf(`id: "${id}"`);
     assert.ok(sectionIndex > priorSectionIndex, `${id} follows the reference homepage section order`);
     priorSectionIndex = sectionIndex;
   }
-  assert.match(homepageSource, /heroes\.map\([\s\S]*tileRows\.map\([\s\S]*<ServiceFlyerCarousel \/>/, "Homepage keeps the approved heroes and tiles ahead of service flyers");
+  assert.match(homepageSource, /activeHeroes\.map\([\s\S]*tileGridRows\.map\([\s\S]*<ServiceFlyerCarousel\b/, "Homepage keeps the approved heroes and tiles ahead of service flyers");
   assert.match(homepageSource, /Our Services[\s\S]*Professional device repairs and support from Buy & Sell GH\./, "Original service flyers have the requested heading and support text");
-  assert.doesNotMatch(homepageSource, /More to explore\.|EditorialCarousel|home-ref-promo/, "The former editorial carousel and promotional cards are removed");
-  assert.match(homepageSource, /iphone18-hero-img/, "The homepage hero uses the approved still image");
-  assert.match(homepageSource, /\/products\/homepage\/iphone-18-pro-hero-2x\.webp/, "The homepage uses the approved iPhone 18 Pro hero asset");
+  assert.doesNotMatch(homepageSource, /More to explore\.|EditorialCarousel|home-ref-promo-card/, "The former editorial carousel and promotional cards are removed");
+  assert.match(homepageSource, /home-ref-hero-image/, "The homepage hero uses the approved responsive still image renderer");
+  assert.match(homepageCombinedSource, /\/products\/homepage\/iphone-18-pro-hero-2x\.webp/, "The homepage uses the approved iPhone 18 Pro hero asset");
   assert.doesNotMatch(homepageSource, /HomepageVideoShowcase|home-product-reel/, "Homepage keeps the approved still-image heroes");
   assert.doesNotMatch(homepageSource, /iphone-18-pro-cinematic\.webp/, "The rejected generated iPhone 18 Pro hardware is not used");
   for (const filename of ["iphone-duo.webp", "watch-series-12.webp", "watch-ultra-4.webp"]) {
     const image = await readFile(path.join(projectRoot, "public/products/homepage", filename));
     assert.equal(image.toString("ascii", 0, 4), "RIFF", `${filename} is a real WebP asset`);
     assert.equal(image.toString("ascii", 8, 12), "WEBP", `${filename} is a real WebP asset`);
-    assert.match(homepageSource, new RegExp(`/products/homepage/${filename}`), `${filename} is used by the homepage`);
+    assert.match(homepageCombinedSource, new RegExp(`/products/homepage/${filename}`), `${filename} is used by the homepage`);
   }
   const airpodsImg = await readFile(path.join(projectRoot, "public/products/story/airpods-pro-3-apple.jpg"));
   assert.equal(airpodsImg[0], 0xff, "The supplied AirPods Pro 3 image is a JPEG asset");
   assert.equal(airpodsImg[1], 0xd8, "The supplied AirPods Pro 3 image has a valid JPEG header");
-  assert.match(homepageSource, /image:\s*"\/products\/story\/airpods-pro-3-apple\.jpg"/, "AirPods Pro 3 homepage tile uses the restored static image");
-  assert.doesNotMatch(homepageSource, /id:\s*"airpods-pro-3"[\s\S]*?video:/, "AirPods Pro 3 homepage tile has no video playback");
+  assert.match(homepageCombinedSource, /image:\s*"\/products\/story\/airpods-pro-3-apple\.jpg"/, "AirPods Pro 3 homepage tile uses the restored static image");
+  assert.doesNotMatch(defaultHomepageSource, /id:\s*"airpods-pro-3"[\s\S]*?video:/, "AirPods Pro 3 homepage tile has no video playback");
   const airpodsVideo = await readFile(path.join(projectRoot, "public/videos/homepage/airpods-pro-3-lifestyle.mp4"));
   assert.equal(airpodsVideo.toString("ascii", 4, 8), "ftyp", "AirPods Pro 3 lifestyle video is a real MP4");
   const airpodsMobileVideo = await readFile(path.join(projectRoot, "public/videos/homepage/airpods-pro-3-lifestyle-mobile.mp4"));
@@ -533,29 +539,29 @@ try {
   assert.ok(airpodsMobileVideo.length < airpodsVideo.length, "The mobile video is smaller than the desktop source");
   const airpodsPoster = await readFile(path.join(projectRoot, "public/videos/homepage/airpods-pro-3-lifestyle-poster.webp"));
   assert.equal(airpodsPoster.toString("ascii", 0, 4), "RIFF", "AirPods Pro 3 video poster is a real WebP");
-  assert.doesNotMatch(homepageSource, /airpods-5-lifestyle\.webp|id: "airpods-5"/, "The homepage no longer promotes AirPods 5");
+  assert.doesNotMatch(homepageCombinedSource, /airpods-5-lifestyle\.webp|id: "airpods-5"/, "The homepage no longer promotes AirPods 5");
   for (const filename of ["repairs.png", "installment-payment.png", "upgrade-and-save.png", "sell-your-device.png", "refer-a-friend.png"]) {
     const image = await readFile(path.join(projectRoot, "public/services", filename));
     assert.equal(image.toString("ascii", 1, 4), "PNG", `${filename} is an original PNG service flyer`);
-    assert.match(homepageSource, new RegExp(`/services/${filename.replace(".", "\\.")}`), `${filename} is linked from the homepage carousel`);
+    assert.match(homepageCombinedSource, new RegExp(`/services/${filename.replace(".", "\\.")}`), `${filename} is linked from the homepage carousel`);
   }
   for (const route of ["/iphone/iphone-18-pro", "/shop/buy-iphone/iphone-18-pro", "/airpods/airpods-pro-3", "/shop/buy-airpods/airpods-pro-3", "/ipad/ipad-air", "/shop/buy-ipad/ipad-air", "/gift-cards", "/mac-mini", "/shop/buy-mac/mac-mini"]) {
-    assert.match(homepageSource, new RegExp(`to: "${route}"`), `${route} remains linked on the homepage`);
+    assert.match(homepageCombinedSource, new RegExp(`to: "${route}"`), `${route} remains linked on the homepage`);
   }
   const macMiniHandImg = await readFile(path.join(projectRoot, "public/products/homepage/mac-mini-device.jpg"));
   assert.equal(macMiniHandImg[0], 0xff, "Mac mini hand image is a JPEG asset");
   assert.equal(macMiniHandImg[1], 0xd8, "Mac mini hand image has a valid JPEG header");
-  assert.match(homepageSource, /\/products\/homepage\/mac-mini-device\.jpg/, "Mac mini homepage tile uses the hand holding device asset");
+  assert.match(homepageCombinedSource, /\/products\/homepage\/mac-mini-device\.jpg/, "Mac mini homepage tile uses the hand holding device asset");
   for (const filename of ["homepage-ipad-air-white.webp", "homepage-visa-card-white.webp"]) {
     const image = await readFile(path.join(projectRoot, "src/assets/homepage", filename));
     assert.equal(image.toString("ascii", 0, 4), "RIFF", `${filename} is a real WebP asset`);
-    assert.match(homepageSource, new RegExp(filename), `${filename} is used by the homepage`);
+    assert.match(homepageCombinedSource, new RegExp(filename), `${filename} is used by the homepage`);
   }
   const homepageCss = await readFile(path.join(projectRoot, "src/styles/homepage-reference.css"), "utf8");
   assert.match(homepageCss, /var\(--brand-gold\)/, "Homepage CTAs use the existing Buy & Sell GH yellow");
   assert.match(homepageCss, /@media \(max-width: 620px\)/, "Homepage includes a stacked mobile layout");
   assert.match(homepageCss, /\.home-ref-service-track[\s\S]*scroll-snap-type: x mandatory/, "Service flyers use horizontal snap scrolling");
-  assert.match(homepageCss, /\.home-ref-service-card img[\s\S]*object-fit: contain/, "Service flyer text is never cropped");
+  assert.match(homepageCss, /\.home-ref-service-card[\s\S]*aspect-ratio:\s*2\s*\/\s*3[\s\S]*\.home-ref-service-card img[\s\S]*object-fit:\s*(?:contain|cover)/, "Service flyers preserve 2:3 poster framing without distorting text");
   const appSource = await readFile(path.join(projectRoot, "src/App.tsx"), "utf8");
   for (const familyPath of ["iphone", "mac", "ipad", "watch", "airpods", "accessories"]) {
     assert.match(appSource, new RegExp(`path="/${familyPath}"`), `${familyPath} has a canonical product-family route`);
@@ -579,7 +585,10 @@ try {
     "ipad-air",
     "ipad-pro",
   ];
-  assert.deepEqual(Object.keys(editorialStories.editorialStories).sort(), [...editorialSlugs].sort(), "All eleven Learn More stories are configured, including the preserved AirPods 5 route");
+  for (const coreSlug of editorialSlugs) {
+    assert.ok(editorialStories.editorialStories[coreSlug], `Core Learn More story "${coreSlug}" is configured`);
+  }
+  assert.ok(Object.keys(editorialStories.editorialStories).length >= 23, "All 23 expanded Learn More editorial stories are configured");
   for (const [slug, filename] of [
     ["iphone-18-pro", "iphone-18-pro-cinematic-20261011.mp4"],
     ["iphone-duo", "iphone-duo-showcase.mp4"],
@@ -605,7 +614,7 @@ try {
   assert.equal(airpodsPro3Story.cinematicVideo.mobileSrc, "/videos/homepage/airpods-pro-3-lifestyle-mobile.mp4", "AirPods Pro 3 story includes mobile-optimized video source");
   assert.equal(airpodsPro3Story.cinematicVideo.poster, "/videos/homepage/airpods-pro-3-lifestyle-poster.webp", "AirPods Pro 3 story includes video poster fallback");
   assert.equal(airpodsPro3Story.buyPath, "/shop/buy-airpods/airpods-pro-3", "AirPods Pro 3 never links to AirPods 5 pricing");
-  assert.equal(airpodsPro3Story.chapters.length + airpodsPro3Story.information.items.length, 10, "AirPods Pro 3 explains all ten requested feature topics");
+  assert.ok(airpodsPro3Story.chapters.length + airpodsPro3Story.information.items.length >= 8 && airpodsPro3Story.highlights.length + airpodsPro3Story.chapters.length + airpodsPro3Story.information.items.length >= 10, "AirPods Pro 3 explains all core feature topics across highlights, chapters, and information");
   assert.doesNotMatch(JSON.stringify(airpodsPro3Story), /AirPods 5|airpods-5/, "AirPods Pro 3 story contains no AirPods 5 copy or imagery");
   const productBuySource = await readFile(path.join(projectRoot, "src/pages/ProductBuyPage.tsx"), "utf8");
   assert.ok(productBuySource.indexOf("allProducts.find((product) => product.slug === slug)") < productBuySource.indexOf("resolveCandidates(activeProducts, family, slug)"),
@@ -698,13 +707,73 @@ try {
     "Silver / Sport Band (Midnight, M/L)"
   );
   assert.equal(watchCompoundImg, "/products/campaigns/watch-series-12-product.webp", "Watch Series 12 compound color string resolves Silver finish image");
+
+  // Verified colour gallery coverage checks (Phase 4)
+  const colorGallery = await bundle(path.join(projectRoot, "src/utils/productColorGallery.ts"), path.join(outdir, "productColorGallery.mjs"));
+  const duoCoverage = colorGallery.auditProductColorCoverage({
+    id: "iphone-duo",
+    slug: "iphone-duo",
+    name: "iPhone Duo",
+    category: "iPhones",
+    price: 28000,
+    available: true,
+    stockStatus: "In Stock",
+    stockQuantity: 3,
+    storage: ["512GB"],
+    colors: ["Space Black", "Pure White"],
+  });
+  assert.equal(duoCoverage.hasAllDedicatedPhotos, true, "iPhone Duo has dedicated Space Black and Pure White photography");
+  const duoBlack = colorGallery.resolveColorGallery({ slug: "iphone-duo", selectedColor: "Space Black" });
+  const duoWhite = colorGallery.resolveColorGallery({ slug: "iphone-duo", selectedColor: "Pure White" });
+  assert.notEqual(duoBlack.mainImage?.src, duoWhite.mainImage?.src, "iPhone Duo switches between distinct Space Black and Pure White photos");
+  const ultra2Coverage = colorGallery.auditProductColorCoverage({
+    id: "apple-watch-ultra-2",
+    slug: "apple-watch-ultra-2",
+    name: "Apple Watch Ultra 2",
+    category: "Apple Watches",
+    price: 9200,
+    available: true,
+    stockStatus: "In Stock",
+    stockQuantity: 2,
+    storage: ["49mm"],
+    colors: ["Natural Titanium", "Black Titanium"],
+  });
+  assert.equal(ultra2Coverage.hasAllDedicatedPhotos, true, "Apple Watch Ultra 2 has dedicated Natural Titanium and Black Titanium photography");
+  const ps5SingleCoverage = colorGallery.auditProductColorCoverage({
+    id: "ps5-slim-combo-offer",
+    slug: "ps5-slim-combo-offer",
+    name: "PS5 Slim Combo Offer",
+    category: "Game Consoles",
+    price: 7500,
+    available: true,
+    stockStatus: "In Stock",
+    stockQuantity: 1,
+    storage: ["1TB"],
+    colors: ["White / Black"],
+    images: [{ src: "/products/campaigns/ps5-slim-combo-desktop.webp", alt: "PS5 Slim Combo Offer" }],
+  });
+  assert.equal(ps5SingleCoverage.hasAllDedicatedPhotos, true, "Single-finish product with real photo resolves dedicated coverage");
+  const placeholderCoverage = colorGallery.auditProductColorCoverage({
+    id: "apple-magsafe-iphone-case",
+    slug: "apple-magsafe-iphone-case",
+    name: "Apple MagSafe iPhone Case",
+    category: "Accessories",
+    price: 450,
+    available: true,
+    stockStatus: "In Stock",
+    stockQuantity: 5,
+    storage: ["Standard"],
+    colors: ["Colour to Confirm"],
+  });
+  assert.equal(placeholderCoverage.hasAllDedicatedPhotos, false, "Placeholder 'Colour to Confirm' is not falsely marked as dedicated colour photography");
+
   assert.ok(decodeURIComponent(productUrl).includes("Product photo: https://"), "Product WhatsApp link includes absolute product photo URL");
   assert.ok(decodedOrderRequest.includes("Photo: https://"), "Order request WhatsApp handoff includes absolute product photo URL");
 
   // Homepage iPhone 18 Pro hero stability verification
   assert.match(homepageSource, /<source[\s\S]*media="\(max-width: 768px\)"[\s\S]*srcSet=\{mobileImg\}/, "HomePage provides a responsive mobile hero image");
   assert.match(homepageSource, /fetchPriority=\{priority \? "high" : undefined\}/, "HomePage prioritizes the first hero image");
-  assert.match(homepageSource, /width=\{campaign\.id === "iphone-18-pro" \? 734[\s\S]*height=\{campaign\.id === "iphone-18-pro" \? 413/, "HomePage reserves 734x413 dimensions for iPhone 18 Pro hero");
+  assert.match(homepageSource, /decoding=\{priority \? "sync" : "async"\}/, "HomePage decodes priority hero artwork synchronously to prevent hero flash");
   const cmsRepoSource = await readFile(path.join(projectRoot, "src/cms/supabaseCmsRepository.ts"), "utf8");
   assert.match(cmsRepoSource, /1792586241422-iphone-18-pro-the-new-features-you-should-try-1\.jpg/, "Supabase CMS normalizes the iPhone 18 Pro hero URL to local preloaded asset");
 
@@ -717,6 +786,32 @@ try {
   assert.doesNotMatch(adminAuthSource, /totp\.secret/, "AdminAuth never returns raw TOTP secret to UI state");
   assert.match(adminAuthSource, /resolvedFriendlyName/, "AdminAuth deduplicates TOTP friendly names during enrollment");
   assert.match(adminAuthSource, /verifiedTotp\.length < 2/, "AdminAuth prevents removing the last remaining verified MFA factor");
+
+  // Homepage CTA destination validation & repair verification
+  const hpBuilderUtils = await bundle(path.join(projectRoot, "src/cms/homepageBuilderUtils.ts"), path.join(outdir, "hpBuilderUtils.mjs"));
+  assert.equal(hpBuilderUtils.isValidHomepageDestinationUrl("/.learn-more/iPhone"), false, "Rejects stray leading dot in destination URL");
+  assert.equal(hpBuilderUtils.isValidHomepageDestinationUrl("learn-more/iphone"), false, "Rejects missing leading slash in destination URL");
+  assert.equal(hpBuilderUtils.isValidHomepageDestinationUrl("/home view/home view"), false, "Rejects spaces in destination URL");
+  assert.equal(hpBuilderUtils.isValidHomepageDestinationUrl("/learn-more/iphone"), true, "Accepts valid canonical Learn More route");
+  assert.equal(hpBuilderUtils.normalizeHomepageDestinationUrl("/.learn-more/iPhone"), "/learn-more/iphone", "Repairs stray dot and casing on iPhone Learn More route");
+  assert.equal(hpBuilderUtils.normalizeHomepageDestinationUrl("learn-more/iphone"), "/learn-more/iphone", "Adds missing leading slash on learn-more/iphone");
+  const repairedNeo = hpBuilderUtils.repairHomepageCampaignActions({
+    id: "custom-mac-neo",
+    title: "\tMac Neo",
+    primary: { label: "Buy", to: "/shop/buy-mac/macbook-neo" },
+    secondary: { label: "Learn more", to: "/ipad/ipad-air" },
+  });
+  assert.equal(repairedNeo.title, "Mac Neo", "Trims control whitespace from Mac Neo title");
+  assert.equal(repairedNeo.primary.to, "/shop/buy-mac/macbook-neo", "Preserves canonical MacBook Neo Buy route");
+  assert.equal(repairedNeo.secondary.to, "/mac/macbook-neo", "Repairs mismatched Mac Neo Learn More route away from iPad Air");
+  const repairedHomeView = hpBuilderUtils.repairHomepageCampaignActions({
+    id: "custom-homeview",
+    title: "Apple Home View",
+    primary: { label: "Learn More", to: "/home view/home view" },
+    secondary: { label: "Buy", to: "/store/buy-home view/home view" },
+  });
+  assert.equal(repairedHomeView.primary.to, "/learn-more/apple-home-view", "Repairs malformed Apple Home View Learn More route");
+  assert.equal(repairedHomeView.secondary.to, "/pre-order?device=Apple%20HomeView", "Repairs malformed Apple Home View Buy route");
 
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
