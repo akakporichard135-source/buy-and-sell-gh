@@ -103,9 +103,18 @@ export async function testPromotionsEditorAndAdminText(
   );
 
   const homepageCode = await fs.readFile(path.join(projectRoot, "src/pages/admin/AdminHomepageManager.tsx"), "utf8");
+  const homepageCss = await fs.readFile(path.join(projectRoot, "src/styles/admin-homepage.css"), "utf8");
+  const hasInlineHomepageTabs =
+    homepageCode.includes('min-w-max') &&
+    homepageCode.includes('shrink-0 whitespace-nowrap flex items-center gap-2');
+  const hasScopedHomepageTabs =
+    homepageCode.includes('className="homepage-cms-tabs"') &&
+    homepageCode.includes('homepage-cms-tab-btn') &&
+    homepageCss.includes('white-space: nowrap;') &&
+    homepageCss.includes('flex: 0 0 auto;');
   assert.ok(
-    homepageCode.includes('min-w-max') && homepageCode.includes('shrink-0 whitespace-nowrap flex items-center gap-2'),
-    "AdminHomepageManager must have min-w-max and shrink-0 whitespace-nowrap tabs"
+    hasInlineHomepageTabs || hasScopedHomepageTabs,
+    "AdminHomepageManager must have non-wrapping, non-shrinking tabs (via Tailwind or .homepage-cms-tabs)"
   );
 
   const pagesCode = await fs.readFile(path.join(projectRoot, "src/pages/admin/AdminPagesManager.tsx"), "utf8");

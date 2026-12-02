@@ -16,6 +16,10 @@ import {
   HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS,
   type LearnMoreContent,
 } from "../../cms/learnMoreRepository";
+import {
+  isValidHomepageDestinationUrl,
+  normalizeHomepageDestinationUrl,
+} from "../../cms/homepageBuilderUtils";
 import type { Product } from "../../types/product";
 
 export interface ActionButtonConfig {
@@ -62,22 +66,11 @@ const SHOP_DESTINATIONS: Array<{ label: string; to: string }> = [
 ];
 
 export function isValidDestinationUrl(raw?: string): boolean {
-  const trimmed = (raw || "").trim();
-  if (!trimmed) return false;
-  if (/^https?:\/\/\S+$/i.test(trimmed)) return true;
-  if (trimmed.startsWith("/") && !/\s/.test(trimmed)) return true;
-  return false;
+  return isValidHomepageDestinationUrl(raw);
 }
 
 export function normalizeDestinationUrl(raw?: string, fallback = "/store"): string {
-  const trimmed = (raw || "").trim();
-  if (!trimmed) return fallback;
-  if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
-  if (trimmed.startsWith("/") && !/\s/.test(trimmed)) return trimmed;
-  if (!/\s/.test(trimmed) && /^[a-z0-9/_-]+$/i.test(trimmed)) {
-    return `/${trimmed.replace(/^\/+/, "")}`;
-  }
-  return fallback;
+  return normalizeHomepageDestinationUrl(raw, fallback);
 }
 
 function isLearnMoreAction(action?: ActionButtonConfig): boolean {

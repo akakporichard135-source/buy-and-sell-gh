@@ -2,7 +2,10 @@ import { getSupabaseOrThrow, productImagesBucket, supabase } from "../lib/supaba
 import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization";
 import { CATEGORY_DEPARTMENTS } from "../components/store/category/categoryData";
 import { broadcastPublishedUpdate } from "../utils/imageVersioning";
-import { inferLegacyMediaAttributesForUrl } from "./homepageBuilderUtils";
+import {
+  inferLegacyMediaAttributesForUrl,
+  repairHomepageCampaignActions,
+} from "./homepageBuilderUtils";
 import { sanitizeHeroImageTransformForStorage } from "./heroImageTransform";
 import {
   getLocalStagedMediaRecord,
@@ -60,6 +63,14 @@ import {
   defaultShopExperienceConfig,
 } from "./shopExperienceDefaults";
 import { createCategoryPageCmsStore } from "./categoryPageCmsFactory";
+import { editorialStories } from "../catalog/editorialStories";
+import { macStudioStory } from "../data/macStudioStory";
+import { extractAllLearnMoreImages } from "./learnMoreMedia";
+import {
+  getPublishedLearnMoreSync,
+  mergeLearnMoreWithBundled,
+  type LearnMoreContent,
+} from "./learnMoreRepository";
 import type {
   CategoryDepartmentConfig,
   FaqItem,
@@ -476,7 +487,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
     const finalDeviceName =
       h.deviceName !== undefined ? h.deviceName : finalTitle;
 
-    return {
+    return repairHomepageCampaignActions({
       ...def,
       ...h,
       id: h.id || def?.id || `hero-${idx + 1}`,
@@ -500,7 +511,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
         : rawMobileImage || undefined,
       placement: "top" as const,
       order: typeof h.order === "number" ? h.order : idx + 1,
-    };
+    });
   });
 
   const mergedTiles = (source.tiles || defaultHomepageContent.tiles).map((t, idx) => {
@@ -549,7 +560,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
         ? "bottom"
         : t.mediaPosition || def?.mediaPosition || "bottom";
 
-    return {
+    return repairHomepageCampaignActions({
       ...def,
       ...t,
       id: t.id || def?.id || `tile-${idx + 1}`,
@@ -570,7 +581,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
       mobileImage: "mobileImage" in t ? t.mobileImage || undefined : def?.mobileImage,
       placement: "top" as const,
       order: typeof t.order === "number" ? t.order : idx + 1,
-    };
+    });
   });
 
   const mergedCustomSections = Array.isArray(source.customSections)
@@ -581,7 +592,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
             ? cs.backgroundColor
             : resolveFallbackBg(finalTone);
         const finalTitle = cs.title || cs.deviceName || `Custom Section ${idx + 1}`;
-        return {
+        return repairHomepageCampaignActions({
           ...cs,
           id: cs.id || `custom-section-${idx + 1}`,
           internalName: cs.internalName || finalTitle,
@@ -604,7 +615,7 @@ export const normalizeHomepageContent = (savedContent?: Partial<HomepageContent>
           placement: "top" as const,
           enabled: cs.enabled ?? true,
           order: typeof cs.order === "number" ? cs.order : idx + 1,
-        };
+        });
       })
     : [];
 
@@ -1264,12 +1275,12 @@ export const saveHomepageContent = async (
   const client = getSupabaseOrThrow();
 
   const resolvedContent = await promoteHomepageLocalMediaForPublish(content);
-  const cleanContent: HomepageContent = {
+  const cleanContent: HomepageContent = normalizeHomepageContent({
     ...resolvedContent,
     layoutMode: resolvedContent.layoutMode === "modular" ? "modular" : "legacy",
     hasDraft: false,
     updatedAt: new Date().toISOString(),
-  };
+  });
 
   validateHomepagePayloadForPublish(cleanContent);
 
@@ -1368,7 +1379,7 @@ export const recordDeletedMediaId = async (id: string): Promise<void> => {
 
 export interface MediaAssetUsage {
   location: string;
-  type: "hero" | "tile" | "flyer" | "storefront" | "brand" | "settings";
+  type: "hero" | "tile" | "flyer" | "storefront" | "brand" | "settings" | "learn-more";
   identifier: string;
 }
 
@@ -1499,8 +1510,101 @@ export const getMediaAssetUsages = (
     });
   }
 
+  // 6. Learn More Pages (Published overrides + Bundled Editorial & Mac Studio pages)
+  const seenLearnMoreIds = new Set<string>();
+  const inspectLearnMoreContent = (content: LearnMoreContent) => {
+    const slots = extractAllLearnMoreImages(content);
+    for (const slot of slots) {
+      if (urlMatches(slot.url) || (slot.mobileUrl && urlMatches(slot.mobileUrl))) {
+        const usageId = `lm-${content.story.slug}-${slot.id}`;
+        if (seenLearnMoreIds.has(usageId)) continue;
+        seenLearnMoreIds.add(usageId);
+        usages.push({
+          location: `Learn More [${content.story.name}] — ${slot.sectionGroup}: ${slot.roleLabel}`,
+          type: "learn-more",
+          identifier: usageId,
+        });
+      }
+    }
+  };
+
+  for (const story of Object.values(editorialStories)) {
+    const cached = getPublishedLearnMoreSync(story.slug);
+    const resolved: LearnMoreContent = cached
+      ? mergeLearnMoreWithBundled(cached, story.slug)
+      : { kind: "editorial", story, sections: [] };
+    inspectLearnMoreContent(resolved);
+  }
+  const cachedMacStudio = getPublishedLearnMoreSync("mac-studio");
+  inspectLearnMoreContent(
+    cachedMacStudio
+      ? mergeLearnMoreWithBundled(cachedMacStudio, "mac-studio")
+      : { kind: "mac-studio", story: macStudioStory, sections: [] }
+  );
+
   return usages;
 };
+
+function buildLearnMoreDerivedMediaItems(
+  existingItems: MediaItem[],
+  deletedIds?: Set<string>,
+  extraPublishedPages: LearnMoreContent[] = []
+): MediaItem[] {
+  const existingUrls = new Set(existingItems.map((m) => (m.url || "").trim().toLowerCase()));
+  const derived: MediaItem[] = [];
+
+  const registerFromContent = (content: LearnMoreContent) => {
+    const slots = extractAllLearnMoreImages(content);
+    for (const slot of slots) {
+      const url = (slot.url || "").trim();
+      if (!url || url.startsWith("local-media://") || url.startsWith("blob:")) continue;
+      const lowerUrl = url.toLowerCase();
+      if (existingUrls.has(lowerUrl)) continue;
+      const id = `media-lm-${content.story.slug}-${slot.id}`;
+      if (deletedIds && deletedIds.has(id)) continue;
+
+      existingUrls.add(lowerUrl);
+      const filename = url.split("/").pop()?.split("?")[0] || `${content.story.slug}.webp`;
+      const category: MediaItem["category"] =
+        slot.sectionGroup === "Hero"
+          ? "hero"
+          : slot.sectionGroup === "Custom Section"
+          ? "storefront"
+          : "product";
+      derived.push({
+        id,
+        title: `${content.story.name} — ${slot.roleLabel}`,
+        filename,
+        url,
+        mimeType: filename.endsWith(".png")
+          ? "image/png"
+          : filename.endsWith(".jpg") || filename.endsWith(".jpeg")
+          ? "image/jpeg"
+          : "image/webp",
+        category,
+        alt: slot.alt || `${content.story.name} ${slot.roleLabel}`,
+        fit: "contain",
+        position: "center",
+        createdAt: "2026-11-30T00:00:00.000Z",
+        updatedAt: "2026-11-30T00:00:00.000Z",
+      });
+    }
+  };
+
+  for (const pub of extraPublishedPages) {
+    registerFromContent(mergeLearnMoreWithBundled(pub, pub.story?.slug));
+  }
+  for (const story of Object.values(editorialStories)) {
+    const cached = getPublishedLearnMoreSync(story.slug);
+    const resolved: LearnMoreContent = cached
+      ? mergeLearnMoreWithBundled(cached, story.slug)
+      : { kind: "editorial", story, sections: [] };
+    registerFromContent(resolved);
+  }
+  registerFromContent({ kind: "mac-studio", story: macStudioStory, sections: [] });
+
+  return derived;
+}
 
 export const mergeMediaItems = (
   primary: MediaItem[],
@@ -1555,7 +1659,8 @@ export const syncMissingMediaToSupabase = async (missingItems: MediaItem[]): Pro
 export const getInitialMediaLibrary = (): MediaItem[] => {
   const deletedIds = getDeletedMediaIds();
   const rawLocal = readLocal<MediaItem[]>(CMS_STORAGE_KEY_MEDIA, defaultMediaItems);
-  return mergeMediaItems(rawLocal, defaultMediaItems, deletedIds);
+  const merged = mergeMediaItems(rawLocal, defaultMediaItems, deletedIds);
+  return [...merged, ...buildLearnMoreDerivedMediaItems(merged, deletedIds)];
 };
 
 export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
@@ -1566,14 +1671,27 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
   }
 
   const rawLocal = readLocal<MediaItem[]>(CMS_STORAGE_KEY_MEDIA, defaultMediaItems);
-  const local = mergeMediaItems(rawLocal, defaultMediaItems, deletedIds);
+  const localBase = mergeMediaItems(rawLocal, defaultMediaItems, deletedIds);
+  const local = [...localBase, ...buildLearnMoreDerivedMediaItems(localBase, deletedIds)];
   if (!supabase) return local;
 
   try {
-    const { data, error } = await supabase
-      .from("media_library")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const [{ data, error }, pubLmRes] = await Promise.all([
+      supabase
+        .from("media_library")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase.from("learn_more_published").select("id, content"),
+    ]);
+
+    const publishedLearnMorePages: LearnMoreContent[] = [];
+    if (!pubLmRes.error && Array.isArray(pubLmRes.data)) {
+      for (const row of pubLmRes.data) {
+        if (row?.content && typeof row.content === "object" && (row.content as LearnMoreContent).story?.slug) {
+          publishedLearnMorePages.push(row.content as LearnMoreContent);
+        }
+      }
+    }
 
     if (!error && data) {
       const mapped: MediaItem[] = data.map((row) => ({
@@ -1594,8 +1712,14 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
 
       // Filter out deleted IDs from database records as well
       const activeMapped = mapped.filter((m) => !deletedIds.has(m.id));
-      const completeList = mergeMediaItems(activeMapped, defaultMediaItems, deletedIds);
-      writeLocal(CMS_STORAGE_KEY_MEDIA, completeList);
+      const completeBase = mergeMediaItems(activeMapped, defaultMediaItems, deletedIds);
+      const learnMoreDerived = buildLearnMoreDerivedMediaItems(
+        completeBase,
+        deletedIds,
+        publishedLearnMorePages
+      );
+      const completeList = [...completeBase, ...learnMoreDerived];
+      writeLocal(CMS_STORAGE_KEY_MEDIA, completeBase);
 
       // Check if any default items are missing from Supabase (excluding deleted items)
       const dbIds = new Set(mapped.map((m) => m.id));
@@ -1613,7 +1737,7 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
     // Non-blocking fallback
   }
 
-  writeLocal(CMS_STORAGE_KEY_MEDIA, local);
+  writeLocal(CMS_STORAGE_KEY_MEDIA, localBase);
   return local;
 };
 

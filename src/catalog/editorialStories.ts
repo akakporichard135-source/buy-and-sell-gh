@@ -90,6 +90,9 @@ export type EditorialStory = {
   }>;
   finalImage?: EditorialImage;
   information: EditorialInformation;
+  /** Set when highlights/chapters/finalImage have been explicitly edited in Admin CMS */
+  cmsHighlightsManaged?: boolean;
+  cmsChaptersManaged?: boolean;
 };
 
 const campaign = "/products/campaigns";
