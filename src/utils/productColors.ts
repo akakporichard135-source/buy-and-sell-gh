@@ -33,22 +33,29 @@ export const APPLE_FINISH_PALETTE: Record<string, ColorOption> = {
   // --- Light / Silver / Starlight Finishes ---
   "Silver": { name: "Silver", hex: "#e3e4e5", border: true },
   "White": { name: "White", hex: "#f7f7f7", border: true },
+  "Pure White": { name: "Pure White", hex: "#f7f7f7", border: true },
+  "Pearl White": { name: "Pearl White", hex: "#f2f1ee", border: true },
   "Starlight": { name: "Starlight", hex: "#e8dfd4", border: true },
   "Cloud White": { name: "Cloud White", hex: "#f5f5f7", border: true },
   "White Keys": { name: "White Keys", hex: "#ffffff", border: true },
   "White Multi-Touch Surface": { name: "White Multi-Touch Surface", hex: "#ffffff", border: true },
   "Clear": { name: "Clear", hex: "#e5e7eb", border: true },
 
-  // --- Gold & Warm Tones ---
+  // --- Gold, Bronze & Warm Tones ---
   "Gold": { name: "Gold", hex: "#f0e5d3", border: true },
+  "Radiant Gold": { name: "Radiant Gold", hex: "#d8c29d" },
   "Rose Gold": { name: "Rose Gold", hex: "#e0b0a8" },
   "Light Gold": { name: "Light Gold", hex: "#f5ecd7", border: true },
+  "Dark Bronze": { name: "Dark Bronze", hex: "#6e5a4d" },
   "Yellow": { name: "Yellow", hex: "#f5df82" },
+  "Citrus": { name: "Citrus", hex: "#d7df5a" },
 
-  // --- Blue & Teal Tones ---
+  // --- Blue, Indigo & Teal Tones ---
   "Light Blue": { name: "Light Blue", hex: "#7e9bb5" },
   "Blue": { name: "Blue", hex: "#4a7b9d" },
   "Deep Blue": { name: "Deep Blue", hex: "#2c3e50" },
+  "Indigo": { name: "Indigo", hex: "#4b5a7d" },
+  "Night Blue": { name: "Night Blue", hex: "#25344b" },
   "Mist Blue": { name: "Mist Blue", hex: "#7e9bb5" },
   "Sky Blue": { name: "Sky Blue", hex: "#7b9ec4" },
   "Sierra Blue": { name: "Sierra Blue", hex: "#9ab3c6" },
@@ -56,12 +63,13 @@ export const APPLE_FINISH_PALETTE: Record<string, ColorOption> = {
   "Ultramarine": { name: "Ultramarine", hex: "#3c4e78" },
   "Teal": { name: "Teal", hex: "#7ba59b" },
 
-  // --- Red, Pink & Orange Tones ---
+  // --- Red, Pink, Blush & Orange Tones ---
   "Deep Burgundy": { name: "Deep Burgundy", hex: "#4e1b24" },
   "Burgundy": { name: "Burgundy", hex: "#4e1b24" },
   "(PRODUCT)RED": { name: "(PRODUCT)RED", hex: "#e11c2a" },
   "Red": { name: "Red", hex: "#e11c2a" },
   "Pink": { name: "Pink", hex: "#e8a8b8" },
+  "Blush": { name: "Blush", hex: "#efc3cb", border: true },
   "Orange": { name: "Orange", hex: "#d9724b" },
   "Cosmic Orange": { name: "Cosmic Orange", hex: "#e65c00" },
 
@@ -70,6 +78,7 @@ export const APPLE_FINISH_PALETTE: Record<string, ColorOption> = {
   "Deep Purple": { name: "Deep Purple", hex: "#483e50" },
   "Lavender": { name: "Lavender", hex: "#b8a8c8" },
   "Green": { name: "Green", hex: "#a4bba4" },
+  "Midnight Green": { name: "Midnight Green", hex: "#4e5851" },
   "Alpine Green": { name: "Alpine Green", hex: "#505c4e" },
   "Sage": { name: "Sage", hex: "#8b9c8b" },
 

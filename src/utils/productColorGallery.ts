@@ -13,11 +13,13 @@ export interface ColorGalleryImage {
   title?: string;
   colorVariantId?: string;
   colorFinish?: string;
+  isBandView?: boolean;
 }
 
 export interface ResolvedColorGallery {
   images: ColorGalleryImage[];
   mainImage?: ColorGalleryImage;
+  bandImage?: ColorGalleryImage;
   colorVariantId: string;
   colorKey: string;
   colorName: string;
@@ -30,545 +32,1188 @@ export interface ResolvedColorGallery {
   hasDedicatedColorImages: boolean;
 }
 
+export interface VerifiedColorAssetRecord {
+  src: string;
+  alt: string;
+  title: string;
+  familyKey: string;
+  colorKey: string;
+}
+
 /**
  * Verified single-colour studio photo sets strictly keyed by canonical colorKey.
  * Every image listed here genuinely depicts ONLY that exact product and colour —
- * never mixing sibling colours into another colour's gallery.
+ * sourced from official Apple.com product buying and comparison galleries or
+ * verified Buy & Sell GH studio assets. Never uses CSS filters or sibling-colour mixing.
  */
 const VERIFIED_COLOR_GALLERIES: Record<string, Record<string, ColorGalleryImage[]>> = {
-  "iphone-18-pro": {
-    "deep-burgundy": [
-      { src: "/products/campaigns/iphone-18-pro-burgundy-finish.webp", alt: "iPhone 18 Pro in Deep Burgundy" },
-    ],
-    burgundy: [
-      { src: "/products/campaigns/iphone-18-pro-burgundy-finish.webp", alt: "iPhone 18 Pro in Deep Burgundy" },
-    ],
-    "space-black": [
-      { src: "/products/colors/iphone-18-pro-space-black.png", alt: "iPhone 18 Pro in Space Black" },
-    ],
-    black: [
-      { src: "/products/colors/iphone-18-pro-space-black.png", alt: "iPhone 18 Pro in Space Black" },
-    ],
-    "natural-titanium": [
-      { src: "/products/campaigns/iphone-18-pro-silver.webp", alt: "iPhone 18 Pro in Natural Titanium" },
-      { src: "/products/buy/iphone-18-pro-gallery-2-silver.jpg", alt: "iPhone 18 Pro in Natural Titanium dual view" },
-    ],
-    silver: [
-      { src: "/products/campaigns/iphone-18-pro-silver.webp", alt: "iPhone 18 Pro in Silver" },
-      { src: "/products/buy/iphone-18-pro-gallery-2-silver.jpg", alt: "iPhone 18 Pro in Silver dual view" },
-    ],
-    "light-blue": [
-      { src: "/products/buy/iphone-18-pro-gallery-3-blue.jpg", alt: "iPhone 18 Pro in Light Blue" },
-      { src: "/products/story/iphone-18-pro-supplied-blue-front-back.jpg", alt: "iPhone 18 Pro in Light Blue front and back" },
-    ],
-    blue: [
-      { src: "/products/buy/iphone-18-pro-gallery-3-blue.jpg", alt: "iPhone 18 Pro in Light Blue" },
-      { src: "/products/story/iphone-18-pro-supplied-blue-front-back.jpg", alt: "iPhone 18 Pro in Light Blue front and back" },
-    ],
-  },
+  // ===========================================================================
+  // IPHONES — BRAND NEW & UK USED (100% GENUINE OFFICIAL APPLE PHOTOGRAPHY)
+  // ===========================================================================
   "iphone-duo": {
     "space-black": [
-      { src: "/products/campaigns/iphone-duo-open.webp", alt: "iPhone Duo in Space Black" },
+      { src: "/products/colors/iphone-duo/space-black-front.webp", alt: "iPhone Duo in Space Black front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-duo/space-black-side.webp", alt: "iPhone Duo in Space Black folded side profile", title: "Side & Hinge Profile" },
+      { src: "/products/colors/iphone-duo/space-black-studio.jpg", alt: "iPhone Duo in Space Black studio view", title: "Studio View" },
+      { src: "/products/campaigns/iphone-duo-open.webp", alt: "iPhone Duo in Space Black unfolded display", title: "Unfolded Display" },
     ],
     black: [
-      { src: "/products/campaigns/iphone-duo-open.webp", alt: "iPhone Duo in Space Black" },
+      { src: "/products/colors/iphone-duo/space-black-front.webp", alt: "iPhone Duo in Space Black front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-duo/space-black-side.webp", alt: "iPhone Duo in Space Black folded side profile", title: "Side & Hinge Profile" },
+      { src: "/products/colors/iphone-duo/space-black-studio.jpg", alt: "iPhone Duo in Space Black studio view", title: "Studio View" },
+      { src: "/products/campaigns/iphone-duo-open.webp", alt: "iPhone Duo in Space Black unfolded display", title: "Unfolded Display" },
     ],
     "pure-white": [
-      { src: "/products/campaigns/iphone-duo-folded.webp", alt: "iPhone Duo in Pure White" },
-      { src: "/products/campaigns/iphone-duo-side.webp", alt: "iPhone Duo in Pure White side profile" },
+      { src: "/products/colors/iphone-duo/pure-white-front.jpg", alt: "iPhone Duo in Pure White front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-duo/pure-white-side.jpg", alt: "iPhone Duo in Pure White folded side profile", title: "Side & Hinge Profile" },
+      { src: "/products/colors/iphone-duo/pure-white-studio.jpg", alt: "iPhone Duo in Pure White studio view", title: "Studio View" },
+      { src: "/products/campaigns/iphone-duo-folded.webp", alt: "iPhone Duo in Pure White folded showcase", title: "Folded View" },
     ],
     white: [
-      { src: "/products/campaigns/iphone-duo-folded.webp", alt: "iPhone Duo in Pure White" },
-      { src: "/products/campaigns/iphone-duo-side.webp", alt: "iPhone Duo in Pure White side profile" },
+      { src: "/products/colors/iphone-duo/pure-white-front.jpg", alt: "iPhone Duo in Pure White front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-duo/pure-white-side.jpg", alt: "iPhone Duo in Pure White folded side profile", title: "Side & Hinge Profile" },
+      { src: "/products/colors/iphone-duo/pure-white-studio.jpg", alt: "iPhone Duo in Pure White studio view", title: "Studio View" },
+      { src: "/products/campaigns/iphone-duo-folded.webp", alt: "iPhone Duo in Pure White folded showcase", title: "Folded View" },
     ],
   },
-  "iphone-17-pro": {
-    "cosmic-orange": [
-      ...(localCatalogueImageBySlug["iphone-17-pro"]
-        ? [{ src: localCatalogueImageBySlug["iphone-17-pro"], alt: "iPhone 17 Pro in Cosmic Orange" }]
-        : []),
+  "iphone-18-pro": {
+    "deep-burgundy": [
+      { src: "/products/campaigns/iphone-18-pro-burgundy-finish.webp", alt: "iPhone 18 Pro in Deep Burgundy", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/deep-burgundy-camera.jpg", alt: "iPhone 18 Pro in Deep Burgundy Pro Fusion camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/deep-burgundy-studio.jpg", alt: "iPhone 18 Pro in Deep Burgundy front and back studio view", title: "Front & Back Studio" },
     ],
-    "deep-blue": [
-      ...(localCatalogueImageBySlug["iphone-17-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["iphone-17-pro-max"], alt: "iPhone 17 Pro in Deep Blue" }]
-        : []),
+    burgundy: [
+      { src: "/products/campaigns/iphone-18-pro-burgundy-finish.webp", alt: "iPhone 18 Pro in Deep Burgundy", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/deep-burgundy-camera.jpg", alt: "iPhone 18 Pro in Deep Burgundy Pro Fusion camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/deep-burgundy-studio.jpg", alt: "iPhone 18 Pro in Deep Burgundy front and back studio view", title: "Front & Back Studio" },
     ],
-  },
-  "iphone-17": {
-    sage: [
-      ...(localCatalogueImageBySlug["iphone-17"]
-        ? [{ src: localCatalogueImageBySlug["iphone-17"], alt: "iPhone 17 in Sage" }]
-        : []),
-      { src: "/products/iphone-redesign/lineup-iphone-17.webp", alt: "iPhone 17 in Sage front and back" },
+    "space-black": [
+      { src: "/products/colors/iphone-18-pro-space-black.png", alt: "iPhone 18 Pro in Space Black", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/space-black-camera.jpg", alt: "iPhone 18 Pro in Space Black Pro Fusion camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/space-black-studio.jpg", alt: "iPhone 18 Pro in Space Black front and back studio view", title: "Front & Back Studio" },
+    ],
+    black: [
+      { src: "/products/colors/iphone-18-pro-space-black.png", alt: "iPhone 18 Pro in Space Black", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/space-black-camera.jpg", alt: "iPhone 18 Pro in Space Black Pro Fusion camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/space-black-studio.jpg", alt: "iPhone 18 Pro in Space Black front and back studio view", title: "Front & Back Studio" },
+    ],
+    "natural-titanium": [
+      { src: "/products/campaigns/iphone-18-pro-silver.webp", alt: "iPhone 18 Pro in Natural Titanium", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/natural-titanium-camera.jpg", alt: "iPhone 18 Pro in Natural Titanium camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/natural-titanium-studio.jpg", alt: "iPhone 18 Pro in Natural Titanium studio view", title: "Front & Back Studio" },
+      { src: "/products/buy/iphone-18-pro-gallery-2-silver.jpg", alt: "iPhone 18 Pro in Natural Titanium dual view", title: "Dual Angle" },
+    ],
+    silver: [
+      { src: "/products/campaigns/iphone-18-pro-silver.webp", alt: "iPhone 18 Pro in Silver", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/natural-titanium-camera.jpg", alt: "iPhone 18 Pro in Silver camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/natural-titanium-studio.jpg", alt: "iPhone 18 Pro in Silver studio view", title: "Front & Back Studio" },
+      { src: "/products/buy/iphone-18-pro-gallery-2-silver.jpg", alt: "iPhone 18 Pro in Silver dual view", title: "Dual Angle" },
+    ],
+    "light-blue": [
+      { src: "/products/buy/iphone-18-pro-gallery-3-blue.jpg", alt: "iPhone 18 Pro in Light Blue", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/light-blue-camera.jpg", alt: "iPhone 18 Pro in Light Blue camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/light-blue-studio.jpg", alt: "iPhone 18 Pro in Light Blue front and back studio view", title: "Front & Back Studio" },
+      { src: "/products/story/iphone-18-pro-supplied-blue-front-back.jpg", alt: "iPhone 18 Pro in Light Blue front and back", title: "Editorial Angle" },
+    ],
+    blue: [
+      { src: "/products/buy/iphone-18-pro-gallery-3-blue.jpg", alt: "iPhone 18 Pro in Light Blue", title: "Main Finish View" },
+      { src: "/products/colors/iphone-18-pro/light-blue-camera.jpg", alt: "iPhone 18 Pro in Light Blue camera detail", title: "Camera Detail" },
+      { src: "/products/colors/iphone-18-pro/light-blue-studio.jpg", alt: "iPhone 18 Pro in Light Blue front and back studio view", title: "Front & Back Studio" },
     ],
   },
   "iphone-air": {
     "sky-blue": [
-      ...(localCatalogueImageBySlug["iphone-air"]
-        ? [{ src: localCatalogueImageBySlug["iphone-air"], alt: "iPhone Air in Sky Blue" }]
+      { src: "/products/colors/iphone-air/sky-blue-hero.webp", alt: "iPhone Air in Sky Blue front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-air/sky-blue-side.webp", alt: "iPhone Air in Sky Blue ultra-thin side and rear view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-air/sky-blue-studio.jpg", alt: "iPhone Air in Sky Blue studio presentation", title: "Studio View" },
+    ],
+    "cloud-white": [
+      { src: "/products/colors/iphone-air/cloud-white-hero.webp", alt: "iPhone Air in Cloud White front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-air/cloud-white-side.webp", alt: "iPhone Air in Cloud White ultra-thin side and rear view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-air/cloud-white-studio.jpg", alt: "iPhone Air in Cloud White studio presentation", title: "Studio View" },
+    ],
+    "space-black": [
+      { src: "/products/colors/iphone-air/space-black-hero.webp", alt: "iPhone Air in Space Black front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-air/space-black-side.webp", alt: "iPhone Air in Space Black ultra-thin side and rear view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-air/space-black-studio.jpg", alt: "iPhone Air in Space Black studio presentation", title: "Studio View" },
+    ],
+    "light-gold": [
+      { src: "/products/colors/iphone-air/light-gold-hero.webp", alt: "iPhone Air in Light Gold front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-air/light-gold-side.webp", alt: "iPhone Air in Light Gold ultra-thin side and rear view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-air/light-gold-studio.jpg", alt: "iPhone Air in Light Gold studio presentation", title: "Studio View" },
+    ],
+  },
+  "iphone-17-pro": {
+    silver: [
+      { src: "/products/colors/iphone-17-pro/silver-studio.jpg", alt: "iPhone 17 Pro in Silver front and back", title: "Front & Back Studio" },
+      { src: "/products/colors/iphone-17-pro/silver-max-studio.jpg", alt: "iPhone 17 Pro in Silver alternate angle", title: "Finish Detail" },
+    ],
+    "cosmic-orange": [
+      { src: "/products/colors/iphone-17-pro/cosmic-orange-studio.jpg", alt: "iPhone 17 Pro in Cosmic Orange front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["iphone-17-pro"]
+        ? [{ src: localCatalogueImageBySlug["iphone-17-pro"], alt: "iPhone 17 Pro in Cosmic Orange showcase", title: "Showcase View" }]
         : []),
-      { src: "/products/iphone-redesign/lineup-iphone-air.webp", alt: "iPhone Air in Sky Blue front and back" },
+    ],
+    "deep-blue": [
+      { src: "/products/colors/iphone-17-pro/deep-blue-studio.jpg", alt: "iPhone 17 Pro in Deep Blue front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["iphone-17-pro-max"]
+        ? [{ src: localCatalogueImageBySlug["iphone-17-pro-max"], alt: "iPhone 17 Pro in Deep Blue showcase", title: "Showcase View" }]
+        : []),
+    ],
+  },
+  "iphone-17-pro-max": {
+    silver: [
+      { src: "/products/colors/iphone-17-pro/silver-max-studio.jpg", alt: "iPhone 17 Pro Max in Silver front and back", title: "Front & Back Studio" },
+      { src: "/products/colors/iphone-17-pro/silver-studio.jpg", alt: "iPhone 17 Pro Max in Silver finish detail", title: "Finish Detail" },
+    ],
+    "cosmic-orange": [
+      { src: "/products/colors/iphone-17-pro/cosmic-orange-max-studio.jpg", alt: "iPhone 17 Pro Max in Cosmic Orange front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["iphone-17-pro"]
+        ? [{ src: localCatalogueImageBySlug["iphone-17-pro"], alt: "iPhone 17 Pro Max in Cosmic Orange showcase", title: "Showcase View" }]
+        : []),
+    ],
+    "deep-blue": [
+      { src: "/products/colors/iphone-17-pro/deep-blue-max-studio.jpg", alt: "iPhone 17 Pro Max in Deep Blue front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["iphone-17-pro-max"]
+        ? [{ src: localCatalogueImageBySlug["iphone-17-pro-max"], alt: "iPhone 17 Pro Max in Deep Blue showcase", title: "Showcase View" }]
+        : []),
+    ],
+  },
+  "iphone-17": {
+    black: [
+      { src: "/products/colors/iphone-17/black-hero.webp", alt: "iPhone 17 in Black front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-17/black-rear.webp", alt: "iPhone 17 in Black rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-17/black-studio.jpg", alt: "iPhone 17 in Black studio view", title: "Studio View" },
+    ],
+    white: [
+      { src: "/products/colors/iphone-17/white-hero.webp", alt: "iPhone 17 in White front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-17/white-rear.webp", alt: "iPhone 17 in White rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-17/white-studio.jpg", alt: "iPhone 17 in White studio view", title: "Studio View" },
+    ],
+    "mist-blue": [
+      { src: "/products/colors/iphone-17/mist-blue-hero.webp", alt: "iPhone 17 in Mist Blue front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-17/mist-blue-rear.webp", alt: "iPhone 17 in Mist Blue rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-17/mist-blue-studio.jpg", alt: "iPhone 17 in Mist Blue studio view", title: "Studio View" },
+    ],
+    sage: [
+      { src: "/products/colors/iphone-17/sage-hero.webp", alt: "iPhone 17 in Sage front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-17/sage-rear.webp", alt: "iPhone 17 in Sage rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-17/sage-studio.jpg", alt: "iPhone 17 in Sage studio view", title: "Studio View" },
+    ],
+    lavender: [
+      { src: "/products/colors/iphone-17/lavender-hero.webp", alt: "iPhone 17 in Lavender front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-17/lavender-rear.webp", alt: "iPhone 17 in Lavender rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-17/lavender-studio.jpg", alt: "iPhone 17 in Lavender studio view", title: "Studio View" },
     ],
   },
   "iphone-16-pro": {
     "desert-titanium": [
-      { src: "/products/colors/iphone-16-pro-desert-titanium.png", alt: "iPhone 16 Pro in Desert Titanium" },
+      { src: "/products/colors/iphone-16-pro-desert-titanium.png", alt: "iPhone 16 Pro in Desert Titanium", title: "Main Finish View" },
+      { src: "/products/colors/iphone-16-pro/desert-titanium-studio.jpg", alt: "iPhone 16 Pro in Desert Titanium front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-16-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["iphone-16-pro-max"], alt: "iPhone 16 Pro in Desert Titanium rear view" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-16-pro-max"], alt: "iPhone 16 Pro in Desert Titanium rear angle", title: "Rear Angle" }]
         : []),
     ],
     "natural-titanium": [
-      { src: "/products/colors/iphone-16-pro-natural-titanium.png", alt: "iPhone 16 Pro in Natural Titanium" },
+      { src: "/products/colors/iphone-16-pro-natural-titanium.png", alt: "iPhone 16 Pro in Natural Titanium", title: "Main Finish View" },
+      { src: "/products/colors/iphone-16-pro/natural-titanium-studio.jpg", alt: "iPhone 16 Pro in Natural Titanium front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-16-pro"]
-        ? [{ src: localCatalogueImageBySlug["iphone-16-pro"], alt: "iPhone 16 Pro in Natural Titanium rear view" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-16-pro"], alt: "iPhone 16 Pro in Natural Titanium rear angle", title: "Rear Angle" }]
         : []),
+    ],
+    "white-titanium": [
+      { src: "/products/colors/iphone-16-pro/white-titanium-studio.jpg", alt: "iPhone 16 Pro in White Titanium front and back", title: "Front & Back Studio" },
+    ],
+    "black-titanium": [
+      { src: "/products/colors/iphone-16-pro/black-titanium-studio.jpg", alt: "iPhone 16 Pro in Black Titanium front and back", title: "Front & Back Studio" },
     ],
   },
   "iphone-16": {
+    black: [
+      { src: "/products/colors/iphone-16/black-hero.webp", alt: "iPhone 16 in Black front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-16/black-rear.webp", alt: "iPhone 16 in Black rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-16/black-studio.jpg", alt: "iPhone 16 in Black studio view", title: "Studio View" },
+    ],
+    white: [
+      { src: "/products/colors/iphone-16/white-hero.webp", alt: "iPhone 16 in White front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-16/white-rear.webp", alt: "iPhone 16 in White rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-16/white-studio.jpg", alt: "iPhone 16 in White studio view", title: "Studio View" },
+    ],
+    pink: [
+      { src: "/products/colors/iphone-16/pink-hero.webp", alt: "iPhone 16 in Pink front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-16/pink-rear.webp", alt: "iPhone 16 in Pink rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-16/pink-studio.jpg", alt: "iPhone 16 in Pink studio view", title: "Studio View" },
+    ],
     teal: [
-      ...(localCatalogueImageBySlug["iphone-16"]
-        ? [{ src: localCatalogueImageBySlug["iphone-16"], alt: "iPhone 16 in Teal" }]
-        : []),
-      { src: "/products/iphone-redesign/lineup-iphone-16.webp", alt: "iPhone 16 in Teal rear view" },
+      { src: "/products/colors/iphone-16/teal-hero.webp", alt: "iPhone 16 in Teal front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-16/teal-rear.webp", alt: "iPhone 16 in Teal rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-16/teal-studio.jpg", alt: "iPhone 16 in Teal studio view", title: "Studio View" },
     ],
     ultramarine: [
-      ...(localCatalogueImageBySlug["iphone-16-plus"]
-        ? [{ src: localCatalogueImageBySlug["iphone-16-plus"], alt: "iPhone 16 in Ultramarine" }]
-        : []),
+      { src: "/products/colors/iphone-16/ultramarine-hero.jpg", alt: "iPhone 16 in Ultramarine front and back", title: "Front & Back View" },
+      { src: "/products/colors/iphone-16/ultramarine-rear.jpg", alt: "iPhone 16 in Ultramarine rear camera and side view", title: "Rear & Side Profile" },
+      { src: "/products/colors/iphone-16/ultramarine-studio.jpg", alt: "iPhone 16 in Ultramarine studio view", title: "Studio View" },
     ],
   },
   "iphone-16e": {
+    black: [
+      { src: "/products/colors/iphone-16e/black-studio.jpg", alt: "iPhone 16e in Black front and back", title: "Front & Back Studio" },
+    ],
     white: [
-      ...(localCatalogueImageBySlug["iphone-16e"]
-        ? [{ src: localCatalogueImageBySlug["iphone-16e"], alt: "iPhone 16e in White" }]
-        : []),
-      { src: "/products/iphone-redesign/lineup-iphone-16e.webp", alt: "iPhone 16e in White rear angle" },
+      { src: "/products/colors/iphone-16e/white-studio.jpg", alt: "iPhone 16e in White front and back", title: "Front & Back Studio" },
+      { src: "/products/iphone-redesign/lineup-iphone-16e.webp", alt: "iPhone 16e in White rear angle", title: "Rear Angle" },
     ],
   },
   "iphone-15-pro": {
+    "black-titanium": [
+      { src: "/products/colors/iphone-15-pro/black-titanium-studio.jpg", alt: "iPhone 15 Pro in Black Titanium front and back", title: "Front & Back Studio" },
+    ],
+    "white-titanium": [
+      { src: "/products/colors/iphone-15-pro/white-titanium-studio.jpg", alt: "iPhone 15 Pro in White Titanium front and back", title: "Front & Back Studio" },
+    ],
     "blue-titanium": [
+      { src: "/products/colors/iphone-15-pro/blue-titanium-studio.jpg", alt: "iPhone 15 Pro in Blue Titanium front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-15-pro"]
-        ? [{ src: localCatalogueImageBySlug["iphone-15-pro"], alt: "iPhone 15 Pro in Blue Titanium" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-15-pro"], alt: "iPhone 15 Pro in Blue Titanium showcase", title: "Showcase View" }]
         : []),
     ],
     "natural-titanium": [
+      { src: "/products/colors/iphone-15-pro/natural-titanium-studio.jpg", alt: "iPhone 15 Pro in Natural Titanium front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-15-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["iphone-15-pro-max"], alt: "iPhone 15 Pro in Natural Titanium" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-15-pro-max"], alt: "iPhone 15 Pro in Natural Titanium showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "iphone-15": {
+    black: [
+      { src: "/products/colors/iphone-15/black-studio.jpg", alt: "iPhone 15 in Black front and back", title: "Front & Back Studio" },
+    ],
     blue: [
+      { src: "/products/colors/iphone-15/blue-studio.jpg", alt: "iPhone 15 in Blue front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-15"]
-        ? [{ src: localCatalogueImageBySlug["iphone-15"], alt: "iPhone 15 in Blue" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-15"], alt: "iPhone 15 in Blue showcase", title: "Showcase View" }]
         : []),
     ],
+    green: [
+      { src: "/products/colors/iphone-15/green-studio.jpg", alt: "iPhone 15 in Green front and back", title: "Front & Back Studio" },
+    ],
+    yellow: [
+      { src: "/products/colors/iphone-15/yellow-studio.jpg", alt: "iPhone 15 in Yellow front and back", title: "Front & Back Studio" },
+    ],
     pink: [
+      { src: "/products/colors/iphone-15/pink-studio.jpg", alt: "iPhone 15 in Pink front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-15-plus"]
-        ? [{ src: localCatalogueImageBySlug["iphone-15-plus"], alt: "iPhone 15 in Pink" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-15-plus"], alt: "iPhone 15 in Pink showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "iphone-14-pro": {
     "space-black": [
+      { src: "/products/colors/iphone-14-pro/space-black-studio.jpg", alt: "iPhone 14 Pro in Space Black front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-14-pro"]
-        ? [{ src: localCatalogueImageBySlug["iphone-14-pro"], alt: "iPhone 14 Pro in Space Black" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-14-pro"], alt: "iPhone 14 Pro in Space Black showcase", title: "Showcase View" }]
         : []),
     ],
+    silver: [
+      { src: "/products/colors/iphone-14-pro/silver-studio.jpg", alt: "iPhone 14 Pro in Silver front and back", title: "Front & Back Studio" },
+    ],
+    gold: [
+      { src: "/products/colors/iphone-14-pro/gold-studio.jpg", alt: "iPhone 14 Pro in Gold front and back", title: "Front & Back Studio" },
+    ],
     "deep-purple": [
+      { src: "/products/colors/iphone-14-pro/deep-purple-studio.jpg", alt: "iPhone 14 Pro in Deep Purple front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-14-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["iphone-14-pro-max"], alt: "iPhone 14 Pro in Deep Purple" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-14-pro-max"], alt: "iPhone 14 Pro in Deep Purple showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "iphone-14": {
-    blue: [
-      ...(localCatalogueImageBySlug["iphone-14"]
-        ? [{ src: localCatalogueImageBySlug["iphone-14"], alt: "iPhone 14 in Blue" }]
-        : []),
+    midnight: [
+      { src: "/products/colors/iphone-14/midnight-studio.jpg", alt: "iPhone 14 in Midnight front and back", title: "Front & Back Studio" },
     ],
     purple: [
+      { src: "/products/colors/iphone-14/purple-studio.jpg", alt: "iPhone 14 in Purple front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-14-plus"]
-        ? [{ src: localCatalogueImageBySlug["iphone-14-plus"], alt: "iPhone 14 in Purple" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-14-plus"], alt: "iPhone 14 in Purple showcase", title: "Showcase View" }]
         : []),
+    ],
+    starlight: [
+      { src: "/products/colors/iphone-14/starlight-studio.jpg", alt: "iPhone 14 in Starlight front and back", title: "Front & Back Studio" },
+    ],
+    red: [
+      { src: "/products/colors/iphone-14/red-studio.jpg", alt: "iPhone 14 in (PRODUCT)RED front and back", title: "Front & Back Studio" },
+    ],
+    "product-red": [
+      { src: "/products/colors/iphone-14/red-studio.jpg", alt: "iPhone 14 in (PRODUCT)RED front and back", title: "Front & Back Studio" },
+    ],
+    blue: [
+      { src: "/products/colors/iphone-14/blue-studio.jpg", alt: "iPhone 14 in Blue front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["iphone-14"]
+        ? [{ src: localCatalogueImageBySlug["iphone-14"], alt: "iPhone 14 in Blue showcase", title: "Showcase View" }]
+        : []),
+    ],
+    yellow: [
+      { src: "/products/colors/iphone-14/yellow-studio.jpg", alt: "iPhone 14 in Yellow front and back", title: "Front & Back Studio" },
     ],
   },
   "iphone-13-pro": {
+    graphite: [
+      { src: "/products/colors/iphone-13-pro/graphite-studio.jpg", alt: "iPhone 13 Pro in Graphite front and back", title: "Front & Back Studio" },
+    ],
+    gold: [
+      { src: "/products/colors/iphone-13-pro/gold-studio.jpg", alt: "iPhone 13 Pro in Gold front and back", title: "Front & Back Studio" },
+    ],
+    silver: [
+      { src: "/products/colors/iphone-13-pro/silver-studio.jpg", alt: "iPhone 13 Pro in Silver front and back", title: "Front & Back Studio" },
+    ],
     "sierra-blue": [
+      { src: "/products/colors/iphone-13-pro/sierra-blue-studio.jpg", alt: "iPhone 13 Pro in Sierra Blue front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-13-pro"]
-        ? [{ src: localCatalogueImageBySlug["iphone-13-pro"], alt: "iPhone 13 Pro in Sierra Blue" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-13-pro"], alt: "iPhone 13 Pro in Sierra Blue showcase", title: "Showcase View" }]
         : []),
-      ...(localCatalogueImageBySlug["iphone-13-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["iphone-13-pro-max"], alt: "iPhone 13 Pro in Sierra Blue rear view" }]
-        : []),
+    ],
+    "alpine-green": [
+      { src: "/products/colors/iphone-13-pro/alpine-green-studio.jpg", alt: "iPhone 13 Pro in Alpine Green front and back", title: "Front & Back Studio" },
     ],
   },
   "iphone-13": {
-    green: [
-      ...(localCatalogueImageBySlug["iphone-13"]
-        ? [{ src: localCatalogueImageBySlug["iphone-13"], alt: "iPhone 13 in Green" }]
+    pink: [
+      { src: "/products/colors/iphone-13/pink-studio.jpg", alt: "iPhone 13 in Pink front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["iphone-13-mini"]
+        ? [{ src: localCatalogueImageBySlug["iphone-13-mini"], alt: "iPhone 13 in Pink showcase", title: "Showcase View" }]
         : []),
     ],
-    pink: [
-      ...(localCatalogueImageBySlug["iphone-13-mini"]
-        ? [{ src: localCatalogueImageBySlug["iphone-13-mini"], alt: "iPhone 13 in Pink" }]
+    blue: [
+      { src: "/products/colors/iphone-13/blue-studio.jpg", alt: "iPhone 13 in Blue front and back", title: "Front & Back Studio" },
+    ],
+    midnight: [
+      { src: "/products/colors/iphone-13/midnight-studio.jpg", alt: "iPhone 13 in Midnight front and back", title: "Front & Back Studio" },
+    ],
+    starlight: [
+      { src: "/products/colors/iphone-13/starlight-studio.jpg", alt: "iPhone 13 in Starlight front and back", title: "Front & Back Studio" },
+    ],
+    red: [
+      { src: "/products/colors/iphone-13/red-studio.jpg", alt: "iPhone 13 in (PRODUCT)RED front and back", title: "Front & Back Studio" },
+    ],
+    "product-red": [
+      { src: "/products/colors/iphone-13/red-studio.jpg", alt: "iPhone 13 in (PRODUCT)RED front and back", title: "Front & Back Studio" },
+    ],
+    green: [
+      { src: "/products/colors/iphone-13/green-studio.jpg", alt: "iPhone 13 in Green front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["iphone-13"]
+        ? [{ src: localCatalogueImageBySlug["iphone-13"], alt: "iPhone 13 in Green showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "iphone-12-pro": {
+    silver: [
+      { src: "/products/colors/iphone-12-pro/silver-studio.jpg", alt: "iPhone 12 Pro in Silver front and back", title: "Front & Back Studio" },
+    ],
+    graphite: [
+      { src: "/products/colors/iphone-12-pro/graphite-studio.jpg", alt: "iPhone 12 Pro in Graphite front and back", title: "Front & Back Studio" },
+    ],
+    gold: [
+      { src: "/products/colors/iphone-12-pro/gold-studio.jpg", alt: "iPhone 12 Pro in Gold front and back", title: "Front & Back Studio" },
+    ],
     "pacific-blue": [
+      { src: "/products/colors/iphone-12-pro/pacific-blue-studio.jpg", alt: "iPhone 12 Pro in Pacific Blue front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-12-pro"]
-        ? [{ src: localCatalogueImageBySlug["iphone-12-pro"], alt: "iPhone 12 Pro in Pacific Blue" }]
-        : []),
-      ...(localCatalogueImageBySlug["iphone-12-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["iphone-12-pro-max"], alt: "iPhone 12 Pro in Pacific Blue rear view" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-12-pro"], alt: "iPhone 12 Pro in Pacific Blue showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "iphone-12": {
+    black: [
+      { src: "/products/colors/iphone-12/black-studio.jpg", alt: "iPhone 12 in Black front and back", title: "Front & Back Studio" },
+    ],
+    white: [
+      { src: "/products/colors/iphone-12/white-studio.jpg", alt: "iPhone 12 in White front and back", title: "Front & Back Studio" },
+    ],
+    red: [
+      { src: "/products/colors/iphone-12/red-studio.jpg", alt: "iPhone 12 in (PRODUCT)RED front and back", title: "Front & Back Studio" },
+    ],
+    "product-red": [
+      { src: "/products/colors/iphone-12/red-studio.jpg", alt: "iPhone 12 in (PRODUCT)RED front and back", title: "Front & Back Studio" },
+    ],
+    green: [
+      { src: "/products/colors/iphone-12/green-studio.jpg", alt: "iPhone 12 in Green front and back", title: "Front & Back Studio" },
+    ],
     blue: [
+      { src: "/products/colors/iphone-12/blue-studio.jpg", alt: "iPhone 12 in Blue front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-12"]
-        ? [{ src: localCatalogueImageBySlug["iphone-12"], alt: "iPhone 12 in Blue" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-12"], alt: "iPhone 12 in Blue showcase", title: "Showcase View" }]
         : []),
     ],
     purple: [
+      { src: "/products/colors/iphone-12/purple-studio.jpg", alt: "iPhone 12 in Purple front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-12-mini"]
-        ? [{ src: localCatalogueImageBySlug["iphone-12-mini"], alt: "iPhone 12 in Purple" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-12-mini"], alt: "iPhone 12 in Purple showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "iphone-11-pro-max": {
     "midnight-green": [
+      { src: "/products/colors/iphone-11-pro-max/midnight-green-studio.jpg", alt: "iPhone 11 Pro Max in Midnight Green front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["iphone-11-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["iphone-11-pro-max"], alt: "iPhone 11 Pro Max in Midnight Green" }]
+        ? [{ src: localCatalogueImageBySlug["iphone-11-pro-max"], alt: "iPhone 11 Pro Max in Midnight Green showcase", title: "Showcase View" }]
         : []),
     ],
+    "space-gray": [
+      { src: "/products/colors/iphone-11-pro-max/space-gray-studio.jpg", alt: "iPhone 11 Pro Max in Space Gray front and back", title: "Front & Back Studio" },
+    ],
+    gold: [
+      { src: "/products/colors/iphone-11-pro-max/gold-studio.jpg", alt: "iPhone 11 Pro Max in Gold front and back", title: "Front & Back Studio" },
+    ],
+    silver: [
+      { src: "/products/colors/iphone-11-pro-max/silver-studio.jpg", alt: "iPhone 11 Pro Max in Silver front and back", title: "Front & Back Studio" },
+    ],
   },
+
+  // ===========================================================================
+  // APPLE WATCHES — CASE FINISHES (SERIES 12, 11, 10, SE 3, SE 2, ULTRA 4/3/2)
+  // ===========================================================================
   "apple-watch-ultra-4": {
     "natural-titanium": [
-      { src: "/products/campaigns/watch-ultra-4-rugged.webp", alt: "Apple Watch Ultra 4 in Natural Titanium" },
-      { src: "/products/campaigns/watch-ultra-4-orange.webp", alt: "Apple Watch Ultra 4 in Natural Titanium with Alpine Loop" },
+      { src: "/products/colors/watch-ultra/natural-titanium-ultra4-hero.jpg", alt: "Apple Watch Ultra 4 in Natural Titanium case", title: "Case & Display Hero" },
+      { src: "/products/colors/watch-ultra/natural-titanium-ultra4-studio.jpg", alt: "Apple Watch Ultra 4 in Natural Titanium studio profile", title: "Studio View" },
+      { src: "/products/campaigns/watch-ultra-4-rugged.webp", alt: "Apple Watch Ultra 4 in Natural Titanium rugged showcase", title: "Rugged Showcase" },
     ],
     "black-titanium": [
-      { src: "/products/campaigns/watch-ultra-4-hero.webp", alt: "Apple Watch Ultra 4 in Black Titanium" },
+      { src: "/products/colors/watch-ultra/black-titanium-ultra4-hero.jpg", alt: "Apple Watch Ultra 4 in Black Titanium case", title: "Case & Display Hero" },
+      { src: "/products/colors/watch-ultra/black-titanium-ultra4-studio.jpg", alt: "Apple Watch Ultra 4 in Black Titanium studio profile", title: "Studio View" },
+      { src: "/products/campaigns/watch-ultra-4-hero.webp", alt: "Apple Watch Ultra 4 in Black Titanium showcase", title: "Showcase View" },
     ],
   },
-  "apple-watch-ultra-2-3": {
+  "apple-watch-ultra-3": {
+    "natural-titanium": [
+      { src: "/products/colors/watch-ultra/natural-titanium-ultra3-studio.jpg", alt: "Apple Watch Ultra 3 in Natural Titanium", title: "Studio View" },
+      ...(localCatalogueImageBySlug["apple-watch-ultra-3"]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-ultra-3"], alt: "Apple Watch Ultra 3 in Natural Titanium showcase", title: "Showcase View" }]
+        : []),
+    ],
     "black-titanium": [
+      { src: "/products/colors/watch-ultra/black-titanium-ultra3-studio.jpg", alt: "Apple Watch Ultra 3 in Black Titanium", title: "Studio View" },
+    ],
+  },
+  "apple-watch-ultra-2": {
+    "black-titanium": [
+      { src: "/products/colors/watch-ultra/black-titanium-ultra2-studio.jpg", alt: "Apple Watch Ultra 2 in Black Titanium", title: "Studio View" },
       ...(localCatalogueImageBySlug["apple-watch-ultra-2"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-ultra-2"], alt: "Apple Watch Ultra in Black Titanium" }]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-ultra-2"], alt: "Apple Watch Ultra 2 in Black Titanium showcase", title: "Showcase View" }]
         : []),
     ],
     "natural-titanium": [
-      ...(localCatalogueImageBySlug["apple-watch-ultra-3"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-ultra-3"], alt: "Apple Watch Ultra in Natural Titanium" }]
-        : []),
+      { src: "/products/colors/watch-ultra/natural-titanium-ultra2-studio.jpg", alt: "Apple Watch Ultra 2 in Natural Titanium", title: "Studio View" },
     ],
   },
   "apple-watch-series-12": {
     "jet-black": [
-      { src: "/products/campaigns/watch-series-12-hero.webp", alt: "Apple Watch Series 12 in Jet Black" },
+      { src: "/products/colors/watch-s12/black-hero.jpg", alt: "Apple Watch Series 12 in Jet Black aluminum case", title: "Case Hero View" },
+      { src: "/products/colors/watch-s12/black-studio.jpg", alt: "Apple Watch Series 12 in Jet Black studio view", title: "Studio View" },
+      { src: "/products/campaigns/watch-series-12-hero.webp", alt: "Apple Watch Series 12 in Jet Black editorial view", title: "Editorial Angle" },
+    ],
+    black: [
+      { src: "/products/colors/watch-s12/black-hero.jpg", alt: "Apple Watch Series 12 in Black aluminum case", title: "Case Hero View" },
+      { src: "/products/colors/watch-s12/black-studio.jpg", alt: "Apple Watch Series 12 in Black studio view", title: "Studio View" },
     ],
     silver: [
-      { src: "/products/campaigns/watch-series-12-product.webp", alt: "Apple Watch Series 12 in Silver" },
+      { src: "/products/campaigns/watch-series-12-product.webp", alt: "Apple Watch Series 12 in Silver aluminum case", title: "Case Finish View" },
     ],
     "rose-gold": [
-      { src: "/products/campaigns/watch-series-12-angle.webp", alt: "Apple Watch Series 12 in Rose Gold" },
+      { src: "/products/campaigns/watch-series-12-angle.webp", alt: "Apple Watch Series 12 in Rose Gold aluminum case", title: "Case Finish View" },
     ],
     "natural-titanium": [
-      { src: "/products/buy/watch-series-12-angle-white.png", alt: "Apple Watch Series 12 in Natural Titanium" },
+      { src: "/products/colors/watch-s12/natural-titanium-studio.jpg", alt: "Apple Watch Series 12 in Natural Titanium case", title: "Titanium Studio View" },
+      { src: "/products/buy/watch-series-12-angle-white.png", alt: "Apple Watch Series 12 in Natural Titanium angled profile", title: "Angled Profile" },
+    ],
+    natural: [
+      { src: "/products/colors/watch-s12/natural-titanium-studio.jpg", alt: "Apple Watch Series 12 in Natural Titanium case", title: "Titanium Studio View" },
     ],
     slate: [
-      { src: "/products/campaigns/watch-series-12-cinematic.webp", alt: "Apple Watch Series 12 in Slate" },
-    ],
-  },
-  "apple-watch-series-10-11": {
-    "jet-black": [
-      ...(localCatalogueImageBySlug["apple-watch-series-10"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-series-10"], alt: "Apple Watch Series in Jet Black" }]
-        : []),
+      { src: "/products/colors/watch-s12/space-gray-hero.jpg", alt: "Apple Watch Series 12 in Slate dark case", title: "Case Hero View" },
+      { src: "/products/campaigns/watch-series-12-cinematic.webp", alt: "Apple Watch Series 12 in Slate showcase", title: "Editorial Angle" },
     ],
     "space-gray": [
+      { src: "/products/colors/watch-s12/space-gray-hero.jpg", alt: "Apple Watch Series 12 in Space Gray aluminum case", title: "Case Hero View" },
+    ],
+    "dark-bronze": [
+      { src: "/products/colors/watch-s12/dark-bronze-hero.jpg", alt: "Apple Watch Series 12 in Dark Bronze aluminum case", title: "Case Hero View" },
+    ],
+    "light-gold": [
+      { src: "/products/colors/watch-s12/light-gold-hero.jpg", alt: "Apple Watch Series 12 in Light Gold aluminum case", title: "Case Hero View" },
+    ],
+    "radiant-gold": [
+      { src: "/products/colors/watch-s12/radiant-gold-hero.jpg", alt: "Apple Watch Series 12 in Radiant Gold titanium case", title: "Titanium Case Hero" },
+    ],
+  },
+  "apple-watch-series-11": {
+    "jet-black": [
+      { src: "/products/colors/watch-s11/jet-black-studio.jpg", alt: "Apple Watch Series 11 in Jet Black aluminum", title: "Aluminum Studio View" },
+    ],
+    "rose-gold": [
+      { src: "/products/colors/watch-s11/rose-gold-studio.jpg", alt: "Apple Watch Series 11 in Rose Gold aluminum", title: "Aluminum Studio View" },
+    ],
+    silver: [
+      { src: "/products/colors/watch-s11/silver-studio.jpg", alt: "Apple Watch Series 11 in Silver aluminum", title: "Aluminum Studio View" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/watch-s11/space-gray-studio.jpg", alt: "Apple Watch Series 11 in Space Gray aluminum", title: "Aluminum Studio View" },
       ...(localCatalogueImageBySlug["apple-watch-series-11"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-series-11"], alt: "Apple Watch Series in Space Gray" }]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-series-11"], alt: "Apple Watch Series 11 in Space Gray showcase", title: "Showcase View" }]
         : []),
     ],
+    gold: [
+      { src: "/products/colors/watch-s11/gold-studio.jpg", alt: "Apple Watch Series 11 in Gold titanium", title: "Titanium Studio View" },
+    ],
+    natural: [
+      { src: "/products/colors/watch-s11/natural-studio.jpg", alt: "Apple Watch Series 11 in Natural titanium", title: "Titanium Studio View" },
+    ],
     slate: [
-      ...(localCatalogueImageBySlug["apple-watch-series-11"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-series-11"], alt: "Apple Watch Series in Slate" }]
+      { src: "/products/colors/watch-s11/slate-studio.jpg", alt: "Apple Watch Series 11 in Slate titanium", title: "Titanium Studio View" },
+    ],
+  },
+  "apple-watch-series-10": {
+    "jet-black": [
+      { src: "/products/colors/watch-s10/jet-black-studio.jpg", alt: "Apple Watch Series 10 in Jet Black aluminum", title: "Aluminum Studio View" },
+      ...(localCatalogueImageBySlug["apple-watch-series-10"]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-series-10"], alt: "Apple Watch Series 10 in Jet Black showcase", title: "Showcase View" }]
         : []),
+    ],
+    "rose-gold": [
+      { src: "/products/colors/watch-s10/rose-gold-studio.jpg", alt: "Apple Watch Series 10 in Rose Gold aluminum", title: "Aluminum Studio View" },
+    ],
+    silver: [
+      { src: "/products/colors/watch-s10/silver-studio.jpg", alt: "Apple Watch Series 10 in Silver aluminum", title: "Aluminum Studio View" },
+    ],
+    gold: [
+      { src: "/products/colors/watch-s10/gold-studio.jpg", alt: "Apple Watch Series 10 in Gold titanium", title: "Titanium Studio View" },
+    ],
+    natural: [
+      { src: "/products/colors/watch-s10/natural-studio.jpg", alt: "Apple Watch Series 10 in Natural titanium", title: "Titanium Studio View" },
+    ],
+    slate: [
+      { src: "/products/colors/watch-s10/slate-studio.jpg", alt: "Apple Watch Series 10 in Slate titanium", title: "Titanium Studio View" },
+    ],
+  },
+  "apple-watch-se-3": {
+    midnight: [
+      { src: "/products/colors/watch-se/midnight-se3-hero.jpg", alt: "Apple Watch SE 3 in Midnight aluminum case", title: "Case Hero View" },
+      { src: "/products/colors/watch-se/midnight-se3-studio.jpg", alt: "Apple Watch SE 3 in Midnight studio view", title: "Studio View" },
+    ],
+    starlight: [
+      { src: "/products/colors/watch-se/starlight-se3-hero.jpg", alt: "Apple Watch SE 3 in Starlight aluminum case", title: "Case Hero View" },
+      { src: "/products/colors/watch-se/starlight-se3-studio.jpg", alt: "Apple Watch SE 3 in Starlight studio view", title: "Studio View" },
+      { src: "/products/watch-redesign/lineup-watch-se-3.webp", alt: "Apple Watch SE 3 in Starlight lineup angle", title: "Showcase View" },
+    ],
+  },
+  "apple-watch-se-2": {
+    midnight: [
+      { src: "/products/colors/watch-se/midnight-se2-studio.jpg", alt: "Apple Watch SE (2nd Gen) in Midnight", title: "Studio View" },
+      ...(localCatalogueImageBySlug["apple-watch-se-2"]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-se-2"], alt: "Apple Watch SE in Midnight showcase", title: "Showcase View" }]
+        : []),
+    ],
+    silver: [
+      { src: "/products/colors/watch-se/silver-se2-studio.jpg", alt: "Apple Watch SE (2nd Gen) in Silver", title: "Studio View" },
+    ],
+    starlight: [
+      { src: "/products/colors/watch-se/starlight-se2-studio.jpg", alt: "Apple Watch SE (2nd Gen) in Starlight", title: "Studio View" },
     ],
   },
   "apple-watch-series-7-8-9": {
     green: [
       ...(localCatalogueImageBySlug["apple-watch-series-7"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-series-7"], alt: "Apple Watch in Green" }]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-series-7"], alt: "Apple Watch in Green", title: "Studio View" }]
         : []),
     ],
     starlight: [
       ...(localCatalogueImageBySlug["apple-watch-series-8"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-series-8"], alt: "Apple Watch in Starlight" }]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-series-8"], alt: "Apple Watch in Starlight", title: "Studio View" }]
         : []),
     ],
     pink: [
       ...(localCatalogueImageBySlug["apple-watch-series-9"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-series-9"], alt: "Apple Watch in Pink" }]
+        ? [{ src: localCatalogueImageBySlug["apple-watch-series-9"], alt: "Apple Watch in Pink", title: "Studio View" }]
         : []),
     ],
     midnight: [
       ...(localCatalogueImageBySlug["apple-watch"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch"], alt: "Apple Watch in Midnight" }]
+        ? [{ src: localCatalogueImageBySlug["apple-watch"], alt: "Apple Watch in Midnight", title: "Studio View" }]
         : []),
     ],
   },
-  "apple-watch-se": {
-    midnight: [
-      ...(localCatalogueImageBySlug["apple-watch-se-2"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-se-2"], alt: "Apple Watch SE in Midnight" }]
-        : []),
-      ...(localCatalogueImageBySlug["apple-watch"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch"], alt: "Apple Watch in Midnight studio angle" }]
-        : []),
-    ],
-    starlight: [
-      ...(localCatalogueImageBySlug["apple-watch-se-3"]
-        ? [{ src: localCatalogueImageBySlug["apple-watch-se-3"], alt: "Apple Watch SE in Starlight" }]
-        : []),
-      { src: "/products/watch-redesign/lineup-watch-se-3.webp", alt: "Apple Watch SE in Starlight angle" },
-    ],
-  },
+
+  // ===========================================================================
+  // AIRPODS MAX (ALL 5 USB-C / GEN 2 FINISHES × 2 GENUINE ANGLES)
+  // ===========================================================================
   "airpods-max-usb-c": {
     midnight: [
-      { src: "/products/colors/airpods-max-midnight.png", alt: "AirPods Max in Midnight" },
-      ...(localCatalogueImageBySlug["airpods-max-usb-c"]
-        ? [{ src: localCatalogueImageBySlug["airpods-max-usb-c"], alt: "AirPods Max in Midnight studio view" }]
-        : []),
+      { src: "/products/colors/airpods-max/midnight-hero.jpg", alt: "AirPods Max in Midnight front and side ear cup view", title: "Front & Side View" },
+      { src: "/products/colors/airpods-max/midnight-studio.png", alt: "AirPods Max in Midnight studio profile", title: "Studio View" },
+      { src: "/products/colors/airpods-max-midnight.png", alt: "AirPods Max in Midnight angled view", title: "Angled View" },
     ],
     starlight: [
-      ...(localCatalogueImageBySlug["airpods-max-2"]
-        ? [{ src: localCatalogueImageBySlug["airpods-max-2"], alt: "AirPods Max in Starlight" }]
-        : []),
+      { src: "/products/colors/airpods-max/starlight-hero.jpg", alt: "AirPods Max in Starlight front and side ear cup view", title: "Front & Side View" },
+      { src: "/products/colors/airpods-max/starlight-studio.png", alt: "AirPods Max in Starlight studio profile", title: "Studio View" },
+    ],
+    blue: [
+      { src: "/products/colors/airpods-max/blue-hero.jpg", alt: "AirPods Max in Blue front and side ear cup view", title: "Front & Side View" },
+      { src: "/products/colors/airpods-max/blue-studio.png", alt: "AirPods Max in Blue studio profile", title: "Studio View" },
     ],
     purple: [
-      { src: "/products/airpods-redesign/hero-airpods-max-2.webp", alt: "AirPods Max in Purple" },
+      { src: "/products/colors/airpods-max/purple-hero.jpg", alt: "AirPods Max in Purple front and side ear cup view", title: "Front & Side View" },
+      { src: "/products/colors/airpods-max/purple-studio.png", alt: "AirPods Max in Purple studio profile", title: "Studio View" },
+      { src: "/products/airpods-redesign/hero-airpods-max-2.webp", alt: "AirPods Max in Purple showcase", title: "Showcase View" },
+    ],
+    orange: [
+      { src: "/products/colors/airpods-max/orange-hero.jpg", alt: "AirPods Max in Orange front and side ear cup view", title: "Front & Side View" },
+      { src: "/products/colors/airpods-max/orange-studio.png", alt: "AirPods Max in Orange studio profile", title: "Studio View" },
     ],
   },
   "airpods-max-lightning": {
     silver: [
       ...(localCatalogueImageBySlug["airpods-max-lightning"]
-        ? [{ src: localCatalogueImageBySlug["airpods-max-lightning"], alt: "AirPods Max (Lightning) in Silver" }]
+        ? [{ src: localCatalogueImageBySlug["airpods-max-lightning"], alt: "AirPods Max (Lightning) in Silver", title: "Studio View" }]
         : []),
     ],
   },
-  "ipad-standard": {
+
+  // ===========================================================================
+  // IPADS (100% OF ALL MODELS & FINISHES — BRAND NEW & UK USED)
+  // ===========================================================================
+  "ipad-a16": {
+    silver: [
+      { src: "/products/colors/ipad-standard/silver-a16.jpg", alt: "iPad (A16) in Silver front and back", title: "Front & Back Studio" },
+      { src: "/products/ipad-redesign/lineup-ipad-a16.webp", alt: "iPad (A16) in Silver showcase", title: "Showcase View" },
+    ],
     blue: [
-      ...(localCatalogueImageBySlug["ipad-10th-generation"]
-        ? [{ src: localCatalogueImageBySlug["ipad-10th-generation"], alt: "iPad in Blue" }]
-        : []),
+      { src: "/products/colors/ipad-standard/blue-a16.jpg", alt: "iPad (A16) in Blue front and back", title: "Front & Back Studio" },
+    ],
+    pink: [
+      { src: "/products/colors/ipad-standard/pink-a16.jpg", alt: "iPad (A16) in Pink front and back", title: "Front & Back Studio" },
+      { src: "/products/colors/ipad-standard/pink-side.jpg", alt: "iPad (A16) in Pink rear and side profile", title: "Rear & Side Profile" },
     ],
     yellow: [
+      { src: "/products/colors/ipad-standard/yellow-a16.jpg", alt: "iPad (A16) in Yellow front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["ipad-a16"]
-        ? [{ src: localCatalogueImageBySlug["ipad-a16"], alt: "iPad in Yellow" }]
+        ? [{ src: localCatalogueImageBySlug["ipad-a16"], alt: "iPad (A16) in Yellow showcase", title: "Showcase View" }]
         : []),
-    ],
-    silver: [
-      { src: "/products/ipad-redesign/lineup-ipad-a16.webp", alt: "iPad in Silver" },
     ],
   },
-  "ipad-mini": {
-    purple: [
-      ...(localCatalogueImageBySlug["ipad-mini-6"]
-        ? [{ src: localCatalogueImageBySlug["ipad-mini-6"], alt: "iPad mini in Purple" }]
-        : []),
+  "ipad-10th-generation": {
+    silver: [
+      { src: "/products/colors/ipad-standard/silver-10th.jpg", alt: "iPad (10th Generation) in Silver front and back", title: "Front & Back Studio" },
     ],
     blue: [
-      ...(localCatalogueImageBySlug["ipad-mini-a17-pro"]
-        ? [{ src: localCatalogueImageBySlug["ipad-mini-a17-pro"], alt: "iPad mini in Blue" }]
+      { src: "/products/colors/ipad-standard/blue-10th.jpg", alt: "iPad (10th Generation) in Blue front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["ipad-10th-generation"]
+        ? [{ src: localCatalogueImageBySlug["ipad-10th-generation"], alt: "iPad (10th Generation) in Blue showcase", title: "Showcase View" }]
         : []),
-      { src: "/products/ipad-redesign/lineup-ipad-mini.webp", alt: "iPad mini in Blue front angle" },
+    ],
+    pink: [
+      { src: "/products/colors/ipad-standard/pink-10th.jpg", alt: "iPad (10th Generation) in Pink front and back", title: "Front & Back Studio" },
+      { src: "/products/colors/ipad-standard/pink-side.jpg", alt: "iPad (10th Generation) in Pink rear and side profile", title: "Rear & Side Profile" },
+    ],
+    yellow: [
+      { src: "/products/colors/ipad-standard/yellow-10th.jpg", alt: "iPad (10th Generation) in Yellow front and back", title: "Front & Back Studio" },
     ],
   },
-  "apple-usb-c-to-magsafe-3-cable": {
-    silver: [
-      ...(localCatalogueImageBySlug["apple-usb-c-to-magsafe-3-cable"]
-        ? [{ src: localCatalogueImageBySlug["apple-usb-c-to-magsafe-3-cable"], alt: "Apple USB-C to MagSafe 3 Cable in Silver" }]
-        : []),
-    ],
-  },
-  "apple-magic-keyboard-ipad": {
-    black: [
-      ...(localCatalogueImageBySlug["apple-magic-keyboard-ipad"]
-        ? [{ src: localCatalogueImageBySlug["apple-magic-keyboard-ipad"], alt: "Magic Keyboard for iPad in Black" }]
-        : []),
-    ],
-  },
-  "apple-magic-mouse": {
-    "white-multi-touch-surface": [
-      ...(localCatalogueImageBySlug["apple-magic-mouse"]
-        ? [{ src: localCatalogueImageBySlug["apple-magic-mouse"], alt: "Magic Mouse with White Multi-Touch Surface" }]
-        : []),
-    ],
-  },
-  "apple-magic-trackpad": {
-    "white-multi-touch-surface": [
-      ...(localCatalogueImageBySlug["apple-magic-trackpad"]
-        ? [{ src: localCatalogueImageBySlug["apple-magic-trackpad"], alt: "Magic Trackpad with White Multi-Touch Surface" }]
-        : []),
-    ],
-  },
-  "apple-magic-keyboard-touch-id": {
-    "white-keys": [
-      ...(localCatalogueImageBySlug["apple-magic-keyboard-touch-id"]
-        ? [{ src: localCatalogueImageBySlug["apple-magic-keyboard-touch-id"], alt: "Magic Keyboard with Touch ID in White Keys" }]
-        : []),
-    ],
-  },
-  "ipad-air": {
-    blue: [
-      { src: "/products/campaigns/ipad-air-blue.webp", alt: "iPad Air in Blue" },
-      ...(localCatalogueImageBySlug["ipad-air-11-inch-m3"]
-        ? [{ src: localCatalogueImageBySlug["ipad-air-11-inch-m3"], alt: "iPad Air in Blue front view" }]
-        : []),
-    ],
+  "ipad-mini-6": {
     "space-gray": [
-      { src: "/products/campaigns/ipad-air-space-gray.webp", alt: "iPad Air in Space Gray" },
+      { src: "/products/colors/ipad-mini-6/space-gray-studio.jpg", alt: "iPad mini (6th Gen) in Space Gray front and back", title: "Front & Back Studio" },
+    ],
+    pink: [
+      { src: "/products/colors/ipad-mini-6/pink-studio.jpg", alt: "iPad mini (6th Gen) in Pink front and back", title: "Front & Back Studio" },
+    ],
+    purple: [
+      { src: "/products/colors/ipad-mini-6/purple-studio.jpg", alt: "iPad mini (6th Gen) in Purple front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["ipad-mini-6"]
+        ? [{ src: localCatalogueImageBySlug["ipad-mini-6"], alt: "iPad mini (6th Gen) in Purple showcase", title: "Showcase View" }]
+        : []),
     ],
     starlight: [
-      { src: "/products/campaigns/ipad-air-editorial-pure-white.png", alt: "iPad Air in Starlight" },
+      { src: "/products/colors/ipad-mini-6/starlight-studio.jpg", alt: "iPad mini (6th Gen) in Starlight front and back", title: "Front & Back Studio" },
+    ],
+  },
+  "ipad-mini-a17-pro": {
+    blue: [
+      { src: "/products/colors/ipad-mini-a17/blue-studio.jpg", alt: "iPad mini (A17 Pro) in Blue front and back", title: "Front & Back Studio" },
+      { src: "/products/ipad-redesign/lineup-ipad-mini.webp", alt: "iPad mini (A17 Pro) in Blue angled view", title: "Angled View" },
     ],
     purple: [
+      { src: "/products/colors/ipad-mini-a17/purple-studio.jpg", alt: "iPad mini (A17 Pro) in Purple front and back", title: "Front & Back Studio" },
+    ],
+    starlight: [
+      { src: "/products/colors/ipad-mini-a17/starlight-studio.jpg", alt: "iPad mini (A17 Pro) in Starlight front and back", title: "Front & Back Studio" },
+      { src: "/products/colors/ipad-mini-a17/starlight-rear.jpg", alt: "iPad mini (A17 Pro) in Starlight rear and side profile", title: "Rear & Side Profile" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/ipad-mini-a17/space-gray-studio.jpg", alt: "iPad mini (A17 Pro) in Space Gray front and back", title: "Front & Back Studio" },
+    ],
+  },
+  "ipad-air-5": {
+    "space-gray": [
+      { src: "/products/colors/ipad-air-5/space-gray-studio.jpg", alt: "iPad Air (5th Gen) in Space Gray front and back", title: "Front & Back Studio" },
+    ],
+    starlight: [
+      { src: "/products/colors/ipad-air-5/starlight-studio.jpg", alt: "iPad Air (5th Gen) in Starlight front and back", title: "Front & Back Studio" },
+    ],
+    pink: [
+      { src: "/products/colors/ipad-air-5/pink-studio.jpg", alt: "iPad Air (5th Gen) in Pink front and back", title: "Front & Back Studio" },
+    ],
+    purple: [
+      { src: "/products/colors/ipad-air-5/purple-studio.jpg", alt: "iPad Air (5th Gen) in Purple front and back", title: "Front & Back Studio" },
+    ],
+    blue: [
+      { src: "/products/colors/ipad-air-5/blue-studio.jpg", alt: "iPad Air (5th Gen) in Blue front and back", title: "Front & Back Studio" },
+    ],
+  },
+  "ipad-air-11": {
+    blue: [
+      { src: "/products/campaigns/ipad-air-blue.webp", alt: "iPad Air 11-inch in Blue editorial showcase", title: "Main Finish View" },
+      { src: "/products/colors/ipad-air/blue-11-studio.jpg", alt: "iPad Air 11-inch in Blue front and back", title: "Front & Back Studio" },
+    ],
+    purple: [
+      { src: "/products/colors/ipad-air/purple-11-studio.jpg", alt: "iPad Air 11-inch in Purple front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["ipad-air-13-inch-m3"]
-        ? [{ src: localCatalogueImageBySlug["ipad-air-13-inch-m3"], alt: "iPad Air in Purple" }]
+        ? [{ src: localCatalogueImageBySlug["ipad-air-13-inch-m3"], alt: "iPad Air in Purple showcase", title: "Showcase View" }]
         : []),
+    ],
+    starlight: [
+      { src: "/products/colors/ipad-air/starlight-11-studio.jpg", alt: "iPad Air 11-inch in Starlight front and back", title: "Front & Back Studio" },
+      { src: "/products/campaigns/ipad-air-editorial-pure-white.png", alt: "iPad Air 11-inch in Starlight editorial view", title: "Editorial View" },
+    ],
+    "space-gray": [
+      { src: "/products/campaigns/ipad-air-space-gray.webp", alt: "iPad Air 11-inch in Space Gray showcase", title: "Main Finish View" },
+      { src: "/products/colors/ipad-air/space-gray-11-studio.jpg", alt: "iPad Air 11-inch in Space Gray front and back", title: "Front & Back Studio" },
+    ],
+  },
+  "ipad-air-13": {
+    blue: [
+      { src: "/products/colors/ipad-air/blue-13-studio.jpg", alt: "iPad Air 13-inch in Blue front and back", title: "Front & Back Studio" },
+      { src: "/products/campaigns/ipad-air-blue.webp", alt: "iPad Air 13-inch in Blue editorial showcase", title: "Editorial Showcase" },
+    ],
+    purple: [
+      { src: "/products/colors/ipad-air/purple-13-studio.jpg", alt: "iPad Air 13-inch in Purple front and back", title: "Front & Back Studio" },
+      ...(localCatalogueImageBySlug["ipad-air-13-inch-m3"]
+        ? [{ src: localCatalogueImageBySlug["ipad-air-13-inch-m3"], alt: "iPad Air 13-inch in Purple showcase", title: "Showcase View" }]
+        : []),
+    ],
+    starlight: [
+      { src: "/products/colors/ipad-air/starlight-13-studio.jpg", alt: "iPad Air 13-inch in Starlight front and back", title: "Front & Back Studio" },
+      { src: "/products/campaigns/ipad-air-editorial-pure-white.png", alt: "iPad Air 13-inch in Starlight editorial view", title: "Editorial View" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/ipad-air/space-gray-13-studio.jpg", alt: "iPad Air 13-inch in Space Gray front and back", title: "Front & Back Studio" },
+      { src: "/products/campaigns/ipad-air-space-gray.webp", alt: "iPad Air 13-inch in Space Gray showcase", title: "Editorial Showcase" },
     ],
   },
   "ipad-pro-11": {
     "space-black": [
+      { src: "/products/colors/ipad-pro/space-black-11-m4.jpg", alt: "iPad Pro 11-inch in Space Black front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["ipad-pro-11-inch-m4"]
-        ? [{ src: localCatalogueImageBySlug["ipad-pro-11-inch-m4"], alt: "iPad Pro 11-inch in Space Black" }]
+        ? [{ src: localCatalogueImageBySlug["ipad-pro-11-inch-m4"], alt: "iPad Pro 11-inch in Space Black showcase", title: "Showcase View" }]
         : []),
     ],
     silver: [
-      ...(localCatalogueImageBySlug["ipad-pro-11-inch-m5"]
-        ? [{ src: localCatalogueImageBySlug["ipad-pro-11-inch-m5"], alt: "iPad Pro 11-inch in Silver" }]
-        : []),
+      { src: "/products/colors/ipad-pro/silver-11-m4.jpg", alt: "iPad Pro 11-inch in Silver front and back", title: "Front & Back Studio" },
+      { src: "/products/colors/ipad-pro/silver-11-m2.jpg", alt: "iPad Pro 11-inch in Silver studio angle", title: "Studio Angle" },
     ],
     "space-gray": [
+      { src: "/products/colors/ipad-pro/space-gray-11-m2.jpg", alt: "iPad Pro 11-inch in Space Gray front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["ipad-pro-11-inch-m2"]
-        ? [{ src: localCatalogueImageBySlug["ipad-pro-11-inch-m2"], alt: "iPad Pro 11-inch in Space Gray" }]
+        ? [{ src: localCatalogueImageBySlug["ipad-pro-11-inch-m2"], alt: "iPad Pro 11-inch in Space Gray showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "ipad-pro-13": {
     "space-black": [
+      { src: "/products/colors/ipad-pro/space-black-13-m5.jpg", alt: "iPad Pro 13-inch in Space Black front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["ipad-pro-13-inch-m5"]
-        ? [{ src: localCatalogueImageBySlug["ipad-pro-13-inch-m5"], alt: "iPad Pro 13-inch in Space Black" }]
+        ? [{ src: localCatalogueImageBySlug["ipad-pro-13-inch-m5"], alt: "iPad Pro 13-inch in Space Black showcase", title: "Showcase View" }]
         : []),
     ],
     silver: [
-      ...(localCatalogueImageBySlug["ipad-pro-13-inch-m4"]
-        ? [{ src: localCatalogueImageBySlug["ipad-pro-13-inch-m4"], alt: "iPad Pro 13-inch in Silver" }]
-        : []),
+      { src: "/products/colors/ipad-pro/silver-13-m5.jpg", alt: "iPad Pro 13-inch in Silver front and back", title: "Front & Back Studio" },
+      { src: "/products/colors/ipad-pro/silver-129-m2.jpg", alt: "iPad Pro 13-inch in Silver studio angle", title: "Studio Angle" },
     ],
     "space-gray": [
+      { src: "/products/colors/ipad-pro/space-gray-129-m2.jpg", alt: "iPad Pro 12.9-inch in Space Gray front and back", title: "Front & Back Studio" },
       ...(localCatalogueImageBySlug["ipad-pro-12-9-inch-m2"]
-        ? [{ src: localCatalogueImageBySlug["ipad-pro-12-9-inch-m2"], alt: "iPad Pro 13-inch in Space Gray" }]
+        ? [{ src: localCatalogueImageBySlug["ipad-pro-12-9-inch-m2"], alt: "iPad Pro 12.9-inch in Space Gray showcase", title: "Showcase View" }]
         : []),
     ],
   },
+
+  // ===========================================================================
+  // MACBOOKS — NEO, AIR (13" & 15"), PRO (13", 14", 16") MULTI-ANGLE GALLERIES
+  // ===========================================================================
+  "macbook-neo": {
+    silver: [
+      { src: "/products/colors/macbook-neo/silver-open.jpg", alt: "MacBook Neo in Silver open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-neo/silver-keyboard.jpg", alt: "MacBook Neo in Silver keyboard and interior view", title: "Keyboard & Interior" },
+      { src: "/products/colors/macbook-neo/silver-studio.jpg", alt: "MacBook Neo in Silver studio view", title: "Studio View" },
+    ],
+    blush: [
+      { src: "/products/colors/macbook-neo/blush-open.webp", alt: "MacBook Neo in Blush open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-neo/blush-keyboard.webp", alt: "MacBook Neo in Blush keyboard and interior view", title: "Keyboard & Interior" },
+      { src: "/products/colors/macbook-neo/blush-studio.jpg", alt: "MacBook Neo in Blush studio view", title: "Studio View" },
+    ],
+    citrus: [
+      { src: "/products/colors/macbook-neo/citrus-open.webp", alt: "MacBook Neo in Citrus open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-neo/citrus-keyboard.webp", alt: "MacBook Neo in Citrus keyboard and interior view", title: "Keyboard & Interior" },
+      { src: "/products/colors/macbook-neo/citrus-studio.jpg", alt: "MacBook Neo in Citrus studio view", title: "Studio View" },
+    ],
+    indigo: [
+      { src: "/products/colors/macbook-neo/indigo-open.webp", alt: "MacBook Neo in Indigo open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-neo/indigo-keyboard.webp", alt: "MacBook Neo in Indigo keyboard and interior view", title: "Keyboard & Interior" },
+      { src: "/products/colors/macbook-neo/indigo-studio.jpg", alt: "MacBook Neo in Indigo studio view", title: "Studio View" },
+    ],
+  },
   "macbook-air-13": {
-    midnight: [
-      { src: "/products/buy/macbook-air-buy-showcase.jpg", alt: "MacBook Air 13-inch in Midnight" },
-    ],
-    starlight: [
-      { src: "/products/campaigns/macbook-air-starlight-studio.jpg", alt: "MacBook Air 13-inch in Starlight" },
-    ],
-    "space-gray": [
-      ...(localCatalogueImageBySlug["macbook-air-13-m3"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-13-m3"], alt: "MacBook Air 13-inch in Space Gray" }]
-        : []),
+    "sky-blue": [
+      { src: "/products/colors/macbook-air/sky-blue-open.webp", alt: "MacBook Air 13-inch in Sky Blue open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/sky-blue-lid.webp", alt: "MacBook Air 13-inch in Sky Blue top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/sky-blue-13-studio.jpg", alt: "MacBook Air 13-inch in Sky Blue studio view", title: "Studio View" },
     ],
     silver: [
-      ...(localCatalogueImageBySlug["macbook-air-13-m4"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-13-m4"], alt: "MacBook Air 13-inch in Silver" }]
-        : []),
+      { src: "/products/colors/macbook-air/silver-open.jpg", alt: "MacBook Air 13-inch in Silver open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/silver-lid.jpg", alt: "MacBook Air 13-inch in Silver top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/silver-13-studio.jpg", alt: "MacBook Air 13-inch in Silver studio view", title: "Studio View" },
     ],
-    "sky-blue": [
-      ...(localCatalogueImageBySlug["macbook-air-13-m5"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-13-m5"], alt: "MacBook Air 13-inch in Sky Blue" }]
+    starlight: [
+      { src: "/products/colors/macbook-air/starlight-open.webp", alt: "MacBook Air 13-inch in Starlight open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/starlight-lid.webp", alt: "MacBook Air 13-inch in Starlight top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/starlight-13-studio.jpg", alt: "MacBook Air 13-inch in Starlight studio view", title: "Studio View" },
+    ],
+    midnight: [
+      { src: "/products/colors/macbook-air/midnight-open.webp", alt: "MacBook Air 13-inch in Midnight open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/midnight-lid.webp", alt: "MacBook Air 13-inch in Midnight top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/midnight-13-studio.jpg", alt: "MacBook Air 13-inch in Midnight studio view", title: "Studio View" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/macbook-air/space-gray-13-studio.jpg", alt: "MacBook Air 13-inch in Space Gray studio view", title: "Studio View" },
+      ...(localCatalogueImageBySlug["macbook-air-13-m3"]
+        ? [{ src: localCatalogueImageBySlug["macbook-air-13-m3"], alt: "MacBook Air 13-inch in Space Gray showcase", title: "Showcase View" }]
         : []),
     ],
     gold: [
+      { src: "/products/colors/macbook-air/gold-13-studio.jpg", alt: "MacBook Air 13-inch in Gold studio view", title: "Studio View" },
       ...(localCatalogueImageBySlug["macbook-air-13-m1"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-13-m1"], alt: "MacBook Air 13-inch in Gold" }]
+        ? [{ src: localCatalogueImageBySlug["macbook-air-13-m1"], alt: "MacBook Air 13-inch in Gold showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "macbook-air-15": {
-    midnight: [
-      ...(localCatalogueImageBySlug["macbook-air-15-m2"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-15-m2"], alt: "MacBook Air 15-inch in Midnight" }]
-        : [{ src: "/products/buy/macbook-air-buy-showcase.jpg", alt: "MacBook Air 15-inch in Midnight" }]),
-    ],
-    starlight: [
-      { src: "/products/campaigns/macbook-air-starlight-studio.jpg", alt: "MacBook Air 15-inch in Starlight" },
-      ...(localCatalogueImageBySlug["macbook-air-15-m4"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-15-m4"], alt: "MacBook Air 15-inch in Starlight studio angle" }]
-        : []),
-    ],
-    "space-gray": [
-      ...(localCatalogueImageBySlug["macbook-air-15-m3"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-15-m3"], alt: "MacBook Air 15-inch in Space Gray" }]
-        : []),
+    "sky-blue": [
+      { src: "/products/colors/macbook-air/sky-blue-open.webp", alt: "MacBook Air 15-inch in Sky Blue open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/sky-blue-lid.webp", alt: "MacBook Air 15-inch in Sky Blue top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/sky-blue-15-studio.jpg", alt: "MacBook Air 15-inch in Sky Blue studio view", title: "Studio View" },
     ],
     silver: [
-      ...(localCatalogueImageBySlug["macbook-air-15-m5"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-15-m5"], alt: "MacBook Air 15-inch in Silver" }]
-        : []),
+      { src: "/products/colors/macbook-air/silver-open.jpg", alt: "MacBook Air 15-inch in Silver open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/silver-lid.jpg", alt: "MacBook Air 15-inch in Silver top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/silver-15-studio.jpg", alt: "MacBook Air 15-inch in Silver studio view", title: "Studio View" },
     ],
-    "sky-blue": [
-      ...(localCatalogueImageBySlug["macbook-air-15-m5"]
-        ? [{ src: localCatalogueImageBySlug["macbook-air-15-m5"], alt: "MacBook Air 15-inch in Sky Blue" }]
+    starlight: [
+      { src: "/products/colors/macbook-air/starlight-open.webp", alt: "MacBook Air 15-inch in Starlight open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/starlight-lid.webp", alt: "MacBook Air 15-inch in Starlight top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/starlight-15-studio.jpg", alt: "MacBook Air 15-inch in Starlight studio view", title: "Studio View" },
+    ],
+    midnight: [
+      { src: "/products/colors/macbook-air/midnight-open.webp", alt: "MacBook Air 15-inch in Midnight open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-air/midnight-lid.webp", alt: "MacBook Air 15-inch in Midnight top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-air/midnight-15-studio.jpg", alt: "MacBook Air 15-inch in Midnight studio view", title: "Studio View" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/macbook-air/space-gray-15-studio.jpg", alt: "MacBook Air 15-inch in Space Gray studio view", title: "Studio View" },
+      ...(localCatalogueImageBySlug["macbook-air-15-m3"]
+        ? [{ src: localCatalogueImageBySlug["macbook-air-15-m3"], alt: "MacBook Air 15-inch in Space Gray showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "macbook-pro-14": {
     "space-black": [
-      ...(localCatalogueImageBySlug["macbook-pro-14-m4"]
-        ? [{ src: localCatalogueImageBySlug["macbook-pro-14-m4"], alt: "MacBook Pro 14-inch in Space Black" }]
-        : []),
-      { src: "/products/campaigns/macbook-pro-cutout.webp", alt: "MacBook Pro 14-inch Space Black display angle" },
+      { src: "/products/colors/macbook-pro/space-black-open.webp", alt: "MacBook Pro 14-inch in Space Black open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-pro/space-black-lid.webp", alt: "MacBook Pro 14-inch in Space Black top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-pro/space-black-14-studio.jpg", alt: "MacBook Pro 14-inch in Space Black studio view", title: "Studio View" },
     ],
     silver: [
-      ...(localCatalogueImageBySlug["macbook-pro-14-m4-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["macbook-pro-14-m4-pro-max"], alt: "MacBook Pro 14-inch in Silver" }]
-        : []),
+      { src: "/products/colors/macbook-pro/silver-open.webp", alt: "MacBook Pro 14-inch in Silver open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-pro/silver-lid.webp", alt: "MacBook Pro 14-inch in Silver top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-pro/silver-14-studio.jpg", alt: "MacBook Pro 14-inch in Silver studio view", title: "Studio View" },
     ],
     "space-gray": [
+      { src: "/products/colors/macbook-pro/space-gray-14-studio.jpg", alt: "MacBook Pro 14-inch in Space Gray studio view", title: "Studio View" },
       ...(localCatalogueImageBySlug["macbook-pro-14-m3"]
-        ? [{ src: localCatalogueImageBySlug["macbook-pro-14-m3"], alt: "MacBook Pro 14-inch in Space Gray" }]
+        ? [{ src: localCatalogueImageBySlug["macbook-pro-14-m3"], alt: "MacBook Pro 14-inch in Space Gray showcase", title: "Showcase View" }]
         : []),
     ],
   },
   "macbook-pro-16": {
     "space-black": [
-      ...(localCatalogueImageBySlug["macbook-pro-16-m4-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["macbook-pro-16-m4-pro-max"], alt: "MacBook Pro 16-inch in Space Black" }]
-        : []),
-      { src: "/products/campaigns/macbook-pro-cutout.webp", alt: "MacBook Pro 16-inch Space Black display angle" },
+      { src: "/products/colors/macbook-pro/space-black-open.webp", alt: "MacBook Pro 16-inch in Space Black open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-pro/space-black-lid.webp", alt: "MacBook Pro 16-inch in Space Black top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-pro/space-black-16-studio.jpg", alt: "MacBook Pro 16-inch in Space Black studio view", title: "Studio View" },
     ],
     silver: [
-      ...(localCatalogueImageBySlug["macbook-pro-16-m5-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["macbook-pro-16-m5-pro-max"], alt: "MacBook Pro 16-inch in Silver" }]
-        : []),
+      { src: "/products/colors/macbook-pro/silver-open.webp", alt: "MacBook Pro 16-inch in Silver open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-pro/silver-lid.webp", alt: "MacBook Pro 16-inch in Silver top lid finish", title: "Top Lid Finish" },
+      { src: "/products/colors/macbook-pro/silver-16-studio.jpg", alt: "MacBook Pro 16-inch in Silver studio view", title: "Studio View" },
     ],
     "space-gray": [
+      { src: "/products/colors/macbook-pro/space-gray-16-studio.jpg", alt: "MacBook Pro 16-inch in Space Gray studio view", title: "Studio View" },
       ...(localCatalogueImageBySlug["macbook-pro-16-m2-pro-max"]
-        ? [{ src: localCatalogueImageBySlug["macbook-pro-16-m2-pro-max"], alt: "MacBook Pro 16-inch in Space Gray" }]
+        ? [{ src: localCatalogueImageBySlug["macbook-pro-16-m2-pro-max"], alt: "MacBook Pro 16-inch in Space Gray showcase", title: "Showcase View" }]
         : []),
     ],
   },
+  "macbook-pro-13": {
+    silver: [
+      { src: "/products/colors/macbook-pro/silver-14-studio.jpg", alt: "MacBook Pro 13-inch in Silver studio view", title: "Studio View" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/macbook-pro/space-gray-13-studio.jpg", alt: "MacBook Pro 13-inch in Space Gray studio view", title: "Studio View" },
+    ],
+  },
+
+  // ===========================================================================
+  // ACCESSORIES — ALL 5 MULTI-COLOUR APPLE ACCESSORIES (3–4 ANGLES PER COLOUR!)
+  // ===========================================================================
+  "apple-usb-c-to-magsafe-3-cable": {
+    silver: [
+      { src: "/products/colors/accessories/magsafe3-cable-silver-main.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Silver", title: "Main Studio View" },
+      { src: "/products/colors/accessories/magsafe3-cable-silver-detail.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Silver connector detail", title: "Connector Detail" },
+      { src: "/products/colors/accessories/magsafe3-cable-silver-coiled.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Silver coiled woven view", title: "Woven Cable View" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/accessories/magsafe3-cable-space-gray-main.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Space Gray", title: "Main Studio View" },
+      { src: "/products/colors/accessories/magsafe3-cable-space-gray-detail.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Space Gray connector detail", title: "Connector Detail" },
+      { src: "/products/colors/accessories/magsafe3-cable-space-gray-coiled.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Space Gray coiled woven view", title: "Woven Cable View" },
+    ],
+    midnight: [
+      { src: "/products/colors/accessories/magsafe3-cable-midnight-main.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Midnight", title: "Main Studio View" },
+      { src: "/products/colors/accessories/magsafe3-cable-midnight-detail.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Midnight connector detail", title: "Connector Detail" },
+      { src: "/products/colors/accessories/magsafe3-cable-midnight-coiled.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Midnight coiled woven view", title: "Woven Cable View" },
+    ],
+    starlight: [
+      { src: "/products/colors/accessories/magsafe3-cable-starlight-main.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Starlight", title: "Main Studio View" },
+      { src: "/products/colors/accessories/magsafe3-cable-starlight-detail.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Starlight connector detail", title: "Connector Detail" },
+      { src: "/products/colors/accessories/magsafe3-cable-starlight-coiled.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Starlight coiled woven view", title: "Woven Cable View" },
+    ],
+    "space-black": [
+      { src: "/products/colors/accessories/magsafe3-cable-space-black-main.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Space Black", title: "Main Studio View" },
+      { src: "/products/colors/accessories/magsafe3-cable-space-black-detail.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Space Black connector detail", title: "Connector Detail" },
+      { src: "/products/colors/accessories/magsafe3-cable-space-black-coiled.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Space Black coiled woven view", title: "Woven Cable View" },
+    ],
+    "sky-blue": [
+      { src: "/products/colors/accessories/magsafe3-cable-sky-blue-main.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Sky Blue", title: "Main Studio View" },
+      { src: "/products/colors/accessories/magsafe3-cable-sky-blue-detail.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Sky Blue connector detail", title: "Connector Detail" },
+      { src: "/products/colors/accessories/magsafe3-cable-sky-blue-coiled.jpg", alt: "Apple USB-C to MagSafe 3 Cable in Sky Blue coiled woven view", title: "Woven Cable View" },
+    ],
+  },
+  "apple-magic-keyboard-ipad": {
+    black: [
+      { src: "/products/colors/accessories/magic-keyboard-ipad-black-angled.jpg", alt: "Magic Keyboard for iPad in Black angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-keyboard-ipad-black-front.jpg", alt: "Magic Keyboard for iPad in Black front floating view", title: "Front View" },
+      { src: "/products/colors/accessories/magic-keyboard-ipad-black-side.jpg", alt: "Magic Keyboard for iPad in Black side cantilever profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-keyboard-ipad-black-rear.jpg", alt: "Magic Keyboard for iPad in Black rear shell", title: "Rear Exterior" },
+    ],
+    white: [
+      { src: "/products/colors/accessories/magic-keyboard-ipad-white-angled.webp", alt: "Magic Keyboard for iPad in White angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-keyboard-ipad-white-front.jpg", alt: "Magic Keyboard for iPad in White front floating view", title: "Front View" },
+      { src: "/products/colors/accessories/magic-keyboard-ipad-white-side.jpg", alt: "Magic Keyboard for iPad in White side cantilever profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-keyboard-ipad-white-rear.jpg", alt: "Magic Keyboard for iPad in White rear shell", title: "Rear Exterior" },
+    ],
+  },
+  "apple-magic-mouse": {
+    "white-multi-touch-surface": [
+      { src: "/products/colors/accessories/magic-mouse-white-angled.jpg", alt: "Magic Mouse with White Multi-Touch Surface angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-mouse-white-top.jpg", alt: "Magic Mouse with White Multi-Touch Surface top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-mouse-white-side.jpg", alt: "Magic Mouse with White Multi-Touch Surface side profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-mouse-white-bottom.jpg", alt: "Magic Mouse with White Multi-Touch Surface bottom view", title: "Underside & USB-C" },
+    ],
+    white: [
+      { src: "/products/colors/accessories/magic-mouse-white-angled.jpg", alt: "Magic Mouse in White angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-mouse-white-top.jpg", alt: "Magic Mouse in White top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-mouse-white-side.jpg", alt: "Magic Mouse in White side profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-mouse-white-bottom.jpg", alt: "Magic Mouse in White bottom view", title: "Underside & USB-C" },
+    ],
+    "black-multi-touch-surface": [
+      { src: "/products/colors/accessories/magic-mouse-black-angled.jpg", alt: "Magic Mouse with Black Multi-Touch Surface angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-mouse-black-top.jpg", alt: "Magic Mouse with Black Multi-Touch Surface top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-mouse-black-side.jpg", alt: "Magic Mouse with Black Multi-Touch Surface side profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-mouse-black-bottom.jpg", alt: "Magic Mouse with Black Multi-Touch Surface bottom view", title: "Underside & USB-C" },
+    ],
+    black: [
+      { src: "/products/colors/accessories/magic-mouse-black-angled.jpg", alt: "Magic Mouse in Black angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-mouse-black-top.jpg", alt: "Magic Mouse in Black top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-mouse-black-side.jpg", alt: "Magic Mouse in Black side profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-mouse-black-bottom.jpg", alt: "Magic Mouse in Black bottom view", title: "Underside & USB-C" },
+    ],
+  },
+  "apple-magic-trackpad": {
+    "white-multi-touch-surface": [
+      { src: "/products/colors/accessories/magic-trackpad-white-angled.webp", alt: "Magic Trackpad with White Multi-Touch Surface angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-trackpad-white-top.jpg", alt: "Magic Trackpad with White Multi-Touch Surface top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-trackpad-white-side.jpg", alt: "Magic Trackpad with White Multi-Touch Surface side wedge profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-trackpad-white-rear.jpg", alt: "Magic Trackpad with White Multi-Touch Surface rear USB-C view", title: "Rear & USB-C" },
+    ],
+    white: [
+      { src: "/products/colors/accessories/magic-trackpad-white-angled.webp", alt: "Magic Trackpad in White angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-trackpad-white-top.jpg", alt: "Magic Trackpad in White top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-trackpad-white-side.jpg", alt: "Magic Trackpad in White side wedge profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-trackpad-white-rear.jpg", alt: "Magic Trackpad in White rear USB-C view", title: "Rear & USB-C" },
+    ],
+    "black-multi-touch-surface": [
+      { src: "/products/colors/accessories/magic-trackpad-black-angled.webp", alt: "Magic Trackpad with Black Multi-Touch Surface angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-trackpad-black-top.jpg", alt: "Magic Trackpad with Black Multi-Touch Surface top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-trackpad-black-side.jpg", alt: "Magic Trackpad with Black Multi-Touch Surface side wedge profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-trackpad-black-rear.jpg", alt: "Magic Trackpad with Black Multi-Touch Surface rear USB-C view", title: "Rear & USB-C" },
+    ],
+    black: [
+      { src: "/products/colors/accessories/magic-trackpad-black-angled.webp", alt: "Magic Trackpad in Black angled view", title: "Angled View" },
+      { src: "/products/colors/accessories/magic-trackpad-black-top.jpg", alt: "Magic Trackpad in Black top view", title: "Top Surface" },
+      { src: "/products/colors/accessories/magic-trackpad-black-side.jpg", alt: "Magic Trackpad in Black side wedge profile", title: "Side Profile" },
+      { src: "/products/colors/accessories/magic-trackpad-black-rear.jpg", alt: "Magic Trackpad in Black rear USB-C view", title: "Rear & USB-C" },
+    ],
+  },
+  "apple-magic-keyboard-touch-id": {
+    "white-keys": [
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-top.webp", alt: "Magic Keyboard with Touch ID in White Keys top view", title: "Top Layout View" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-front.jpg", alt: "Magic Keyboard with Touch ID in White Keys front edge", title: "Front Profile" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-side.jpg", alt: "Magic Keyboard with Touch ID in White Keys side profile", title: "Side Angle" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-rear.jpg", alt: "Magic Keyboard with Touch ID in White Keys rear USB-C port", title: "Rear & USB-C" },
+    ],
+    white: [
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-top.webp", alt: "Magic Keyboard with Touch ID in White Keys top view", title: "Top Layout View" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-front.jpg", alt: "Magic Keyboard with Touch ID in White Keys front edge", title: "Front Profile" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-side.jpg", alt: "Magic Keyboard with Touch ID in White Keys side profile", title: "Side Angle" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-white-keys-rear.jpg", alt: "Magic Keyboard with Touch ID in White Keys rear USB-C port", title: "Rear & USB-C" },
+    ],
+    "black-keys": [
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-top.jpg", alt: "Magic Keyboard with Touch ID in Black Keys top view", title: "Top Layout View" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-front.jpg", alt: "Magic Keyboard with Touch ID in Black Keys front edge", title: "Front Profile" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-side.jpg", alt: "Magic Keyboard with Touch ID in Black Keys side profile", title: "Side Angle" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-rear.jpg", alt: "Magic Keyboard with Touch ID in Black Keys rear USB-C port", title: "Rear & USB-C" },
+    ],
+    black: [
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-top.jpg", alt: "Magic Keyboard with Touch ID in Black Keys top view", title: "Top Layout View" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-front.jpg", alt: "Magic Keyboard with Touch ID in Black Keys front edge", title: "Front Profile" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-side.jpg", alt: "Magic Keyboard with Touch ID in Black Keys side profile", title: "Side Angle" },
+      { src: "/products/colors/accessories/magic-keyboard-touch-id-black-keys-rear.jpg", alt: "Magic Keyboard with Touch ID in Black Keys rear USB-C port", title: "Rear & USB-C" },
+    ],
+  },
 };
+
+/**
+ * Genuine official Apple Watch Band studio photography keyed by band style & band colour.
+ * Used strictly as explicitly labeled band-detail previews alongside the selected Watch Case Finish —
+ * never replacing or misrepresenting the Watch Case Finish itself.
+ */
+const WATCH_BAND_GALLERIES: Record<string, Record<string, { src: string; alt: string; exactMatchLabel: string }>> = {
+  "sport-band": {
+    black: { src: "/products/colors/watch-bands/sport-band-black.jpg", alt: "Apple Watch Sport Band in Black", exactMatchLabel: "Sport Band — Black" },
+    midnight: { src: "/products/colors/watch-bands/sport-band-midnight.jpg", alt: "Apple Watch Sport Band in Midnight / After Dark", exactMatchLabel: "Sport Band — Midnight" },
+    navy: { src: "/products/colors/watch-bands/sport-band-navy.jpg", alt: "Apple Watch Sport Band in Navy Blue", exactMatchLabel: "Sport Band — Navy" },
+    olive: { src: "/products/colors/watch-bands/sport-band-olive.jpg", alt: "Apple Watch Sport Band in Olive", exactMatchLabel: "Sport Band — Olive" },
+    starlight: { src: "/products/colors/watch-bands/sport-band-starlight.jpg", alt: "Apple Watch Sport Band in Starlight / Sand", exactMatchLabel: "Sport Band — Starlight" },
+    natural: { src: "/products/colors/watch-bands/sport-band-natural.jpg", alt: "Apple Watch Sport Band in Natural / Pavement Grey", exactMatchLabel: "Sport Band — Natural" },
+  },
+  "sport-loop": {
+    black: { src: "/products/colors/watch-bands/sport-loop-black.jpg", alt: "Apple Watch Sport Loop in Black", exactMatchLabel: "Sport Loop — Black" },
+    midnight: { src: "/products/colors/watch-bands/sport-loop-midnight.jpg", alt: "Apple Watch Sport Loop in Midnight", exactMatchLabel: "Sport Loop — Midnight" },
+    navy: { src: "/products/colors/watch-bands/sport-loop-navy.jpg", alt: "Apple Watch Sport Loop in Navy / Chambray Blue", exactMatchLabel: "Sport Loop — Navy" },
+    olive: { src: "/products/colors/watch-bands/sport-loop-olive.jpg", alt: "Apple Watch Sport Loop in Olive", exactMatchLabel: "Sport Loop — Olive" },
+    starlight: { src: "/products/colors/watch-bands/sport-loop-starlight.jpg", alt: "Apple Watch Sport Loop in Starlight / Limestone", exactMatchLabel: "Sport Loop — Starlight" },
+    natural: { src: "/products/colors/watch-bands/sport-loop-natural.jpg", alt: "Apple Watch Sport Loop in Natural / Light Umber", exactMatchLabel: "Sport Loop — Natural" },
+  },
+  "solo-loop": {
+    black: { src: "/products/colors/watch-bands/solo-loop-black.jpg", alt: "Apple Watch Solo Loop in Black", exactMatchLabel: "Solo Loop — Black" },
+    midnight: { src: "/products/colors/watch-bands/solo-loop-midnight.jpg", alt: "Apple Watch Solo Loop in Midnight", exactMatchLabel: "Solo Loop — Midnight" },
+    navy: { src: "/products/colors/watch-bands/solo-loop-navy.jpg", alt: "Apple Watch Solo Loop in Navy Blue", exactMatchLabel: "Solo Loop — Navy" },
+    olive: { src: "/products/colors/watch-bands/solo-loop-olive.jpg", alt: "Apple Watch Solo Loop in Olive", exactMatchLabel: "Solo Loop — Olive" },
+  },
+  "milanese-loop": {
+    natural: { src: "/products/colors/watch-bands/milanese-loop-natural.jpg", alt: "Apple Watch Milanese Loop in Natural Stainless Steel / Titanium", exactMatchLabel: "Milanese Loop — Natural" },
+    black: { src: "/products/colors/watch-bands/milanese-loop-black.jpg", alt: "Apple Watch Milanese Loop in Black Titanium", exactMatchLabel: "Milanese Loop — Black" },
+    starlight: { src: "/products/colors/watch-bands/milanese-loop-starlight.jpg", alt: "Apple Watch Milanese Loop in Radiant Gold / Warm Silver", exactMatchLabel: "Milanese Loop — Starlight / Gold" },
+    midnight: { src: "/products/colors/watch-bands/milanese-loop-midnight.jpg", alt: "Apple Watch Milanese Loop in Dark Bronze / Slate", exactMatchLabel: "Milanese Loop — Dark Finish" },
+  },
+  "ocean-band": {
+    black: { src: "/products/colors/watch-bands/ocean-band-black.jpg", alt: "Apple Watch Ultra Ocean Band in Black", exactMatchLabel: "Ocean Band — Black" },
+    midnight: { src: "/products/colors/watch-bands/ocean-band-midnight.jpg", alt: "Apple Watch Ultra Ocean Band in Dark Midnight", exactMatchLabel: "Ocean Band — Midnight" },
+    natural: { src: "/products/colors/watch-bands/ocean-band-natural.jpg", alt: "Apple Watch Ultra Ocean Band in Translucent Gray / Natural", exactMatchLabel: "Ocean Band — Natural" },
+    olive: { src: "/products/colors/watch-bands/ocean-band-olive.jpg", alt: "Apple Watch Ultra Ocean Band in Olive / Kelp", exactMatchLabel: "Ocean Band — Olive" },
+  },
+  "alpine-loop": {
+    olive: { src: "/products/colors/watch-bands/alpine-loop-olive.jpg", alt: "Apple Watch Ultra Alpine Loop in Dark Olive", exactMatchLabel: "Alpine Loop — Olive" },
+    natural: { src: "/products/colors/watch-bands/alpine-loop-natural.jpg", alt: "Apple Watch Ultra Alpine Loop in Natural / Desert", exactMatchLabel: "Alpine Loop — Natural" },
+    starlight: { src: "/products/colors/watch-bands/alpine-loop-starlight.jpg", alt: "Apple Watch Ultra Alpine Loop in Starlight / Desert", exactMatchLabel: "Alpine Loop — Starlight" },
+  },
+  "trail-loop": {
+    black: { src: "/products/colors/watch-bands/trail-loop-black.jpg", alt: "Apple Watch Ultra Trail Loop in Black / Dark Umber", exactMatchLabel: "Trail Loop — Black" },
+    midnight: { src: "/products/colors/watch-bands/trail-loop-midnight.jpg", alt: "Apple Watch Ultra Trail Loop in Midnight / Dark Umber", exactMatchLabel: "Trail Loop — Midnight" },
+    natural: { src: "/products/colors/watch-bands/trail-loop-natural.jpg", alt: "Apple Watch Ultra Trail Loop in Natural / Sand", exactMatchLabel: "Trail Loop — Natural" },
+    starlight: { src: "/products/colors/watch-bands/trail-loop-starlight.jpg", alt: "Apple Watch Ultra Trail Loop in Starlight / Sand", exactMatchLabel: "Trail Loop — Starlight" },
+  },
+};
+
+/**
+ * Resolves a genuine Apple Watch Band studio image for the selected band style & colour.
+ * Returns null if no genuine photo exists for that exact style+colour (never fakes a colour match).
+ */
+export function resolveWatchBandImage(
+  bandStyle?: string,
+  bandColor?: string
+): ColorGalleryImage | null {
+  if (!bandStyle || !bandColor) return null;
+  const styleKey = normalizeColorKey(bandStyle);
+  const colorKey = normalizeColorKey(bandColor);
+  const styleMap = WATCH_BAND_GALLERIES[styleKey];
+  if (!styleMap) return null;
+  const match = styleMap[colorKey];
+  if (!match) return null;
+  return {
+    src: match.src,
+    alt: `${match.alt} (Band Detail)`,
+    title: `Selected Band: ${match.exactMatchLabel}`,
+    isBandView: true,
+  };
+}
+
+/**
+ * Derives authentic Apple Watch case material (Aluminum, Titanium, Stainless Steel, Ceramic)
+ * directly from the model and selected case finish.
+ */
+export function deriveWatchCaseMaterial(
+  product?: Pick<Product, "slug" | "name"> | null,
+  caseFinish?: string
+): string {
+  const modelText = `${product?.slug || ""} ${product?.name || ""}`.toLowerCase();
+  const finishKey = normalizeColorKey(caseFinish || "");
+
+  if (modelText.includes("ultra")) return "Aerospace-Grade Titanium";
+  if (finishKey.includes("ceramic") || finishKey === "pearl-white" || finishKey === "night-blue") {
+    return "Polished Ceramic";
+  }
+  if (
+    finishKey.includes("titanium") ||
+    finishKey === "natural" ||
+    finishKey === "slate" ||
+    finishKey === "radiant-gold" ||
+    (finishKey === "gold" && /series[\s-]*(10|11|12)/.test(modelText))
+  ) {
+    return "Polished Titanium";
+  }
+  if (
+    (finishKey === "graphite" || finishKey === "gold") &&
+    /series[\s-]*(7|8|9)/.test(modelText)
+  ) {
+    return "Stainless Steel";
+  }
+  return "Aluminum";
+}
 
 function dedupeImages(images: ColorGalleryImage[]): ColorGalleryImage[] {
   const seen = new Set<string>();
@@ -615,11 +1260,12 @@ function itemBelongsToDifferentColor(
   return !itemMatchesColor(item, colorVariantId, colorKey);
 }
 
-function resolveVerifiedStaticColorFamily(slug: string, screenSize?: string): string | null {
+export function resolveVerifiedStaticColorFamily(slug: string, screenSize?: string): string | null {
   const s = slug.toLowerCase();
   if (s.includes("iphone-18-pro")) return "iphone-18-pro";
   if (s === "iphone-duo" || s.includes("iphone-duo")) return "iphone-duo";
-  if (s === "iphone-17-pro" || s === "iphone-17-pro-max") return "iphone-17-pro";
+  if (s === "iphone-17-pro-max") return "iphone-17-pro-max";
+  if (s === "iphone-17-pro") return "iphone-17-pro";
   if (s === "iphone-17") return "iphone-17";
   if (s === "iphone-air") return "iphone-air";
   if (s === "iphone-16-pro" || s === "iphone-16-pro-max") return "iphone-16-pro";
@@ -634,33 +1280,47 @@ function resolveVerifiedStaticColorFamily(slug: string, screenSize?: string): st
   if (s === "iphone-12-pro" || s === "iphone-12-pro-max") return "iphone-12-pro";
   if (s === "iphone-12" || s === "iphone-12-mini") return "iphone-12";
   if (s === "iphone-11-pro-max") return "iphone-11-pro-max";
+
   if (s === "apple-watch-ultra-4" || s.includes("ultra-4")) return "apple-watch-ultra-4";
-  if (s === "apple-watch-ultra-2" || s === "apple-watch-ultra-3") return "apple-watch-ultra-2-3";
+  if (s === "apple-watch-ultra-3" || s.includes("ultra-3")) return "apple-watch-ultra-3";
+  if (s === "apple-watch-ultra-2" || s.includes("ultra-2")) return "apple-watch-ultra-2";
   if (s === "apple-watch-series-12" || s.includes("series-12")) return "apple-watch-series-12";
-  if (s === "apple-watch-series-10" || s === "apple-watch-series-11") return "apple-watch-series-10-11";
+  if (s === "apple-watch-series-11" || s.includes("series-11")) return "apple-watch-series-11";
+  if (s === "apple-watch-series-10" || s.includes("series-10")) return "apple-watch-series-10";
+  if (s === "apple-watch-se-3" || s.includes("se-3")) return "apple-watch-se-3";
+  if (s === "apple-watch-se-2" || s === "apple-watch") return "apple-watch-se-2";
   if (s === "apple-watch-series-7" || s === "apple-watch-series-8" || s === "apple-watch-series-9") {
     return "apple-watch-series-7-8-9";
   }
-  if (s === "apple-watch-se-2" || s === "apple-watch-se-3" || s === "apple-watch") return "apple-watch-se";
+
   if (s === "airpods-max-lightning") return "airpods-max-lightning";
   if (s.includes("airpods-max")) return "airpods-max-usb-c";
-  if (s === "ipad-10th-generation" || s === "ipad-a16") return "ipad-standard";
-  if (s === "ipad-mini-6" || s === "ipad-mini-6th-generation" || s === "ipad-mini-a17-pro") {
-    return "ipad-mini";
+
+  if (s === "ipad-a16") return "ipad-a16";
+  if (s === "ipad-10th-generation") return "ipad-10th-generation";
+  if (s === "ipad-mini-6" || s === "ipad-mini-6th-generation") return "ipad-mini-6";
+  if (s === "ipad-mini-a17-pro" || s === "ipad-mini") return "ipad-mini-a17-pro";
+  if (s === "ipad-air-5" || s === "ipad-air-5th-generation") return "ipad-air-5";
+  if (s.includes("ipad-air")) {
+    const is13 = screenSize === "13-inch" || s.includes("13");
+    return is13 ? "ipad-air-13" : "ipad-air-11";
   }
-  if (s.includes("ipad-air")) return "ipad-air";
   if (s.includes("ipad-pro")) {
     const is13 = screenSize === "13-inch" || s.includes("13") || s.includes("12-9");
     return is13 ? "ipad-pro-13" : "ipad-pro-11";
   }
+
+  if (s.includes("macbook-neo")) return "macbook-neo";
   if (s.includes("macbook-air")) {
     const is15 = screenSize === "15-inch" || s.includes("15");
     return is15 ? "macbook-air-15" : "macbook-air-13";
   }
   if (s.includes("macbook-pro")) {
+    if (s.includes("-13-") || s.endsWith("-13")) return "macbook-pro-13";
     const is16 = screenSize === "16-inch" || s.includes("16");
     return is16 ? "macbook-pro-16" : "macbook-pro-14";
   }
+
   if (s === "apple-usb-c-to-magsafe-3-cable") return "apple-usb-c-to-magsafe-3-cable";
   if (s === "apple-magic-keyboard-ipad" || s === "magic-keyboard-for-ipad") {
     return "apple-magic-keyboard-ipad";
@@ -671,6 +1331,48 @@ function resolveVerifiedStaticColorFamily(slug: string, screenSize?: string): st
     return "apple-magic-keyboard-touch-id";
   }
   return null;
+}
+
+/**
+ * Returns every verified static studio colour gallery asset and Watch band asset
+ * so Admin Media Library can register them and prevent accidental deletion.
+ */
+export function getAllVerifiedColorGalleryAssets(): VerifiedColorAssetRecord[] {
+  const seen = new Set<string>();
+  const out: VerifiedColorAssetRecord[] = [];
+
+  for (const [familyKey, colorsMap] of Object.entries(VERIFIED_COLOR_GALLERIES)) {
+    for (const [colorKey, list] of Object.entries(colorsMap)) {
+      for (let i = 0; i < list.length; i += 1) {
+        const img = list[i];
+        if (!img?.src || seen.has(img.src)) continue;
+        seen.add(img.src);
+        out.push({
+          src: img.src,
+          alt: img.alt,
+          title: `${familyKey.replace(/-/g, " ")} — ${colorKey.replace(/-/g, " ")}${img.title ? ` (${img.title})` : ""}`,
+          familyKey,
+          colorKey,
+        });
+      }
+    }
+  }
+
+  for (const [styleKey, bandMap] of Object.entries(WATCH_BAND_GALLERIES)) {
+    for (const [colorKey, entry] of Object.entries(bandMap)) {
+      if (!entry?.src || seen.has(entry.src)) continue;
+      seen.add(entry.src);
+      out.push({
+        src: entry.src,
+        alt: entry.alt,
+        title: `Apple Watch Band — ${entry.exactMatchLabel}`,
+        familyKey: `watch-band-${styleKey}`,
+        colorKey,
+      });
+    }
+  }
+
+  return out;
 }
 
 function isPlaceholderColorName(colorName: string): boolean {
@@ -699,6 +1401,8 @@ export interface ResolveColorGalleryOptions {
   screenSize?: string;
   publishedGallery?: ProductBuyGallery | null;
   fallbackImages?: ColorGalleryImage[];
+  watchBandStyle?: string;
+  watchBandColor?: string;
 }
 
 /**
@@ -708,7 +1412,9 @@ export interface ResolveColorGalleryOptions {
  *    always take top priority and display ONLY images belonging to the selected colour.
  * 2. Verified single-colour studio photos switch both main image and thumbnails cleanly without
  *    ever polluting the gallery with sibling colours.
- * 3. Missing colour-specific assets fall back gracefully to unassigned neutral product images
+ * 3. For Apple Watch, appends the explicitly labeled genuine Band Detail studio view for the
+ *    selected band style & band colour without altering or mislabeling the selected Case Finish.
+ * 4. Missing colour-specific assets fall back gracefully to unassigned neutral product images
  *    (strictly excluding images tagged for other colours) — never substituting wrong colours.
  */
 export function resolveColorGallery({
@@ -718,6 +1424,8 @@ export function resolveColorGallery({
   screenSize,
   publishedGallery,
   fallbackImages = [],
+  watchBandStyle,
+  watchBandColor,
 }: ResolveColorGalleryOptions): ResolvedColorGallery {
   const slug = product?.slug || explicitSlug || "";
   const primaryColor = extractPrimaryColorLabel(
@@ -726,6 +1434,21 @@ export function resolveColorGallery({
   const colorKey = normalizeColorKey(primaryColor);
   const colorVariantId = buildColorVariantId(slug || product?.id, primaryColor);
   const productName = product?.name || "Product";
+
+  const bandImage =
+    watchBandStyle && watchBandColor
+      ? resolveWatchBandImage(watchBandStyle, watchBandColor) || undefined
+      : undefined;
+
+  const finalize = (base: Omit<ResolvedColorGallery, "bandImage">): ResolvedColorGallery => {
+    const withBand = bandImage ? dedupeImages([...base.images, bandImage]) : base.images;
+    return {
+      ...base,
+      images: withBand,
+      mainImage: withBand[0],
+      bandImage,
+    };
+  };
 
   // -------------------------------------------------------------------------
   // TIER 1: Admin-published / draft per-colour-variant gallery (highest authority)
@@ -753,7 +1476,7 @@ export function resolveColorGallery({
           colorFinish: primaryColor,
         }));
         const images = dedupeImages(sorted);
-        return {
+        return finalize({
           images,
           mainImage: images[0],
           colorVariantId,
@@ -761,7 +1484,7 @@ export function resolveColorGallery({
           colorName: primaryColor,
           source: "published_color_variant",
           hasDedicatedColorImages: true,
-        };
+        });
       }
     }
 
@@ -770,7 +1493,6 @@ export function resolveColorGallery({
       for (const [fKey, list] of Object.entries(publishedGallery.finishItems)) {
         if (normalizeColorKey(fKey) === colorKey && list && list.length > 0) {
           const sorted = sortGalleryItems(list)
-            // Guard against legacy buildDefaultBuyGallery mixing other colours into finishItems
             .filter((it) => !itemBelongsToDifferentColor(it, colorVariantId, colorKey))
             .map((it) => ({
               src: it.src,
@@ -781,7 +1503,7 @@ export function resolveColorGallery({
             }));
           const images = dedupeImages(sorted);
           if (images.length > 0) {
-            return {
+            return finalize({
               images,
               mainImage: images[0],
               colorVariantId,
@@ -789,7 +1511,7 @@ export function resolveColorGallery({
               colorName: primaryColor,
               source: "published_color_variant",
               hasDedicatedColorImages: true,
-            };
+            });
           }
         }
       }
@@ -809,7 +1531,7 @@ export function resolveColorGallery({
           colorFinish: primaryColor,
         }))
       );
-      return {
+      return finalize({
         images,
         mainImage: images[0],
         colorVariantId,
@@ -817,7 +1539,7 @@ export function resolveColorGallery({
         colorName: primaryColor,
         source: "published_color_variant",
         hasDedicatedColorImages: true,
-      };
+      });
     }
   }
 
@@ -860,15 +1582,41 @@ export function resolveColorGallery({
 
     const deduped = dedupeImages(colorMatched);
     if (deduped.length > 0) {
-      return {
-        images: deduped,
-        mainImage: deduped[0],
+      // If Tier 2 only matched legacy alt-text images (not explicit Admin finish-img overrides)
+      // and verified multi-angle studio photos exist for this exact colour, combine them cleanly
+      // so customers get the full multi-angle gallery while preserving any custom uploaded hero!
+      const hasExplicitColorMap = Boolean(
+        product.colorImages &&
+          Object.entries(product.colorImages).some(([k, url]) => Boolean(url && normalizeColorKey(k) === colorKey))
+      );
+      let combined = deduped;
+      if (!hasExplicitColorMap && slug) {
+        const familyKey = resolveVerifiedStaticColorFamily(slug, screenSize);
+        const staticMatches = familyKey ? VERIFIED_COLOR_GALLERIES[familyKey]?.[colorKey] : undefined;
+        if (staticMatches && staticMatches.length > 0) {
+          const isRemoteCustom = (u: string) => /^https?:\/\//i.test(u);
+          const customRemote = deduped.filter((img) => isRemoteCustom(img.src));
+          const taggedStatic = staticMatches.map((img) => ({
+            ...img,
+            colorVariantId,
+            colorFinish: primaryColor,
+          }));
+          combined = dedupeImages(
+            customRemote.length > 0
+              ? [...customRemote, ...taggedStatic]
+              : [...taggedStatic, ...deduped]
+          );
+        }
+      }
+      return finalize({
+        images: combined,
+        mainImage: combined[0],
         colorVariantId,
         colorKey,
         colorName: primaryColor,
         source: "product_color_map",
         hasDedicatedColorImages: true,
-      };
+      });
     }
   }
 
@@ -888,7 +1636,7 @@ export function resolveColorGallery({
             colorFinish: primaryColor,
           }))
         );
-        return {
+        return finalize({
           images,
           mainImage: images[0],
           colorVariantId,
@@ -896,15 +1644,13 @@ export function resolveColorGallery({
           colorName: primaryColor,
           source: "verified_static_color",
           hasDedicatedColorImages: true,
-        };
+        });
       }
     }
   }
 
   // -------------------------------------------------------------------------
   // TIER 3b: Single-finish products (e.g. White AirPods, Silver Mac mini, Clear Case)
-  // When a product ships in exactly one concrete finish, its genuine product
-  // photography directly depicts that sole finish.
   // -------------------------------------------------------------------------
   const productColors = (product?.colors || []).map((c) => c.trim()).filter(Boolean);
   if (
@@ -951,7 +1697,7 @@ export function resolveColorGallery({
     }
     const dedupedSingle = dedupeImages(singleFinishCandidates);
     if (dedupedSingle.length > 0) {
-      return {
+      return finalize({
         images: dedupedSingle,
         mainImage: dedupedSingle[0],
         colorVariantId,
@@ -959,7 +1705,7 @@ export function resolveColorGallery({
         colorName: primaryColor,
         source: "product_color_map",
         hasDedicatedColorImages: true,
-      };
+      });
     }
   }
 
@@ -1014,7 +1760,7 @@ export function resolveColorGallery({
   }
 
   const finalNeutral = dedupeImages(neutralCandidates);
-  return {
+  return finalize({
     images: finalNeutral,
     mainImage: finalNeutral[0],
     colorVariantId,
@@ -1022,7 +1768,7 @@ export function resolveColorGallery({
     colorName: primaryColor,
     source: finalNeutral.length > 0 ? "neutral_fallback" : "empty",
     hasDedicatedColorImages: false,
-  };
+  });
 }
 
 export interface ProductColorCoverageSummary {

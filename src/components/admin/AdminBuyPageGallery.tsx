@@ -24,17 +24,21 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { isUkUsedProduct } from "../../catalog/shopClassification";
 import { uploadProductImage } from "../../catalog/supabaseProductRepository";
+import { useCms } from "../../cms/CmsContext";
 import {
   buildDefaultBuyGallery,
   discardDraftBuyGallery,
   fetchAllPublishedBuyGalleries,
+  getAllPublishedBuyGalleriesSync,
   getDraftBuyGallerySync,
   getPublishedBuyGallerySync,
+  hydrateProductBuyGallery,
   publishBuyGallery,
   saveDraftBuyGallery,
   type BuyGalleryItem,
   type ProductBuyGallery,
 } from "../../cms/buyGalleryRepository";
+import { getMediaAssetUsages } from "../../cms/supabaseCmsRepository";
 import type { MediaItem } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { resolveColorOption } from "../../utils/productColors";
@@ -111,6 +115,7 @@ export function AdminBuyPageGallery({
   onClose,
 }: AdminBuyPageGalleryProps) {
   const { saveProduct } = useProductCatalog();
+  const { homepage, departments, settings } = useCms();
   const slug = product.slug;
   const isUkUsed = isUkUsedProduct(product);
 
@@ -127,13 +132,13 @@ export function AdminBuyPageGallery({
     setManagedColors((product.colors || []).map((c) => c.trim()).filter(Boolean));
   }, [product.id, product.colors]);
 
-  // Initialize draft or published or default gallery
+  // Initialize draft or published or default gallery, hydrated with all verified public colour photos
   const [gallery, setGallery] = useState<ProductBuyGallery>(() => {
     const draft = getDraftBuyGallerySync(slug);
-    if (draft) return draft;
+    if (draft) return hydrateProductBuyGallery(product, draft);
     const published = getPublishedBuyGallerySync(slug);
-    if (published) return published;
-    return buildDefaultBuyGallery(product);
+    if (published) return hydrateProductBuyGallery(product, published);
+    return hydrateProductBuyGallery(product, buildDefaultBuyGallery(product));
   });
 
   const [activeFinish, setActiveFinish] = useState<string>("all");
@@ -160,15 +165,19 @@ export function AdminBuyPageGallery({
     let active = true;
     const draft = getDraftBuyGallerySync(slug);
     if (draft) {
-      setGallery(draft);
+      setGallery(hydrateProductBuyGallery(product, draft));
     } else {
-      setGallery(getPublishedBuyGallerySync(slug) || buildDefaultBuyGallery(product));
+      setGallery(hydrateProductBuyGallery(product, getPublishedBuyGallerySync(slug) || buildDefaultBuyGallery(product)));
     }
     setActiveFinish("all");
     void fetchAllPublishedBuyGalleries(true)
       .then((published) => {
         if (!active) return;
-        setGallery((current) => current.hasDraft ? current : published[slug] || buildDefaultBuyGallery(product));
+        setGallery((current) =>
+          current.hasDraft
+            ? current
+            : hydrateProductBuyGallery(product, published[slug] || buildDefaultBuyGallery(product))
+        );
       })
       .catch((error: unknown) => {
         if (active) setErrorMessage(error instanceof Error ? error.message : "Could not load the published gallery.");
@@ -412,12 +421,82 @@ export function AdminBuyPageGallery({
     try {
       await discardDraftBuyGallery(slug);
       const published = getPublishedBuyGallerySync(slug);
-      setGallery(published || buildDefaultBuyGallery(product));
+      setGallery(hydrateProductBuyGallery(product, published || buildDefaultBuyGallery(product)));
       setStatusMessage("Draft reverted to published state.");
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to discard draft.");
     }
   };
+
+  // Precompute safety/usage warnings for the image currently queued for deletion
+  const deleteUsageWarnings = useMemo(() => {
+    if (!itemToDelete) return [];
+    const warnings: string[] = [];
+    const targetUrl = (itemToDelete.src || "").trim().toLowerCase();
+    const isMainItem =
+      displayItems[0]?.id === itemToDelete.id || Boolean(itemToDelete.isMain);
+
+    if (isMainItem) {
+      warnings.push(
+        activeFinish === "all"
+          ? "Primary hero image (#1) — used as the default Buy Page hero and catalogue thumbnail."
+          : `Primary ${activeFinish} image (#1) — used as the main finish photo and Cart/Checkout thumbnail when customers select ${activeFinish}.`
+      );
+    }
+    if (displayItems.length <= 1) {
+      warnings.push(
+        activeFinish === "all"
+          ? "Last remaining image in the universal gallery."
+          : `Only dedicated photo for ${activeFinish} — removing it will show a representative fallback image until you upload a replacement.`
+      );
+    }
+
+    // Check cross-product usage across published Buy Page galleries
+    const allPublished = getAllPublishedBuyGalleriesSync();
+    const otherLocations: string[] = [];
+    for (const [otherSlug, otherGal] of Object.entries(allPublished)) {
+      if (otherSlug === slug) continue;
+      const inOther =
+        (otherGal.items || []).some((it) => (it.src || "").trim().toLowerCase() === targetUrl) ||
+        Object.values(otherGal.colorVariantGalleries || {}).some((list) =>
+          list.some((it) => (it.src || "").trim().toLowerCase() === targetUrl)
+        );
+      if (inOther) {
+        otherLocations.push(otherGal.productName || otherSlug);
+      }
+    }
+    if (otherLocations.length > 0) {
+      warnings.push(
+        `Also referenced by ${otherLocations.length} other product ${
+          otherLocations.length === 1 ? "gallery" : "galleries"
+        }: ${otherLocations.slice(0, 3).join(", ")}. (Media file stays safe for those products.)`
+      );
+    }
+
+    // Check Homepage / Storefront / Learn More usages
+    const cmsUsages = getMediaAssetUsages(
+      {
+        id: itemToDelete.id,
+        title: itemToDelete.title || itemToDelete.alt || "Gallery image",
+        filename: itemToDelete.src.split("/").pop()?.split("?")[0] || "",
+        url: itemToDelete.src,
+        mimeType: "image/jpeg",
+        category: "product",
+        alt: itemToDelete.alt || "",
+        createdAt: "",
+        updatedAt: "",
+      },
+      homepage,
+      departments,
+      settings
+    ).filter((u) => u.type !== "product-gallery");
+
+    for (const u of cmsUsages.slice(0, 3)) {
+      warnings.push(`Shared with ${u.location} (removing here does not delete the underlying Media Library file).`);
+    }
+
+    return warnings;
+  }, [itemToDelete, displayItems, activeFinish, slug, homepage, departments, settings]);
 
   // --------------------------------------------------------------------------
   // ACTIONS: Reorder, Set Main, Delete
@@ -1121,10 +1200,32 @@ export function AdminBuyPageGallery({
               />
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Are you sure you want to remove this image from the Buy Page gallery? It will be removed
-              from your draft immediately and deleted from the live storefront when you click{" "}
-              <strong>Publish Gallery</strong>.
+              Are you sure you want to remove this image from{" "}
+              <strong>
+                {activeFinish === "all"
+                  ? `${product.name} Universal Gallery`
+                  : `${product.name} (${activeFinish})`}
+              </strong>
+              ? It will be removed from your draft immediately and updated on the live storefront when
+              you click <strong>Publish Gallery</strong>. The underlying asset remains safe in your
+              Media Library.
             </p>
+            {deleteUsageWarnings.length > 0 && (
+              <div
+                data-testid="buy-gallery-delete-usage-warnings"
+                className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1.5"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+                  <AlertCircle size={14} className="shrink-0" />
+                  <span>Usage &amp; Safety Check</span>
+                </div>
+                <ul className="list-disc pl-4 space-y-1 text-[11px] text-amber-900/90">
+                  {deleteUsageWarnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"

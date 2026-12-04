@@ -170,6 +170,7 @@ export function ProductDetailsPage() {
     images: gallery,
     mainImage: primaryColorImage,
     colorVariantId,
+    hasDedicatedColorImages,
   } = useBuyGallery(product, color, product?.slug, undefined, baseGallery);
 
   if (loading) {
@@ -338,6 +339,21 @@ export function ProductDetailsPage() {
             activeColorKey={colorVariantId}
             activeColorLabel={color || undefined}
           />
+          {color && color !== "Standard" && (
+            <p
+              data-testid="pdp-color-photo-caption"
+              style={{
+                margin: "10px 0 0",
+                fontSize: 12.5,
+                color: "#6e6e73",
+                textAlign: "center",
+              }}
+            >
+              {hasDedicatedColorImages
+                ? `Showing ${product.name} in ${color}`
+                : `Selected finish: ${color} (representative model view shown — exact finish confirmed before handover)`}
+            </p>
+          )}
         </div>
         <div className="product-buy-panel">
           <div className="flex flex-wrap gap-2">
