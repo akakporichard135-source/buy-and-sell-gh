@@ -767,6 +767,115 @@ try {
   });
   assert.equal(placeholderCoverage.hasAllDedicatedPhotos, false, "Placeholder 'Colour to Confirm' is not falsely marked as dedicated colour photography");
 
+  // Universal Multi-Angle Colour Switching, UK Used, Apple Watch Band, Admin Hydration & Media Usage Protection
+  const iphoneAirSky = colorGallery.resolveColorGallery({ slug: "iphone-air", selectedColor: "Sky Blue" });
+  const iphoneAirGold = colorGallery.resolveColorGallery({ slug: "iphone-air", selectedColor: "Light Gold" });
+  assert.ok(iphoneAirSky.hasDedicatedColorImages && iphoneAirSky.images.length >= 3, "iPhone Air Sky Blue resolves multi-angle colour gallery");
+  assert.ok(iphoneAirGold.hasDedicatedColorImages && iphoneAirGold.images.length >= 3, "iPhone Air Light Gold resolves multi-angle colour gallery");
+  assert.ok(
+    iphoneAirSky.images.every((img) => !iphoneAirGold.images.some((g) => g.src === img.src)),
+    "Switching iPhone Air colour retains zero sibling-colour images"
+  );
+
+  const ukUsed15ProBlack = colorGallery.resolveColorGallery({ slug: "iphone-15-pro", selectedColor: "Black Titanium" });
+  const ukUsed15ProWhite = colorGallery.resolveColorGallery({ slug: "iphone-15-pro", selectedColor: "White Titanium" });
+  assert.ok(ukUsed15ProBlack.hasDedicatedColorImages && ukUsed15ProWhite.hasDedicatedColorImages, "UK Used iPhone 15 Pro has genuine colour-specific photos for Black Titanium and White Titanium");
+  assert.notEqual(ukUsed15ProBlack.mainImage?.src, ukUsed15ProWhite.mainImage?.src, "UK Used iPhone 15 Pro switches distinct colour photos cleanly");
+
+  const neoCitrus = colorGallery.resolveColorGallery({ slug: "macbook-neo", selectedColor: "Citrus" });
+  const neoIndigo = colorGallery.resolveColorGallery({ slug: "macbook-neo", selectedColor: "Indigo" });
+  assert.ok(neoCitrus.images.length >= 3 && neoIndigo.images.length >= 3, "MacBook Neo finishes resolve 3-angle colour galleries");
+  assert.notEqual(neoCitrus.mainImage?.src, neoIndigo.mainImage?.src, "MacBook Neo switches between Citrus and Indigo cleanly");
+
+  const watchUltraOcean = colorGallery.resolveColorGallery({
+    slug: "apple-watch-ultra-4",
+    selectedColor: "Natural Titanium",
+    watchBandStyle: "Ocean Band",
+    watchBandColor: "Black",
+  });
+  const watchUltraAlpine = colorGallery.resolveColorGallery({
+    slug: "apple-watch-ultra-4",
+    selectedColor: "Natural Titanium",
+    watchBandStyle: "Alpine Loop",
+    watchBandColor: "Olive",
+  });
+  assert.ok(watchUltraOcean.bandImage && watchUltraAlpine.bandImage, "Apple Watch Ultra 4 resolves genuine Watch Band studio views");
+  assert.notEqual(watchUltraOcean.bandImage.src, watchUltraAlpine.bandImage.src, "Switching Apple Watch Band style/colour updates the labeled Band Detail image");
+  assert.equal(watchUltraOcean.mainImage?.src, watchUltraAlpine.mainImage?.src, "Changing Watch Band preserves the selected Watch Case Finish hero image");
+  assert.equal(colorGallery.deriveWatchCaseMaterial({ slug: "apple-watch-series-11", name: "Apple Watch Series 11" }, "Natural"), "Polished Titanium", "Watch Series 11 Natural derives Polished Titanium case material");
+  assert.equal(colorGallery.deriveWatchCaseMaterial({ slug: "apple-watch-series-11", name: "Apple Watch Series 11" }, "Rose Gold"), "Aluminum", "Watch Series 11 Rose Gold derives Aluminum case material");
+
+  const magsafeSky = colorGallery.resolveColorGallery({ slug: "apple-usb-c-to-magsafe-3-cable", selectedColor: "Sky Blue" });
+  const magsafeMidnight = colorGallery.resolveColorGallery({ slug: "apple-usb-c-to-magsafe-3-cable", selectedColor: "Midnight" });
+  assert.ok(magsafeSky.images.length >= 3 && magsafeMidnight.images.length >= 3, "MagSafe 3 Cable resolves 3-angle colour galleries per finish");
+  assert.notEqual(magsafeSky.mainImage?.src, magsafeMidnight.mainImage?.src, "MagSafe 3 Cable switches between Sky Blue and Midnight");
+
+  const verifiedAssets = colorGallery.getAllVerifiedColorGalleryAssets();
+  assert.ok(verifiedAssets.length >= 300, "Admin Media Library introspection exposes all 300+ verified colour and Watch band assets");
+
+  const buyGalleryRepo = await bundle(path.join(projectRoot, "src/cms/buyGalleryRepository.ts"), path.join(outdir, "buyGalleryRepository.mjs"));
+  const hydratedAir = buyGalleryRepo.hydrateProductBuyGallery({
+    id: "iphone-air",
+    slug: "iphone-air",
+    name: "iPhone Air",
+    category: "iPhones",
+    price: 16500,
+    available: true,
+    stockStatus: "In Stock",
+    stockQuantity: 4,
+    storage: ["256GB"],
+    colors: ["Sky Blue", "Cloud White", "Space Black", "Light Gold"],
+  }, null);
+  assert.ok(
+    hydratedAir.colorVariantGalleries?.["iphone-air::sky-blue"]?.length >= 3 &&
+    hydratedAir.colorVariantGalleries?.["iphone-air::light-gold"]?.length >= 3,
+    "Admin gallery hydration exposes all verified public multi-angle photos directly for editing"
+  );
+
+  // Verify empty colour_options fallback on live Supabase flagship rows without overriding custom colours
+  const sbProductRepo = await bundle(path.join(projectRoot, "src/catalog/supabaseProductRepository.ts"), path.join(outdir, "sbProductRepo.mjs"));
+  const ultraRowHydrated = sbProductRepo.rowToProduct({
+    id: "apple-watch-ultra-4",
+    slug: "apple-watch-ultra-4",
+    name: "Apple Watch Ultra 4",
+    brand: "Apple",
+    category: "Apple Watches",
+    subcategory: null,
+    model: "Apple Watch Ultra 4",
+    generation: null,
+    description: "Titanium rugged watch",
+    short_description: null,
+    price: 12000,
+    previous_price: null,
+    price_on_request: false,
+    condition: "Brand New",
+    storage_options: ["49mm"],
+    colour_options: [],
+    default_colour: null,
+    battery_health: null,
+    warranty: null,
+    stock_quantity: 10,
+    stock_status: "In Stock",
+    featured: true,
+    new_arrival: true,
+    popular: true,
+    available: true,
+    images: [],
+    primary_image: 0,
+    specifications: [],
+    included_items: [],
+    delivery_information: null,
+    created_at: "2026-01-01",
+    updated_at: "2026-01-01",
+    archived: false,
+    tags: [],
+  });
+  assert.deepEqual(
+    ultraRowHydrated.colors,
+    ["Natural Titanium", "Black Titanium"],
+    "Empty Supabase colour_options on flagship Watch Ultra 4 hydrates authentic finishes"
+  );
+
   assert.ok(decodeURIComponent(productUrl).includes("Product photo: https://"), "Product WhatsApp link includes absolute product photo URL");
   assert.ok(decodedOrderRequest.includes("Photo: https://"), "Order request WhatsApp handoff includes absolute product photo URL");
 

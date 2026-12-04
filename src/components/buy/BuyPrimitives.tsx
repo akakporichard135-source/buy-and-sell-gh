@@ -32,6 +32,7 @@ export interface BuyLayoutProps {
   onSelectThumbnail?: (index: number) => void;
   activeColorKey?: string;
   activeColorLabel?: string;
+  hasDedicatedColorImages?: boolean;
   showThumbnails?: boolean;
   enableZoom?: boolean;
   children: React.ReactNode;
@@ -53,6 +54,7 @@ export function BuyLayout({
   onSelectThumbnail,
   activeColorKey,
   activeColorLabel,
+  hasDedicatedColorImages,
   showThumbnails = true,
   enableZoom = true,
   children,
@@ -104,9 +106,17 @@ export function BuyLayout({
             activeColorKey={activeColorKey}
             activeColorLabel={activeColorLabel}
           />
-          <p className="apple-buy-stage-caption">
-            100% genuine Apple hardware verified directly with Buy &amp; Sell GH in Accra.
-          </p>
+          {activeColorLabel && activeColorLabel !== "Standard" ? (
+            <p className="apple-buy-stage-caption" data-testid="buy-color-photo-caption">
+              {hasDedicatedColorImages !== false
+                ? `Showing ${name} in ${activeColorLabel} · 100% genuine Apple hardware verified in Accra.`
+                : `Selected finish: ${activeColorLabel} (representative model view shown — exact finish confirmed before handover).`}
+            </p>
+          ) : (
+            <p className="apple-buy-stage-caption">
+              100% genuine Apple hardware verified directly with Buy &amp; Sell GH in Accra.
+            </p>
+          )}
         </div>
 
         {/* Right Column: Progressive Configuration */}

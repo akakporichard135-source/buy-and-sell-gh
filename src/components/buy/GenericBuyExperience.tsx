@@ -159,6 +159,7 @@ export function GenericBuyExperience({
     images: gallery,
     mainImage: colorMainImage,
     colorVariantId,
+    hasDedicatedColorImages,
   } = useBuyGallery(effectiveProduct, color, slug, undefined, fallbackImages);
 
   const activeImage = gallery[activeThumb]?.src || colorMainImage?.src || fallbackAsset;
@@ -236,6 +237,7 @@ export function GenericBuyExperience({
       onSelectThumbnail={setActiveThumb}
       activeColorKey={colorVariantId}
       activeColorLabel={color || undefined}
+      hasDedicatedColorImages={hasDedicatedColorImages}
       mobileActionLabel={purchasable ? "Add to Bag" : "Enquire"}
       onMobileAction={handleAddToBag}
     >

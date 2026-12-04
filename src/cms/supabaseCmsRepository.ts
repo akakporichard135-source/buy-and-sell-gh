@@ -2,6 +2,8 @@ import { getSupabaseOrThrow, productImagesBucket, supabase } from "../lib/supaba
 import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization";
 import { CATEGORY_DEPARTMENTS } from "../components/store/category/categoryData";
 import { broadcastPublishedUpdate } from "../utils/imageVersioning";
+import { getAllVerifiedColorGalleryAssets } from "../utils/productColorGallery";
+import { getAllPublishedBuyGalleriesSync } from "./buyGalleryRepository";
 import {
   inferLegacyMediaAttributesForUrl,
   repairHomepageCampaignActions,
@@ -1379,7 +1381,7 @@ export const recordDeletedMediaId = async (id: string): Promise<void> => {
 
 export interface MediaAssetUsage {
   location: string;
-  type: "hero" | "tile" | "flyer" | "storefront" | "brand" | "settings" | "learn-more";
+  type: "hero" | "tile" | "flyer" | "storefront" | "brand" | "settings" | "learn-more" | "product-gallery";
   identifier: string;
 }
 
@@ -1542,6 +1544,54 @@ export const getMediaAssetUsages = (
       : { kind: "mac-studio", story: macStudioStory, sections: [] }
   );
 
+  // 7. Product Buy Page Colour Galleries (Published CMS + Verified Studio Colour Sets)
+  const seenProductUsageIds = new Set<string>();
+  const publishedBuyGalleries = getAllPublishedBuyGalleriesSync();
+  for (const [prodSlug, gal] of Object.entries(publishedBuyGalleries)) {
+    const prodLabel = gal.productName || prodSlug;
+    for (const it of gal.items || []) {
+      if (urlMatches(it.src)) {
+        const uid = `pg-${prodSlug}-universal`;
+        if (!seenProductUsageIds.has(uid)) {
+          seenProductUsageIds.add(uid);
+          usages.push({
+            location: `Product Buy Gallery [${prodLabel}]${it.colorFinish ? ` — ${it.colorFinish}` : ""}`,
+            type: "product-gallery",
+            identifier: uid,
+          });
+        }
+      }
+    }
+    for (const [cvKey, list] of Object.entries(gal.colorVariantGalleries || {})) {
+      if (list.some((it) => urlMatches(it.src))) {
+        const finishLabel = list[0]?.colorFinish || cvKey.split("::").pop() || "Colour";
+        const uid = `pg-${prodSlug}-${cvKey}`;
+        if (!seenProductUsageIds.has(uid)) {
+          seenProductUsageIds.add(uid);
+          usages.push({
+            location: `Product Buy Gallery [${prodLabel}] — Finish: ${finishLabel}`,
+            type: "product-gallery",
+            identifier: uid,
+          });
+        }
+      }
+    }
+  }
+
+  for (const asset of getAllVerifiedColorGalleryAssets()) {
+    if (urlMatches(asset.src)) {
+      const uid = `pg-verified-${asset.familyKey}-${asset.colorKey}`;
+      if (!seenProductUsageIds.has(uid)) {
+        seenProductUsageIds.add(uid);
+        usages.push({
+          location: `Product Colour Gallery [${asset.familyKey.replace(/-/g, " ")}] — ${asset.colorKey.replace(/-/g, " ")}`,
+          type: "product-gallery",
+          identifier: uid,
+        });
+      }
+    }
+  }
+
   return usages;
 };
 
@@ -1606,6 +1656,73 @@ function buildLearnMoreDerivedMediaItems(
   return derived;
 }
 
+function buildProductColorGalleryDerivedMediaItems(
+  existingItems: MediaItem[],
+  deletedIds?: Set<string>
+): MediaItem[] {
+  const existingUrls = new Set(existingItems.map((m) => (m.url || "").trim().toLowerCase()));
+  const derived: MediaItem[] = [];
+
+  const registerAsset = (id: string, title: string, url: string, alt: string) => {
+    const clean = (url || "").trim();
+    if (!clean || clean.startsWith("local-media://") || clean.startsWith("blob:")) return;
+    const lowerUrl = clean.toLowerCase();
+    if (existingUrls.has(lowerUrl)) return;
+    if (deletedIds && deletedIds.has(id)) return;
+    existingUrls.add(lowerUrl);
+
+    const filename = clean.split("/").pop()?.split("?")[0] || "product-color.jpg";
+    derived.push({
+      id,
+      title,
+      filename,
+      url: clean,
+      mimeType: filename.endsWith(".png")
+        ? "image/png"
+        : filename.endsWith(".webp")
+        ? "image/webp"
+        : "image/jpeg",
+      category: "product",
+      alt: alt || title,
+      fit: "contain",
+      position: "center",
+      createdAt: "2026-12-03T00:00:00.000Z",
+      updatedAt: "2026-12-03T00:00:00.000Z",
+    });
+  };
+
+  // 1. Register all verified colour studio & Apple Watch band photos
+  for (const asset of getAllVerifiedColorGalleryAssets()) {
+    const safeId = `media-color-${asset.familyKey}-${asset.colorKey}-${(asset.src.split("/").pop() || "img").replace(/[^a-z0-9]/gi, "-")}`;
+    registerAsset(safeId, asset.title, asset.src, asset.alt);
+  }
+
+  // 2. Register any published custom Buy Page Gallery photos
+  const publishedBuyGalleries = getAllPublishedBuyGalleriesSync();
+  for (const [slug, gal] of Object.entries(publishedBuyGalleries)) {
+    for (const it of gal.items || []) {
+      registerAsset(
+        `media-buygal-${slug}-${it.id}`,
+        `${gal.productName || slug} — ${it.title || it.colorFinish || "Gallery Photo"}`,
+        it.src,
+        it.alt || gal.productName || slug
+      );
+    }
+    for (const [cvKey, list] of Object.entries(gal.colorVariantGalleries || {})) {
+      for (const it of list) {
+        registerAsset(
+          `media-buygal-${slug}-${cvKey}-${it.id}`,
+          `${gal.productName || slug} (${it.colorFinish || cvKey}) — ${it.title || "Finish Photo"}`,
+          it.src,
+          it.alt || `${gal.productName || slug} in ${it.colorFinish || ""}`
+        );
+      }
+    }
+  }
+
+  return derived;
+}
+
 export const mergeMediaItems = (
   primary: MediaItem[],
   defaults: MediaItem[],
@@ -1660,7 +1777,8 @@ export const getInitialMediaLibrary = (): MediaItem[] => {
   const deletedIds = getDeletedMediaIds();
   const rawLocal = readLocal<MediaItem[]>(CMS_STORAGE_KEY_MEDIA, defaultMediaItems);
   const merged = mergeMediaItems(rawLocal, defaultMediaItems, deletedIds);
-  return [...merged, ...buildLearnMoreDerivedMediaItems(merged, deletedIds)];
+  const withLearnMore = [...merged, ...buildLearnMoreDerivedMediaItems(merged, deletedIds)];
+  return [...withLearnMore, ...buildProductColorGalleryDerivedMediaItems(withLearnMore, deletedIds)];
 };
 
 export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
@@ -1672,7 +1790,8 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
 
   const rawLocal = readLocal<MediaItem[]>(CMS_STORAGE_KEY_MEDIA, defaultMediaItems);
   const localBase = mergeMediaItems(rawLocal, defaultMediaItems, deletedIds);
-  const local = [...localBase, ...buildLearnMoreDerivedMediaItems(localBase, deletedIds)];
+  const localWithLm = [...localBase, ...buildLearnMoreDerivedMediaItems(localBase, deletedIds)];
+  const local = [...localWithLm, ...buildProductColorGalleryDerivedMediaItems(localWithLm, deletedIds)];
   if (!supabase) return local;
 
   try {
@@ -1718,7 +1837,12 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
         deletedIds,
         publishedLearnMorePages
       );
-      const completeList = [...completeBase, ...learnMoreDerived];
+      const withLearnMore = [...completeBase, ...learnMoreDerived];
+      const productColorDerived = buildProductColorGalleryDerivedMediaItems(
+        withLearnMore,
+        deletedIds
+      );
+      const completeList = [...withLearnMore, ...productColorDerived];
       writeLocal(CMS_STORAGE_KEY_MEDIA, completeBase);
 
       // Check if any default items are missing from Supabase (excluding deleted items)

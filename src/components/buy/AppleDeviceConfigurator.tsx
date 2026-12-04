@@ -36,9 +36,12 @@ import {
 } from "../../catalog/shopClassification";
 import { useBuyJourney } from "../../context/BuyJourneyContext";
 import { useCart } from "../../context/CartContext";
-import { useBuyGallery } from "../../cms/buyGalleryRepository";
+import { getPublishedBuyGallerySync, useBuyGallery } from "../../cms/buyGalleryRepository";
 import type { Product, ProductVariant } from "../../types/product";
 import { resolveColorOptions } from "../../utils/productColors";
+import { deriveWatchCaseMaterial, resolveColorGallery, type ColorGalleryImage } from "../../utils/productColorGallery";
+import { preloadProductImages } from "../../utils/productColorImages";
+import { isValidProductImage } from "../../utils/productImages";
 import { calculateTradeInBreakdown, formatPrice, resolveConfiguredPrice } from "../../utils/productPricing";
 import { getSelectableStorageOptions, normalizeSpecToken } from "../../utils/variantSelection";
 import { productWhatsAppUrl } from "../../utils/whatsapp";
@@ -434,33 +437,94 @@ export function AppleDeviceConfigurator({
       .slice(0, 3);
   }, [canAddToBag, familyModels, sameLaneDevices, activeProduct?.id]);
 
-  // Independent UK Used gallery OR preserved Brand New Buy Gallery
+  // Explicit Admin UK Used override photos ONLY (never letting generic fallbacks block colour switching!)
   const ukUsedCustomGallery = useMemo(() => {
-    if (!activeProduct || !activeIsUkUsed) return [];
-    return resolveShopProductGallery(activeProduct, shopExperience);
+    if (!activeProduct || !activeIsUkUsed || !shopExperience?.ukUsedOverrides) return [];
+    const override =
+      shopExperience.ukUsedOverrides[activeProduct.id] ||
+      shopExperience.ukUsedOverrides[activeProduct.slug];
+    return (override?.customImages ?? []).filter(isValidProductImage);
   }, [activeProduct, activeIsUkUsed, shopExperience]);
 
   const fallbackImgs = useMemo(() => {
     if (!activeProduct) return [];
+    if (activeIsUkUsed) {
+      const ukImgs = resolveShopProductGallery(activeProduct, shopExperience);
+      if (ukImgs.length > 0) return ukImgs;
+    }
     const src = resolveShopProductImageSrc(activeProduct, shopExperience);
     return src ? [{ src, alt: activeProduct.name }] : [];
-  }, [activeProduct, shopExperience]);
+  }, [activeProduct, activeIsUkUsed, shopExperience]);
+
+  const watchBandSelection = useMemo(
+    () =>
+      category === "watch"
+        ? { style: selectedBandStyle, color: selectedBandColor }
+        : undefined,
+    [category, selectedBandStyle, selectedBandColor]
+  );
+
+  // Preload every colour finish's primary images so swatch clicking switches instantaneously
+  useEffect(() => {
+    if (!activeProduct || colorOptions.length <= 1) return;
+    const published = getPublishedBuyGallerySync(activeProduct.slug || slug);
+    const urls = colorOptions.flatMap((c) =>
+      resolveColorGallery({
+        product: activeProduct,
+        slug: activeProduct.slug || slug,
+        selectedColor: c.name,
+        screenSize: selectedScreenSize || undefined,
+        publishedGallery: published,
+        fallbackImages: fallbackImgs,
+      })
+        .images.slice(0, 2)
+        .map((img) => img.src)
+    );
+    preloadProductImages(urls);
+  }, [activeProduct, slug, colorOptions, selectedScreenSize, fallbackImgs]);
 
   const {
-    images: brandNewGallery,
-    mainImage: brandNewMainImage,
+    images: resolvedColorImages,
+    mainImage: colorMainImage,
+    bandImage: watchBandImage,
     colorVariantId,
     hasDedicatedColorImages,
+    isCustomPublished,
   } = useBuyGallery(
     activeProduct,
     selectedColor || "Standard",
     activeProduct?.slug || slug,
     selectedScreenSize || undefined,
-    fallbackImgs
+    fallbackImgs,
+    watchBandSelection
   );
 
-  const galleryImages = activeIsUkUsed && ukUsedCustomGallery.length > 0 ? ukUsedCustomGallery : brandNewGallery;
-  const activeImageSrc = galleryImages[activeThumb]?.src || brandNewMainImage?.src || fallbackImgs[0]?.src || "";
+  // Respect explicit Admin UK Used custom gallery ONLY when there is no dedicated colour-synced gallery
+  // (so Admin colour-variant galleries & verified model-colour photos always switch cleanly on UK Used devices too!)
+  const usingManualUkUsedGallery =
+    activeIsUkUsed && ukUsedCustomGallery.length > 0 && !isCustomPublished && !hasDedicatedColorImages;
+
+  const galleryImages: ColorGalleryImage[] = usingManualUkUsedGallery
+    ? ukUsedCustomGallery
+    : resolvedColorImages;
+
+  // Keep activeThumb safely inside bounds if band photo availability changes
+  useEffect(() => {
+    if (activeThumb >= galleryImages.length && galleryImages.length > 0) {
+      setActiveThumb(0);
+    }
+  }, [activeThumb, galleryImages.length]);
+
+  const activeImageSrc =
+    colorMainImage?.src ||
+    galleryImages[0]?.src ||
+    fallbackImgs[0]?.src ||
+    "";
+
+  const watchCaseMaterial = useMemo(
+    () => (category === "watch" ? deriveWatchCaseMaterial(activeProduct, selectedColor) : ""),
+    [category, activeProduct, selectedColor]
+  );
 
   const displayPrice =
     exactVariantMatch.combinationExists && configured && configured.price > 0
@@ -683,10 +747,14 @@ export function AppleDeviceConfigurator({
                 textAlign: "center",
               }}
             >
-              {activeIsUkUsed && ukUsedCustomGallery.length > 0
+              {usingManualUkUsedGallery
                 ? `Showing inspected UK Used gallery · Selected finish: ${selectedColor}`
+                : category === "watch" && galleryImages[activeThumb]?.isBandView && watchBandImage
+                ? `${watchBandImage.title || `${selectedBandStyle} (${selectedBandColor})`} · Paired with ${selectedColor} ${watchCaseMaterial} Case`
                 : hasDedicatedColorImages
-                ? `Showing ${activeProduct.name} in ${selectedColor}`
+                ? `Showing ${activeProduct.name} in ${selectedColor}${
+                    category === "watch" && watchCaseMaterial ? ` (${watchCaseMaterial})` : ""
+                  }${activeIsUkUsed ? " · Verified UK Used" : ""}`
                 : `Selected finish: ${selectedColor} (representative model view shown — exact finish confirmed before handover)`}
             </p>
           )}
@@ -886,9 +954,27 @@ export function AppleDeviceConfigurator({
                 {nextStep()}. {category === "watch" ? "Case finish." : "Finish."}{" "}
                 <span>Pick your favorite.</span>
               </h2>
-              <p style={{ margin: "0 0 12px", fontSize: 14, color: "#1d1d1f" }}>
-                {category === "watch" ? "Case Finish" : "Colour"} —{" "}
-                <strong data-testid="cfg-selected-color">{selectedColor}</strong>
+              <p style={{ margin: "0 0 12px", fontSize: 14, color: "#1d1d1f", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <span>
+                  {category === "watch" ? "Case Finish" : "Colour"} —{" "}
+                  <strong data-testid="cfg-selected-color">{selectedColor}</strong>
+                </span>
+                {category === "watch" && watchCaseMaterial && (
+                  <span
+                    data-testid="cfg-watch-case-material"
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: "#6e6e73",
+                      background: "#f5f5f7",
+                      border: "1px solid #e5e5ea",
+                      borderRadius: 999,
+                      padding: "2px 10px",
+                    }}
+                  >
+                    {watchCaseMaterial}
+                  </span>
+                )}
               </p>
               <div className="bsg-cfg-swatches-list" role="radiogroup" aria-label="Select finish">
                 {colorOptions.map((c) => {
@@ -1175,6 +1261,7 @@ export function AppleDeviceConfigurator({
                     <button
                       key={style}
                       type="button"
+                      data-testid={`cfg-band-style-${normalizeSpecToken(style)}`}
                       className={`bsg-cfg-card ${isSel ? "is-selected" : ""}`}
                       onClick={() => setSelectedBandStyle(style)}
                     >
@@ -1195,13 +1282,14 @@ export function AppleDeviceConfigurator({
               <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 12, alignItems: "center" }}>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
-                    Band Colour: <strong>{selectedBandColor}</strong>
+                    Band Colour: <strong data-testid="cfg-selected-band-color">{selectedBandColor}</strong>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {WATCH_BAND_COLORS.map((bc) => (
                       <button
                         key={bc}
                         type="button"
+                        data-testid={`cfg-band-color-${normalizeSpecToken(bc)}`}
                         className={`bsg-cfg-pill ${selectedBandColor === bc ? "is-active" : ""}`}
                         onClick={() => setSelectedBandColor(bc)}
                       >
@@ -1225,6 +1313,65 @@ export function AppleDeviceConfigurator({
                     ))}
                   </div>
                 </div>
+              </div>
+
+              {/* Genuine Apple Band Studio Preview — explicitly labeled, never misrepresenting Case Finish */}
+              <div
+                data-testid="cfg-watch-band-preview"
+                style={{
+                  marginTop: 14,
+                  padding: "12px 14px",
+                  borderRadius: 14,
+                  border: "1px solid #e5e5ea",
+                  background: "#fafafa",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                  {watchBandImage ? (
+                    <img
+                      src={watchBandImage.src}
+                      alt={watchBandImage.alt}
+                      style={{
+                        width: 56,
+                        height: 56,
+                        objectFit: "contain",
+                        background: "#ffffff",
+                        borderRadius: 10,
+                        border: "1px solid #e5e5ea",
+                        padding: 4,
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : null}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "#1d1d1f" }}>
+                      {selectedBandStyle} · {selectedBandColor} ({selectedBandSize})
+                    </div>
+                    <div style={{ fontSize: 12, color: "#6e6e73", marginTop: 2 }}>
+                      {watchBandImage
+                        ? `Genuine Apple band studio preview · Paired with ${selectedColor} ${watchCaseMaterial} Case`
+                        : `Selected band preference confirmed at handover · Paired with ${selectedColor} Case`}
+                    </div>
+                  </div>
+                </div>
+                {watchBandImage && galleryImages.findIndex((img) => img.isBandView) >= 0 && (
+                  <button
+                    type="button"
+                    data-testid="cfg-view-band-in-gallery"
+                    className="bsg-cfg-pill"
+                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                    onClick={() => {
+                      const bandIdx = galleryImages.findIndex((img) => img.isBandView);
+                      if (bandIdx >= 0) setActiveThumb(bandIdx);
+                    }}
+                  >
+                    View Band
+                  </button>
+                )}
               </div>
             </section>
           )}

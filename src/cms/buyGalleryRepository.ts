@@ -10,7 +10,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 import { broadcastPublishedUpdate, subscribeToPublishedUpdates } from "../utils/imageVersioning";
 import type { Product, ProductImage } from "../types/product";
-import { resolveColorGallery } from "../utils/productColorGallery";
+import { resolveColorGallery, type ColorGalleryImage } from "../utils/productColorGallery";
 import { buildColorVariantId, normalizeColorKey } from "../utils/variantSelection";
 import { localCatalogueImageBySlug } from "../utils/catalogueProductImages";
 
@@ -173,6 +173,96 @@ export function buildDefaultBuyGallery(product: Product, finish?: string): Produ
     ],
     finishItems: Object.keys(finishItems).length > 0 ? finishItems : undefined,
     colorVariantGalleries: Object.keys(colorVariantGalleries).length > 0 ? colorVariantGalleries : undefined,
+  };
+}
+
+/**
+ * Synchronous read of ALL published galleries from cache or localStorage
+ */
+export function getAllPublishedBuyGalleriesSync(): Record<string, ProductBuyGallery> {
+  if (!publishedCache) {
+    publishedCache = isSupabaseConfigured() && !isPreviewEnvironment()
+      ? {}
+      : readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_PUBLISHED, {});
+  }
+  return publishedCache || {};
+}
+
+/**
+ * Hydrates an existing published/draft ProductBuyGallery with verified studio
+ * colour galleries for any product colour that has not yet been customized by Admin.
+ * Guarantees every public colour image is immediately visible, previewable,
+ * reorderable, replaceable, and manageable inside AdminBuyPageGallery.
+ */
+export function hydrateProductBuyGallery(
+  product: Product,
+  existing?: ProductBuyGallery | null
+): ProductBuyGallery {
+  const base = existing ? { ...existing } : buildDefaultBuyGallery(product);
+  const slug = product.slug;
+  const name = product.name;
+  const colors = (product.colors || []).map((c) => c.trim()).filter(Boolean);
+
+  if (colors.length === 0) return base;
+
+  const nextCvMap: Record<string, BuyGalleryItem[]> = {
+    ...(base.colorVariantGalleries || {}),
+  };
+  const nextFinishMap: Record<string, BuyGalleryItem[]> = {
+    ...(base.finishItems || {}),
+  };
+
+  for (const colorName of colors) {
+    const cvId = buildColorVariantId(slug, colorName);
+    const cKey = normalizeColorKey(colorName);
+
+    const hasCv =
+      Boolean(nextCvMap[cvId]?.length) ||
+      Object.entries(nextCvMap).some(([k, list]) => {
+        const suf = k.includes("::") ? k.split("::").pop() : k;
+        return Boolean(suf && normalizeColorKey(suf) === cKey && list?.length);
+      });
+    const hasFinish = Object.entries(nextFinishMap).some(
+      ([fKey, list]) => normalizeColorKey(fKey) === cKey && Boolean(list?.length)
+    );
+    const hasTagged = (base.items || []).some((it) => {
+      if (it.colorVariantId) {
+        const suf = it.colorVariantId.includes("::")
+          ? it.colorVariantId.split("::").pop()
+          : it.colorVariantId;
+        if (suf && normalizeColorKey(suf) === cKey) return true;
+      }
+      return Boolean(it.colorFinish && normalizeColorKey(it.colorFinish) === cKey);
+    });
+
+    if (hasCv || hasFinish || hasTagged) continue;
+
+    // Resolve authentic studio / product colour photography for this finish
+    const resolved = resolveColorGallery({ product, slug, selectedColor: colorName });
+    if (resolved.hasDedicatedColorImages && resolved.images.length > 0) {
+      const hydrated: BuyGalleryItem[] = resolved.images.map((img, idx) => ({
+        id: `${slug}-cv-${cKey}-${idx}`,
+        src: img.src,
+        alt: img.alt || `${name} in ${colorName}`,
+        title: img.title || (idx === 0 ? `${colorName} Main View` : `${colorName} Angle ${idx + 1}`),
+        colorFinish: colorName,
+        colorVariantId: cvId,
+        isMain: idx === 0,
+        position: idx,
+        uploadedAt: base.updatedAt || new Date().toISOString(),
+      }));
+      nextCvMap[cvId] = hydrated;
+      nextFinishMap[colorName] = hydrated;
+    }
+  }
+
+  return {
+    ...base,
+    slug,
+    productId: base.productId || product.id,
+    productName: base.productName || name,
+    colorVariantGalleries: Object.keys(nextCvMap).length > 0 ? nextCvMap : undefined,
+    finishItems: Object.keys(nextFinishMap).length > 0 ? nextFinishMap : undefined,
   };
 }
 
@@ -504,11 +594,14 @@ export function useBuyGallery(
   selectedFinish?: string,
   fallbackSlug?: string,
   screenSize?: string,
-  fallbackImages?: { src: string; alt: string }[]
+  fallbackImages?: { src: string; alt: string }[],
+  watchBand?: { style?: string; color?: string }
 ): {
   gallery: ProductBuyGallery;
-  images: { src: string; alt: string }[];
-  mainImage?: { src: string; alt: string };
+  images: ColorGalleryImage[];
+  mainImage?: ColorGalleryImage;
+  bandImage?: ColorGalleryImage;
+  colorName: string;
   isCustomPublished: boolean;
   hasDedicatedColorImages: boolean;
   colorVariantId: string;
@@ -551,14 +644,17 @@ export function useBuyGallery(
     screenSize,
     publishedGallery: published,
     fallbackImages,
+    watchBandStyle: watchBand?.style,
+    watchBandColor: watchBand?.color,
   });
 
-  const images = resolvedColorGallery.images.map((it) => ({
+  const images: ColorGalleryImage[] = resolvedColorGallery.images.map((it) => ({
+    ...it,
     src: it.src,
     alt: it.alt || product?.name || "Product image",
   }));
 
-  const mainImage = images[0];
+  const mainImage = images.find((img) => !img.isBandView) || images[0];
 
   return {
     gallery: activeGallery || {
@@ -571,6 +667,8 @@ export function useBuyGallery(
     },
     images,
     mainImage,
+    bandImage: resolvedColorGallery.bandImage,
+    colorName: resolvedColorGallery.colorName,
     isCustomPublished: Boolean(published),
     hasDedicatedColorImages: resolvedColorGallery.hasDedicatedColorImages,
     colorVariantId: resolvedColorGallery.colorVariantId,

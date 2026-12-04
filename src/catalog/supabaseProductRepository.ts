@@ -154,6 +154,24 @@ export function getProductSectionFallback(item: {
   return "Others";
 }
 
+/**
+ * Canonical authentic Apple finish fallbacks ONLY used when a live Supabase product row
+ * has an empty `colour_options: []` array. Never overrides any non-empty Admin-configured colours.
+ */
+const CANONICAL_EMPTY_COLOUR_FALLBACKS: Record<string, string[]> = {
+  "iphone-18-pro": ["Deep Burgundy", "Space Black", "Natural Titanium", "Light Blue"],
+  "iphone-18-pro-max": ["Deep Burgundy", "Space Black", "Natural Titanium", "Light Blue"],
+  "iphone-duo": ["Space Black", "Pure White"],
+  "macbook-neo": ["Silver", "Blush", "Citrus", "Indigo"],
+  "macbook-air": ["Sky Blue", "Silver", "Starlight", "Midnight"],
+  "macbook-pro": ["Space Black", "Silver"],
+  "mac-mini": ["Silver"],
+  "ipad-air": ["Blue", "Purple", "Starlight", "Space Gray"],
+  "ipad-pro": ["Space Black", "Silver"],
+  "apple-watch-series-12": ["Jet Black", "Silver", "Rose Gold", "Natural Titanium", "Slate"],
+  "apple-watch-ultra-4": ["Natural Titanium", "Black Titanium"],
+};
+
 export const rowToProduct = (row: ProductRow): Product => {
   const isAirpodsPro3 = row.slug === "airpods-pro-3" || row.id === "airpods-pro-3";
   const isIphone18Pro = row.slug === "iphone-18-pro" || row.id === "product-1792163179762";
@@ -197,6 +215,14 @@ export const rowToProduct = (row: ProductRow): Product => {
       }
     }
 
+    const rawColors = Array.isArray(row.colour_options)
+      ? row.colour_options.map((c) => c.trim()).filter(Boolean)
+      : [];
+    const effectiveColors =
+      rawColors.length > 0
+        ? rawColors
+        : CANONICAL_EMPTY_COLOUR_FALLBACKS[row.slug] ?? [];
+
     return normalizeProduct({
       id: row.id,
       slug: row.slug,
@@ -215,8 +241,8 @@ export const rowToProduct = (row: ProductRow): Product => {
       priceOnRequest: row.price_on_request,
       condition: effectiveCondition,
       storage: row.storage_options ?? [],
-      colors: row.colour_options ?? [],
-      defaultColor: row.default_colour ?? row.colour_options?.[0] ?? "",
+      colors: effectiveColors,
+      defaultColor: row.default_colour ?? effectiveColors[0] ?? "",
       colorImages: Object.keys(colorImages).length > 0 ? colorImages : undefined,
       batteryHealth: row.battery_health ?? "",
       warranty: row.warranty ?? "",
