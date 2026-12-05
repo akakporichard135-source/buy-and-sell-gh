@@ -1,6 +1,7 @@
 import { ArrowUpRight, ChevronRight, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { MainStoreAccessoryItem, MainStoreEditorialTile } from "../../cms/types";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 import {
   getProductFamily,
   productBuyPath,
@@ -51,6 +52,7 @@ export function getAutoProductEyebrow(product: Product): string {
  * Forest Green, Deep Navy, Warm Peach, Mint Shelves, Gift Cards) matching the screenshots.
  */
 export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile }) {
+  const isMobile = useIsMobileViewport();
   const isDark = tile.theme === "dark";
   const isExternal = /^https?:\/\//i.test(tile.destination || "");
   const cardStyle = tile.backgroundColor ? { backgroundColor: tile.backgroundColor } : undefined;
@@ -64,6 +66,10 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
           loading="eager"
           decoding="async"
           className="store-editorial-tile-bg"
+          style={resolveImagePresentationStyle(tile.imagePresentation, {
+            isMobile,
+            defaultFit: "cover",
+          })}
         />
       )}
       <div className="store-editorial-tile-copy">
@@ -138,7 +144,6 @@ export function StoreWhiteProductTile({
       ? item.eyebrow?.trim() || "In Stock"
       : item.eyebrow?.trim() || getAutoProductEyebrow(product);
 
-  const colorSwatches = (product.colors ?? []).filter(Boolean).slice(0, 6);
   const isEnquire = action === "enquire";
   const ctaHref = isEnquire
     ? whatsappUrl(
@@ -174,18 +179,6 @@ export function StoreWhiteProductTile({
           </div>
         )}
       </Link>
-
-      <div className="store-recomm-swatches" aria-hidden={colorSwatches.length <= 1}>
-        {colorSwatches.length > 1 &&
-          colorSwatches.map((colorName) => (
-            <span
-              key={colorName}
-              className="store-recomm-swatch-dot"
-              style={{ backgroundColor: getSwatchHex(colorName) }}
-              title={colorName}
-            />
-          ))}
-      </div>
 
       <div className="store-recomm-body">
         <p className={`store-recomm-violator ${action === "buy" ? "is-in-stock" : ""}`}>

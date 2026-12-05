@@ -76,6 +76,7 @@ import type {
 import { isAdminHostname } from "../../config/adminHost";
 import { HomepageSectionBuilder } from "../../components/admin/HomepageSectionBuilder";
 import { HeroImageTransformControls } from "../../components/admin/HeroImageTransformControls";
+import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
 import {
   AdminActionButtonsConfigurator,
   isValidDestinationUrl,
@@ -3610,8 +3611,9 @@ function LegacyMediaBackgroundEditor({
         </div>
       </div>
 
-      {/* Homepage Hero Desktop & Mobile Scale + Independent Horizontal/Vertical Position Controls */}
-      {mediaMode !== "video" && (slotRef.kind === "hero" || slotRef.kind === "customSection") && (
+      {/* Homepage Hero, Promo Tile & Custom Section Desktop/Mobile Scale, Size, Fit & Position Controls */}
+      {mediaMode !== "video" &&
+        (slotRef.kind === "hero" || slotRef.kind === "tile" || slotRef.kind === "customSection") && (
         <HeroImageTransformControls
           slotKey={currentKey}
           transform={unit.imageTransform}
@@ -3825,6 +3827,15 @@ function FlyerEditorCard({
             className="w-full p-2 rounded border border-slate-200 bg-white font-mono text-[0.68rem]"
           />
         </div>
+        <AdminImagePresentationControls
+          slotId={`homepage-flyer-${flyer.id}`}
+          imageUrl={resolvedUrl || flyer.image}
+          value={flyer.imagePresentation}
+          preset="card"
+          defaultFit="cover"
+          label="Flyer Image Scale & Position"
+          onChange={(nextPres) => onChange({ ...flyer, imagePresentation: nextPres })}
+        />
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { intentWhatsAppUrl } from "../../utils/whatsapp";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 export function StoreHeroIntro({
   section,
@@ -14,6 +15,7 @@ export function StoreHeroIntro({
   configOverride?: MainStoreConfig;
 }) {
   const { mainStore } = useCms();
+  const isMobile = useIsMobileViewport();
   const activeConfig = configOverride || mainStore;
   const hero = {
     ...(defaultMainStoreConfig.heroConfig!),
@@ -62,6 +64,10 @@ export function StoreHeroIntro({
               decoding="async"
               fetchPriority="high"
               className="store-intro-emblem-img"
+              style={resolveImagePresentationStyle(hero.emblemPresentation, {
+                isMobile,
+                defaultFit: "contain",
+              })}
             />
           )}
         </div>

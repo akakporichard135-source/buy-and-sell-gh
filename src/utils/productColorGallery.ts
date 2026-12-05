@@ -1,4 +1,5 @@
 import type { Product } from "../types/product";
+import type { ImagePresentationConfig } from "../cms/types";
 import type { BuyGalleryItem, ProductBuyGallery } from "../cms/buyGalleryRepository";
 import { localCatalogueImageBySlug } from "./catalogueProductImages";
 import {
@@ -14,6 +15,7 @@ export interface ColorGalleryImage {
   colorVariantId?: string;
   colorFinish?: string;
   isBandView?: boolean;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface ResolvedColorGallery {
@@ -1474,6 +1476,7 @@ export function resolveColorGallery({
           title: it.title,
           colorVariantId,
           colorFinish: primaryColor,
+          imagePresentation: it.imagePresentation,
         }));
         const images = dedupeImages(sorted);
         return finalize({
@@ -1500,6 +1503,7 @@ export function resolveColorGallery({
               title: it.title,
               colorVariantId,
               colorFinish: primaryColor,
+              imagePresentation: it.imagePresentation,
             }));
           const images = dedupeImages(sorted);
           if (images.length > 0) {
@@ -1529,6 +1533,7 @@ export function resolveColorGallery({
           title: it.title,
           colorVariantId,
           colorFinish: primaryColor,
+          imagePresentation: it.imagePresentation,
         }))
       );
       return finalize({

@@ -55,7 +55,7 @@ export function BuyLayout({
   activeColorKey,
   activeColorLabel,
   hasDedicatedColorImages,
-  showThumbnails = true,
+  showThumbnails = false,
   enableZoom = true,
   children,
   mobileActionLabel = "Add to Bag",

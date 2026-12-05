@@ -20,6 +20,7 @@ import {
   Waves,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultAirpodsPageConfig } from "../../../cms/airpodsPageDefaults";
 import type {
   AirpodsCompareModel,
@@ -40,6 +41,7 @@ interface AirpodsPageRendererProps {
 
 export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps) {
   const { airpodsPage } = useCms();
+  const isMobileViewport = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const config = configOverride || airpodsPage || defaultAirpodsPageConfig;
 
@@ -307,7 +309,15 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                     >
                       {isDark ? (
                         <>
-                          <img src={card.image} alt={card.alt} className="airpods-hero-bg-photo" />
+                          <img
+                            src={card.image}
+                            alt={card.alt}
+                            className="airpods-hero-bg-photo"
+                            style={resolveImagePresentationStyle(card.imagePresentation, {
+                              isMobile: isMobileViewport,
+                              defaultFit: "cover",
+                            })}
+                          />
                           <div className="airpods-hero-scrim" />
                           {card.showMotionToggle && (
                             <button
@@ -328,7 +338,14 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                               {card.wordmarkText || card.title}
                             </span>
                           )}
-                          <img src={card.image} alt={card.alt} />
+                          <img
+                            src={card.image}
+                            alt={card.alt}
+                            style={resolveImagePresentationStyle(card.imagePresentation, {
+                              isMobile: isMobileViewport,
+                              defaultFit: "contain",
+                            })}
+                          />
                         </div>
                       )}
 

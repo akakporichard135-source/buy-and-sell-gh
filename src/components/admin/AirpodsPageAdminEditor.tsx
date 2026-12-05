@@ -211,6 +211,11 @@ export function AirpodsPageAdminEditor({
                   onImageChange={(url, alt) => patch({ image: url, alt: alt ?? card.alt })}
                   onUploadFile={(f) => handleUpload(card.id, f, card.title, (url, alt) => patch({ image: url, alt }))}
                   onPickLibrary={onOpenMediaPicker}
+                  presentation={card.imagePresentation}
+                  onPresentationChange={(next) => patch({ imagePresentation: next })}
+                  presentationSlotId={`airpods-hero-${card.id}`}
+                  presentationPreset="banner"
+                  defaultFit={card.variant === "backlit-dark" ? "cover" : "contain"}
                 />
               </div>
             );

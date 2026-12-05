@@ -26,11 +26,17 @@ import {
   resolveHeroImagePresentationStyle,
   sanitizeHeroImageTransformForStorage,
 } from "../../cms/heroImageTransform";
-import type { HomepageMediaFit, ResponsiveImageTransform, Tone } from "../../cms/types";
+import type {
+  HomepageMediaFit,
+  ImagePresentationAspect,
+  ImagePresentationConfig,
+  ImagePresentationFit,
+  Tone,
+} from "../../cms/types";
 
 export interface HeroImageTransformControlsProps {
   slotKey: string;
-  transform?: ResponsiveImageTransform;
+  transform?: ImagePresentationConfig;
   desktopImageUrl?: string;
   mobileImageUrl?: string;
   tone: Tone;
@@ -43,7 +49,7 @@ export interface HeroImageTransformControlsProps {
   subtitle?: string;
   primaryLabel?: string;
   secondaryLabel?: string;
-  onChange: (nextTransform: ResponsiveImageTransform | undefined) => void;
+  onChange: (nextTransform: ImagePresentationConfig | undefined) => void;
 }
 
 const SCALE_PRESETS = [80, 100, 115, 130] as const;
@@ -67,21 +73,48 @@ export function HeroImageTransformControls({
 }: HeroImageTransformControlsProps) {
   const [mobilePreviewWidth, setMobilePreviewWidth] = useState<390 | 430>(390);
   const current = normalizeHeroImageTransform(transform);
+  const ext = (transform || {}) as ImagePresentationConfig;
 
-  const desktopCustomized = hasCustomHeroImageTransform(current, "desktop");
-  const mobileCustomized = hasCustomHeroImageTransform(current, "mobile");
-  const anyCustomized = desktopCustomized || mobileCustomized;
+  const hasExtraPresentation = Boolean(
+    ext.desktopWidthPct ||
+      ext.desktopMaxHeightPx ||
+      ext.mobileWidthPct ||
+      ext.mobileMaxHeightPx ||
+      ext.objectFit ||
+      (ext.aspectRatio && ext.aspectRatio !== "auto")
+  );
+  const desktopCustomized =
+    hasCustomHeroImageTransform(current, "desktop") ||
+    Boolean(ext.desktopWidthPct || ext.desktopMaxHeightPx);
+  const mobileCustomized =
+    hasCustomHeroImageTransform(current, "mobile") ||
+    Boolean(ext.mobileWidthPct || ext.mobileMaxHeightPx);
+  const anyCustomized = desktopCustomized || mobileCustomized || hasExtraPresentation;
 
-  const updateField = (patch: Partial<ResponsiveImageTransform>) => {
-    const merged = sanitizeHeroImageTransformForStorage({
+  const updateField = (patch: Partial<ImagePresentationConfig>) => {
+    const mergedBase = sanitizeHeroImageTransformForStorage({
       ...current,
       ...patch,
     });
-    onChange(merged);
+    const nextExt: ImagePresentationConfig = {
+      ...(mergedBase || {}),
+      desktopWidthPct: "desktopWidthPct" in patch ? patch.desktopWidthPct : ext.desktopWidthPct,
+      desktopMaxHeightPx: "desktopMaxHeightPx" in patch ? patch.desktopMaxHeightPx : ext.desktopMaxHeightPx,
+      mobileWidthPct: "mobileWidthPct" in patch ? patch.mobileWidthPct : ext.mobileWidthPct,
+      mobileMaxHeightPx: "mobileMaxHeightPx" in patch ? patch.mobileMaxHeightPx : ext.mobileMaxHeightPx,
+      objectFit: "objectFit" in patch ? patch.objectFit : ext.objectFit,
+      aspectRatio: "aspectRatio" in patch ? patch.aspectRatio : ext.aspectRatio,
+    };
+    const cleaned = Object.fromEntries(
+      Object.entries(nextExt).filter(([, v]) => v !== undefined && v !== "" && v !== "auto")
+    ) as ImagePresentationConfig;
+    onChange(Object.keys(cleaned).length > 0 ? cleaned : undefined);
   };
 
+  const mergedForPreview: ImagePresentationConfig = { ...ext, ...current };
+
   const desktopPreview = resolveHeroImagePresentationStyle({
-    transform: current,
+    transform: mergedForPreview,
     isMobile: false,
     mediaFit,
     mediaPosition,
@@ -89,7 +122,7 @@ export function HeroImageTransformControls({
   });
 
   const mobilePreview = resolveHeroImagePresentationStyle({
-    transform: current,
+    transform: mergedForPreview,
     isMobile: true,
     mediaFit,
     mediaPosition,
@@ -339,6 +372,106 @@ export function HeroImageTransformControls({
           onChangeY={(val) => updateField({ mobileOffsetY: val })}
           onReset={() => onChange(resetHeroImageTransformViewport(current, "mobile"))}
         />
+      </div>
+
+      {/* Dimensions, Object-Fit & Aspect Ratio Controls */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100 text-[11px]">
+        <div>
+          <label className="block font-bold text-slate-600 mb-0.5">Desktop Width (%)</label>
+          <input
+            type="number"
+            min={30}
+            max={100}
+            placeholder="Auto"
+            value={ext.desktopWidthPct ?? ""}
+            onChange={(e) =>
+              updateField({ desktopWidthPct: e.target.value ? Number(e.target.value) : undefined })
+            }
+            className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+          />
+        </div>
+        <div>
+          <label className="block font-bold text-slate-600 mb-0.5">Desktop Max H (px)</label>
+          <input
+            type="number"
+            min={120}
+            max={960}
+            placeholder="Auto"
+            value={ext.desktopMaxHeightPx ?? ""}
+            onChange={(e) =>
+              updateField({ desktopMaxHeightPx: e.target.value ? Number(e.target.value) : undefined })
+            }
+            className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+          />
+        </div>
+        <div>
+          <label className="block font-bold text-slate-600 mb-0.5">Mobile Width (%)</label>
+          <input
+            type="number"
+            min={30}
+            max={100}
+            placeholder="Auto"
+            value={ext.mobileWidthPct ?? ""}
+            onChange={(e) =>
+              updateField({ mobileWidthPct: e.target.value ? Number(e.target.value) : undefined })
+            }
+            className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+          />
+        </div>
+        <div>
+          <label className="block font-bold text-slate-600 mb-0.5">Mobile Max H (px)</label>
+          <input
+            type="number"
+            min={100}
+            max={720}
+            placeholder="Auto"
+            value={ext.mobileMaxHeightPx ?? ""}
+            onChange={(e) =>
+              updateField({ mobileMaxHeightPx: e.target.value ? Number(e.target.value) : undefined })
+            }
+            className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+          />
+        </div>
+        <div>
+          <label className="block font-bold text-slate-600 mb-0.5">Object Fit Mode</label>
+          <select
+            value={ext.objectFit || ""}
+            onChange={(e) =>
+              updateField({
+                objectFit: (e.target.value || undefined) as ImagePresentationFit | undefined,
+              })
+            }
+            className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+          >
+            <option value="">Default ({mediaFit})</option>
+            <option value="contain">Contain</option>
+            <option value="cover">Cover</option>
+            <option value="natural">Natural</option>
+          </select>
+        </div>
+        <div>
+          <label className="block font-bold text-slate-600 mb-0.5">Aspect Ratio</label>
+          <select
+            value={ext.aspectRatio || "auto"}
+            onChange={(e) =>
+              updateField({
+                aspectRatio:
+                  e.target.value === "auto"
+                    ? undefined
+                    : (e.target.value as ImagePresentationAspect),
+              })
+            }
+            className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+          >
+            <option value="auto">Auto</option>
+            <option value="16/9">16:9</option>
+            <option value="3/2">3:2</option>
+            <option value="4/3">4:3</option>
+            <option value="1/1">1:1</option>
+            <option value="4/5">4:5</option>
+            <option value="21/9">21:9</option>
+          </select>
+        </div>
       </div>
     </div>
   );

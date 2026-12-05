@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Plus, ShoppingBag, X } from "lu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../../cms/CmsContext";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultMacPageConfig } from "../../../cms/macPageDefaults";
 import type {
   MacBenefitCard,
@@ -155,6 +156,8 @@ export function MacPageRenderer({
   previewDevice,
 }: MacPageRendererProps) {
   const { macPage } = useCms();
+  const isMobileScreen = useIsMobileViewport();
+  const isMobileViewport = previewDevice === "mobile" || isMobileScreen;
   const { activeProducts } = useProductCatalog();
 
   const config: MacPageConfig = configOverride || macPage || defaultMacPageConfig;
@@ -334,6 +337,10 @@ export function MacPageRenderer({
               src={cardImageSrc}
               alt={card.alt || card.title}
               className="mac-lineup-img"
+              style={resolveImagePresentationStyle(card.imagePresentation, {
+                isMobile: isMobileViewport,
+                defaultFit: "contain",
+              })}
               loading="eager"
               decoding="async"
               onError={(e) => {
@@ -344,17 +351,6 @@ export function MacPageRenderer({
               }}
             />
           </SmartLink>
-
-          <div className="mac-swatch-row" aria-label={card.swatches?.length ? `${card.title} available finishes` : undefined}>
-            {(card.swatches || []).map((sw) => (
-              <span
-                key={`${card.id}-${sw.label}`}
-                className="mac-swatch-dot"
-                style={{ backgroundColor: sw.hex }}
-                title={sw.label}
-              />
-            ))}
-          </div>
 
           <div className="mac-lineup-badge">{card.badge || "\u00A0"}</div>
           <h3 className="mac-lineup-title">{card.title}</h3>

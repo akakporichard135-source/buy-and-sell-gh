@@ -20,6 +20,7 @@ import {
   StoreWhiteProductTile,
 } from "./StoreEditorialAndProductTiles";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 function normalizeSlugToken(slug: string): string {
   return slug.replace(/-inch-/g, "-").trim().toLowerCase();
@@ -70,6 +71,7 @@ export function StoreLatestCarousel({
   configOverride?: MainStoreConfig;
 }) {
   const { mainStore } = useCms();
+  const isMobile = useIsMobileViewport();
   const activeConfig = configOverride || mainStore;
   const cards = activeConfig?.latestCards?.length
     ? activeConfig.latestCards
@@ -169,6 +171,10 @@ export function StoreLatestCarousel({
                   decoding="async"
                   fetchPriority={index < 3 ? "high" : "auto"}
                   className="store-vibrant-card-bg"
+                  style={resolveImagePresentationStyle(card.imagePresentation, {
+                    isMobile,
+                    defaultFit: "cover",
+                  })}
                 />
               )}
 

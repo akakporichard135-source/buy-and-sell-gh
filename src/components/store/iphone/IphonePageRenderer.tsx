@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultIphonePageConfig } from "../../../cms/iphonePageDefaults";
 import type {
   IphoneBenefitCard,
@@ -35,6 +36,7 @@ export function IphonePageRenderer({
   previewMode = false,
 }: IphonePageRendererProps) {
   const { iphonePage } = useCms();
+  const isMobileViewport = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const config = configOverride || iphonePage || defaultIphonePageConfig;
 
@@ -347,7 +349,14 @@ export function IphonePageRenderer({
                 </div>
 
                 <div className="iphone-hero-stage-media">
-                  <img src={activeSlide.image} alt={activeSlide.alt} />
+                  <img
+                    src={activeSlide.image}
+                    alt={activeSlide.alt}
+                    style={resolveImagePresentationStyle(activeSlide.imagePresentation, {
+                      isMobile: isMobileViewport,
+                      defaultFit: "cover",
+                    })}
+                  />
                 </div>
               </div>
 
@@ -444,19 +453,16 @@ export function IphonePageRenderer({
                         className={`iphone-lineup-tile tone-${card.tileTone || "light"}`}
                         aria-label={`View ${card.title}`}
                       >
-                        <img src={card.image} alt={card.alt} loading="lazy" />
+                        <img
+                          src={card.image}
+                          alt={card.alt}
+                          loading="lazy"
+                          style={resolveImagePresentationStyle(card.imagePresentation, {
+                            isMobile: isMobileViewport,
+                            defaultFit: "contain",
+                          })}
+                        />
                       </Link>
-
-                      <div className="iphone-swatches" aria-label={`${card.title} finishes`}>
-                        {(card.swatches || []).map((swatch) => (
-                          <span
-                            key={swatch.label}
-                            className="iphone-swatch-dot"
-                            title={swatch.label}
-                            style={{ backgroundColor: swatch.hex }}
-                          />
-                        ))}
-                      </div>
 
                       <div className="iphone-lineup-badge">{card.badge || ""}</div>
                       <h3 className="iphone-lineup-title">{card.title}</h3>

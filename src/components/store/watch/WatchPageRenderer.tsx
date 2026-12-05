@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, ShoppingBag, X } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultWatchPageConfig } from "../../../cms/watchPageDefaults";
 import type { WatchBenefitCard, WatchPageConfig, WatchPageSection } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
@@ -18,6 +19,7 @@ interface WatchPageRendererProps {
 
 export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
   const { watchPage } = useCms();
+  const isMobileViewport = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const config = configOverride || watchPage || defaultWatchPageConfig;
 
@@ -265,19 +267,16 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                         className={`watch-lineup-tile tone-${card.tileTone}`}
                         aria-label={`View ${card.title}`}
                       >
-                        <img src={card.image} alt={card.alt} loading="lazy" />
+                        <img
+                          src={card.image}
+                          alt={card.alt}
+                          loading="lazy"
+                          style={resolveImagePresentationStyle(card.imagePresentation, {
+                            isMobile: isMobileViewport,
+                            defaultFit: "contain",
+                          })}
+                        />
                       </Link>
-
-                      <div className="watch-swatches" aria-label={`${card.title} finishes`}>
-                        {(card.swatches || []).map((sw) => (
-                          <span
-                            key={sw.label}
-                            className="watch-swatch-dot"
-                            title={sw.label}
-                            style={{ backgroundColor: sw.hex }}
-                          />
-                        ))}
-                      </div>
 
                       <div className="watch-lineup-badge">{card.badge || ""}</div>
                       <h3 className="watch-lineup-title">{card.title}</h3>

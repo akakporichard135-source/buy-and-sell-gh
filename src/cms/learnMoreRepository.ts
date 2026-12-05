@@ -17,6 +17,7 @@ import type { Product } from "../types/product";
 import { localCatalogueImageBySlug } from "../utils/catalogueProductImages";
 import { broadcastPublishedUpdate } from "../utils/imageVersioning";
 import { localPremiumImageBySlug, resolveAdminProductImage } from "../utils/productImages";
+import type { ImagePresentationConfig } from "./types";
 
 export type LearnMoreSectionType =
   | "text-image"
@@ -72,6 +73,7 @@ export interface LearnMoreSection {
   position?: string;
   mobilePosition?: string;
   frameAspectRatio?: number;
+  imagePresentation?: ImagePresentationConfig;
   video?: string;
   mobileVideo?: string;
   poster?: string;
@@ -100,9 +102,9 @@ export function sectionsAt(
 }
 
 export type LearnMoreContent =
-  | { kind: "editorial"; story: EditorialStory; sections: LearnMoreSection[]; education?: IphoneEducationContent; isEmptyPage?: boolean }
-  | { kind: "catalog"; story: ProductStoryDefinition; sections: LearnMoreSection[]; isEmptyPage?: boolean }
-  | { kind: "mac-studio"; story: MacStudioStory; sections: LearnMoreSection[]; isEmptyPage?: boolean };
+  | { kind: "editorial"; story: EditorialStory; sections: LearnMoreSection[]; education?: IphoneEducationContent; isEmptyPage?: boolean; heroPresentation?: ImagePresentationConfig }
+  | { kind: "catalog"; story: ProductStoryDefinition; sections: LearnMoreSection[]; isEmptyPage?: boolean; heroPresentation?: ImagePresentationConfig }
+  | { kind: "mac-studio"; story: MacStudioStory; sections: LearnMoreSection[]; isEmptyPage?: boolean; heroPresentation?: ImagePresentationConfig };
 
 const validContent = (value: unknown, id: string): value is LearnMoreContent => {
   if (!value || typeof value !== "object") return false;

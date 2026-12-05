@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Plus, ShoppingBag, X } from "lu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../../cms/CmsContext";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultIpadPageConfig } from "../../../cms/ipadPageDefaults";
 import type {
   IpadBenefitCard,
@@ -149,6 +150,8 @@ export function IpadPageRenderer({
   previewDevice,
 }: IpadPageRendererProps) {
   const { ipadPage } = useCms();
+  const isMobileScreen = useIsMobileViewport();
+  const isMobileViewport = previewDevice === "mobile" || isMobileScreen;
   const { activeProducts } = useProductCatalog();
 
   const config: IpadPageConfig = configOverride || ipadPage || defaultIpadPageConfig;
@@ -291,6 +294,10 @@ export function IpadPageRenderer({
             src={card.image}
             alt={card.alt || card.title}
             className="ipad-lineup-img"
+            style={resolveImagePresentationStyle(card.imagePresentation, {
+              isMobile: isMobileViewport,
+              defaultFit: "contain",
+            })}
             loading="eager"
             decoding="async"
             onError={(e) => {
@@ -301,17 +308,6 @@ export function IpadPageRenderer({
             }}
           />
         </SmartLink>
-
-        <div className="ipad-swatch-row" aria-label={card.swatches?.length ? `${card.title} available finishes` : undefined}>
-          {(card.swatches || []).map((sw) => (
-            <span
-              key={`${card.id}-${sw.label}`}
-              className="ipad-swatch-dot"
-              style={{ backgroundColor: sw.hex }}
-              title={sw.label}
-            />
-          ))}
-        </div>
 
         <div className="ipad-lineup-badge">{card.badge || "\u00A0"}</div>
         <h3 className="ipad-lineup-title">{card.title}</h3>

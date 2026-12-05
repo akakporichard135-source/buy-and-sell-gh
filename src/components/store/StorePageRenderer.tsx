@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
 import { defaultStorePageSections } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { whatsappUrl } from "../../utils/whatsapp";
@@ -214,6 +215,7 @@ function StoreCustomSection({
   section: StorePageSection;
   products: Product[];
 }) {
+  const isMobile = useIsMobileViewport();
   const isDark = isDarkBackground(section.backgroundColor);
   const textAlign = section.textAlignment || "left";
   const layoutStyle = section.layoutStyle || "standard";
@@ -335,6 +337,10 @@ function StoreCustomSection({
                   loading="lazy"
                   decoding="async"
                   className="store-custom-media-img"
+                  style={resolveImagePresentationStyle(section.imagePresentation, {
+                    isMobile,
+                    defaultFit: layoutStyle === "full-bleed" ? "cover" : "contain",
+                  })}
                 />
               </picture>
             </div>

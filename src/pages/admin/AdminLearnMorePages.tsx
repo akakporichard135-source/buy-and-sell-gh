@@ -60,6 +60,7 @@ import {
   LearnMoreAllImagesPanel,
   LearnMoreStorySlotInspector,
 } from "../../components/admin/AdminLearnMoreImagePanels";
+import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
 import {
   collectLearnMoreMediaReferences,
   createCustomEditorialLearnMorePage,
@@ -4032,6 +4033,23 @@ export function AdminLearnMorePages() {
                             ))}
                           </select>
                         </div>
+                      </div>
+
+                      <div style={{ marginTop: 12 }}>
+                        <AdminImagePresentationControls
+                          slotId={`learn-more-${activeSection.id}`}
+                          imageUrl={activeSection.image || activeSection.mobileImage}
+                          value={activeSection.imagePresentation}
+                          preset="editorial"
+                          defaultFit={activeSection.fit || "contain"}
+                          label="Section Image Scale, Dimensions & Position"
+                          onChange={(nextPres) => {
+                            const next = clone(workingContent);
+                            const s = next.sections.find((sec) => sec.id === activeSection.id);
+                            if (s) s.imagePresentation = nextPres;
+                            setWorkingContent(next);
+                          }}
+                        />
                       </div>
                     </div>
 

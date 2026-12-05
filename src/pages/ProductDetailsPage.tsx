@@ -336,6 +336,7 @@ export function ProductDetailsPage() {
             activeIndex={activeImage}
             onSelectIndex={setActiveImage}
             productName={product.name}
+            showThumbnails={false}
             activeColorKey={colorVariantId}
             activeColorLabel={color || undefined}
           />

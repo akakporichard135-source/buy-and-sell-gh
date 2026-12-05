@@ -11,7 +11,9 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { MediaItem } from "../../cms/types";
+import type { ImagePresentationConfig, ImagePresentationFit, MediaItem } from "../../cms/types";
+import type { ImagePresentationPreset } from "../../cms/imagePresentation";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export function moveOrderedItem<T extends { order: number }>(
   list: T[],
@@ -206,6 +208,11 @@ interface ImageFieldControlProps {
   onImageChange: (url: string, alt?: string) => void;
   onUploadFile: (file: File) => void;
   onPickLibrary: (onSelect: (item: MediaItem) => void) => void;
+  presentation?: ImagePresentationConfig;
+  onPresentationChange?: (next: ImagePresentationConfig | undefined) => void;
+  presentationSlotId?: string;
+  presentationPreset?: ImagePresentationPreset;
+  defaultFit?: ImagePresentationFit;
 }
 
 export function ImageFieldControl({
@@ -216,9 +223,21 @@ export function ImageFieldControl({
   onImageChange,
   onUploadFile,
   onPickLibrary,
+  presentation,
+  onPresentationChange,
+  presentationSlotId,
+  presentationPreset = "card",
+  defaultFit = "contain",
 }: ImageFieldControlProps) {
+  const safeSlotId =
+    presentationSlotId ||
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") ||
+    "image-slot";
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
         {label}
       </label>
@@ -265,6 +284,16 @@ export function ImageFieldControl({
           </div>
         </div>
       </div>
+      {onPresentationChange && (
+        <AdminImagePresentationControls
+          slotId={safeSlotId}
+          imageUrl={imageUrl}
+          value={presentation}
+          preset={presentationPreset}
+          defaultFit={defaultFit}
+          onChange={onPresentationChange}
+        />
+      )}
     </div>
   );
 }

@@ -33,6 +33,7 @@ import type {
 } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { MacPageRenderer } from "../store/mac/MacPageRenderer";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export type MacAdminSubTab =
   | "sections"
@@ -905,6 +906,26 @@ export function MacPageAdminEditor({
                     })),
                   defaultMacPageConfig.lineupSection.cards[idx]?.image
                 )}
+
+                <AdminImagePresentationControls
+                  slotId={`mac-lineup-${card.id}`}
+                  imageUrl={card.image}
+                  value={card.imagePresentation}
+                  preset="card"
+                  defaultFit="contain"
+                  label="Lineup Image Scale & Fit"
+                  onChange={(nextPres) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      lineupSection: {
+                        ...prev.lineupSection,
+                        cards: prev.lineupSection.cards.map((c, i) =>
+                          i === idx ? { ...c, imagePresentation: nextPres } : c
+                        ),
+                      },
+                    }))
+                  }
+                />
 
                 <div className="space-y-2">
                   <select

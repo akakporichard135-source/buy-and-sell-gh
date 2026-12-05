@@ -23,6 +23,7 @@ import type {
 } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage } from "../../utils/productImages";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export type MainStoreSubTabKey =
   | "sections"
@@ -155,12 +156,22 @@ export function StoreHeroRibbonAdminEditor({
                 updateHero({
                   emblemImage: defaultMainStoreConfig.heroConfig?.emblemImage || "",
                   emblemAlt: defaultMainStoreConfig.heroConfig?.emblemAlt || "",
+                  emblemPresentation: undefined,
                 })
               }
               className="w-full py-1 text-[0.68rem] text-rose-600 hover:text-rose-800 font-semibold flex items-center justify-center gap-1"
             >
               <RotateCcw size={12} /> Reset Emblem to Default
             </button>
+            <AdminImagePresentationControls
+              slotId="store-hero-emblem"
+              imageUrl={hero.emblemImage}
+              value={hero.emblemPresentation}
+              preset="product"
+              defaultFit="contain"
+              label="Emblem Scale & Position"
+              onChange={(nextPres) => updateHero({ emblemPresentation: nextPres })}
+            />
           </div>
 
           <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -521,6 +532,16 @@ export function StoreLatestCardsAdminEditor({
               </button>
             </div>
 
+            <AdminImagePresentationControls
+              slotId={`store-latest-${card.id}`}
+              imageUrl={card.image}
+              value={card.imagePresentation}
+              preset="card"
+              defaultFit="cover"
+              label="Card Image Scale & Fit"
+              onChange={(nextPres) => updateCard(idx, { imagePresentation: nextPres })}
+            />
+
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <div>
                 <label className="text-[0.65rem] font-bold text-slate-400 uppercase block mb-0.5">
@@ -801,6 +822,16 @@ export function StoreMixedShelfAdminEditor({
                   <ImageIcon size={12} /> Library
                 </button>
               </div>
+
+              <AdminImagePresentationControls
+                slotId={`store-editorial-${tile.id}`}
+                imageUrl={tile.image}
+                value={tile.imagePresentation}
+                preset="editorial"
+                defaultFit="cover"
+                label="Editorial Image Scale & Fit"
+                onChange={(nextPres) => updateEditorial(idx, { imagePresentation: nextPres })}
+              />
 
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -1480,6 +1511,16 @@ export function StoreHelpCardsAdminEditor({
                 <ImageIcon size={12} /> Library
               </button>
             </div>
+
+            <AdminImagePresentationControls
+              slotId={`store-help-${card.id}`}
+              imageUrl={card.image}
+              value={card.imagePresentation}
+              preset="card"
+              defaultFit="cover"
+              label="Help Card Image Scale & Fit"
+              onChange={(nextPres) => updateCard(idx, { imagePresentation: nextPres })}
+            />
 
             <input
               type="text"

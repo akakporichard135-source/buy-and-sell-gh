@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultAccessoriesPageConfig } from "../../../cms/accessoriesPageDefaults";
 import type {
   AccessoriesPageConfig,
@@ -32,6 +33,7 @@ interface AccessoriesPageRendererProps {
 
 export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRendererProps) {
   const { accessoriesPage } = useCms();
+  const isMobileViewport = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const config = configOverride || accessoriesPage || defaultAccessoriesPageConfig;
 
@@ -219,7 +221,14 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                 </div>
 
                 <div className="acc-hero-slide-media">
-                  <img src={activeSlide.image} alt={activeSlide.alt} />
+                  <img
+                    src={activeSlide.image}
+                    alt={activeSlide.alt}
+                    style={resolveImagePresentationStyle(activeSlide.imagePresentation, {
+                      isMobile: isMobileViewport,
+                      defaultFit: "cover",
+                    })}
+                  />
                 </div>
               </article>
 
@@ -358,21 +367,15 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                         className="acc-bento-prod-media"
                         aria-label={`View ${item.title}`}
                       >
-                        <img src={item.image} alt={item.alt} />
+                        <img
+                          src={item.image}
+                          alt={item.alt}
+                          style={resolveImagePresentationStyle(item.imagePresentation, {
+                            isMobile: isMobileViewport,
+                            defaultFit: "contain",
+                          })}
+                        />
                       </Link>
-
-                      {item.swatches && item.swatches.length > 0 && (
-                        <div className="acc-bento-swatches">
-                          {item.swatches.map((s) => (
-                            <span
-                              key={s.label}
-                              title={s.label}
-                              className="acc-bento-swatch"
-                              style={{ backgroundColor: s.hex }}
-                            />
-                          ))}
-                        </div>
-                      )}
 
                       {item.badge && <div className="acc-bento-badge">{item.badge}</div>}
                       <h3 className="acc-bento-title">{item.title}</h3>
