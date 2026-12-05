@@ -31,6 +31,7 @@ import type {
 } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { IpadPageRenderer } from "../store/ipad/IpadPageRenderer";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export type IpadAdminSubTab =
   | "sections"
@@ -883,6 +884,16 @@ export function IpadPageAdminEditor({
                       (url, alt) => updateCard({ image: url, alt: alt || card.alt }),
                       defaultIpadPageConfig.lineupSection.cards.find((d) => d.id === card.id)?.image
                     )}
+
+                    <AdminImagePresentationControls
+                      slotId={`ipad-lineup-${card.id}`}
+                      imageUrl={card.image}
+                      value={card.imagePresentation}
+                      preset="card"
+                      defaultFit="contain"
+                      label="Lineup Image Scale & Fit"
+                      onChange={(nextPres) => updateCard({ imagePresentation: nextPres })}
+                    />
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="space-y-1 text-[0.7rem] font-bold text-slate-600">

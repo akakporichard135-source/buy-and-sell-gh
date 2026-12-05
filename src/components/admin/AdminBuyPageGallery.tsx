@@ -45,6 +45,7 @@ import { resolveColorOption } from "../../utils/productColors";
 import { auditProductColorCoverage, resolveColorGallery } from "../../utils/productColorGallery";
 import { buildColorVariantId, normalizeColorKey } from "../../utils/variantSelection";
 import { SwipeableProductGallery } from "../buy/SwipeableProductGallery";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 import { AdminMediaLibrary } from "../../pages/admin/AdminMediaLibrary";
 import "../../styles/admin-buy-gallery.css";
 
@@ -839,7 +840,9 @@ export function AdminBuyPageGallery({
                   : "bg-emerald-50 text-emerald-800 border-emerald-200"
               }`}
             >
-              {isUkUsed ? "UK Used Inventory (Isolated from Brand New)" : "Brand New Inventory"}
+              {isUkUsed
+                ? `UK Used Inventory (Isolated from Brand New · ${slug})`
+                : `Brand New Inventory (Isolated from UK Used · ${slug})`}
             </span>
             {colorCoverage.totalColors > 0 && (
               <span
@@ -1185,7 +1188,7 @@ export function AdminBuyPageGallery({
       {itemToDelete && (
         <div className="buy-gallery-modal-overlay" onClick={() => setItemToDelete(null)}>
           <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 space-y-4"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 text-rose-600">
@@ -1325,7 +1328,7 @@ export function AdminBuyPageGallery({
       {itemToEdit && (
         <div className="buy-gallery-modal-overlay" onClick={() => setItemToEdit(null)}>
           <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 space-y-4"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -1392,6 +1395,18 @@ export function AdminBuyPageGallery({
                   </select>
                 </div>
               )}
+
+              <AdminImagePresentationControls
+                slotId={`buy-gallery-${slug}-${itemToEdit.id}`}
+                imageUrl={itemToEdit.src}
+                value={itemToEdit.imagePresentation}
+                preset="product"
+                defaultFit="contain"
+                label="Product Image Scale, Fit & Position"
+                onChange={(nextPres) =>
+                  setItemToEdit({ ...itemToEdit, imagePresentation: nextPres })
+                }
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">

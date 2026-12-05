@@ -1,9 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Maximize2, X } from "lucide-react";
+import type { ImagePresentationConfig } from "../../cms/types";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 export interface SwipeableGalleryImage {
   src: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface SwipeableProductGalleryProps {
@@ -28,11 +31,12 @@ export function SwipeableProductGallery({
   darkStage = false,
   className = "",
   showCounter = true,
-  showThumbnails = true,
+  showThumbnails = false,
   enableZoom = true,
   activeColorKey,
   activeColorLabel,
 }: SwipeableProductGalleryProps) {
+  const isMobileViewport = useIsMobileViewport();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -279,6 +283,10 @@ export function SwipeableProductGallery({
                 src={img.src}
                 alt={img.alt || `${productName}${activeColorLabel ? ` in ${activeColorLabel}` : ""} angle ${idx + 1}`}
                 className="apple-buy-stage-img"
+                style={resolveImagePresentationStyle(img.imagePresentation, {
+                  isMobile: isMobileViewport,
+                  defaultFit: "contain",
+                })}
                 data-testid={idx === safeIndex ? "gallery-main-image" : undefined}
                 loading={idx === 0 ? "eager" : "lazy"}
                 fetchPriority={idx === 0 ? "high" : "low"}
@@ -471,7 +479,7 @@ export function SwipeableProductGallery({
                 </button>
               )}
             </div>
-            {total > 1 && (
+            {showThumbnails && total > 1 && (
               <div className="apple-buy-thumbnails apple-buy-lightbox-thumbs">
                 {images.map((img, idx) => (
                   <button

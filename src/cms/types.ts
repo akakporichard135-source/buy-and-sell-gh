@@ -33,19 +33,45 @@ export interface CustomSectionGalleryImage {
   caption?: string;
 }
 
+export type ImagePresentationFit = "contain" | "cover" | "natural";
+
+export type ImagePresentationAspect =
+  | "auto"
+  | "16/9"
+  | "4/3"
+  | "3/2"
+  | "1/1"
+  | "4/5"
+  | "21/9";
+
 export interface ResponsiveImageTransform {
-  /** Uniform proportional desktop scale percentage (50–160, default 100) */
+  /** Uniform proportional desktop scale percentage (50–180, default 100) */
   desktopScale?: number;
   /** Independent desktop horizontal offset percentage (-45 to +45, default 0) */
   desktopOffsetX?: number;
   /** Independent desktop vertical offset percentage (-45 to +45, default 0) */
   desktopOffsetY?: number;
-  /** Uniform proportional mobile scale percentage (50–160, default 100) */
+  /** Uniform proportional mobile scale percentage (50–180, default 100) */
   mobileScale?: number;
   /** Independent mobile horizontal offset percentage (-45 to +45, default 0) */
   mobileOffsetX?: number;
   /** Independent mobile vertical offset percentage (-45 to +45, default 0) */
   mobileOffsetY?: number;
+}
+
+export interface ImagePresentationConfig extends ResponsiveImageTransform {
+  /** Optional desktop image display width percentage (30–100) */
+  desktopWidthPct?: number;
+  /** Optional desktop image maximum height in pixels (100–960) */
+  desktopMaxHeightPx?: number;
+  /** Optional mobile image display width percentage (30–100) */
+  mobileWidthPct?: number;
+  /** Optional mobile image maximum height in pixels (100–960) */
+  mobileMaxHeightPx?: number;
+  /** Object-fit mode: contain, cover, or natural (none) */
+  objectFit?: ImagePresentationFit;
+  /** Optional container/image aspect ratio override (default auto) */
+  aspectRatio?: ImagePresentationAspect;
 }
 
 export interface HeroCampaign {
@@ -77,7 +103,7 @@ export interface HeroCampaign {
   mediaFit?: HomepageMediaFit;
   mediaPosition?: HomepageMediaFocalPoint | string;
   mediaBlendMode?: "normal" | "multiply";
-  imageTransform?: ResponsiveImageTransform;
+  imageTransform?: ImagePresentationConfig;
   primary: ActionLink;
   secondary?: ActionLink;
   placement?: "top" | "bottom";
@@ -114,7 +140,7 @@ export interface PromoTile {
   mediaFit?: HomepageMediaFit;
   mediaPosition?: HomepageMediaFocalPoint | string;
   mediaBlendMode?: "normal" | "multiply";
-  imageTransform?: ResponsiveImageTransform;
+  imageTransform?: ImagePresentationConfig;
   primary: ActionLink;
   secondary?: ActionLink;
   placement?: "top" | "bottom";
@@ -151,7 +177,7 @@ export interface CustomHomepageSection {
   mediaFit?: HomepageMediaFit;
   mediaPosition?: HomepageMediaFocalPoint | string;
   mediaBlendMode?: "normal" | "multiply";
-  imageTransform?: ResponsiveImageTransform;
+  imageTransform?: ImagePresentationConfig;
   layoutVariant?: CustomSectionLayoutVariant;
   mobileLayout?: "stack" | "media-first" | "compact";
   containerWidth?: "full" | "wide" | "contained";
@@ -174,6 +200,7 @@ export interface ServiceFlyer {
   alt: string;
   to: string;
   backgroundColor?: string;
+  imagePresentation?: ImagePresentationConfig;
   enabled: boolean;
   order: number;
 }
@@ -229,6 +256,7 @@ export interface HomepageBentoTile {
   imageAlt: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
+  imagePresentation?: ImagePresentationConfig;
   caption?: string;
   copyPlacement?: "top" | "bottom";
   primaryLabel: string;
@@ -258,6 +286,7 @@ export interface HomepageCarouselCard {
   imageAlt: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
+  imagePresentation?: ImagePresentationConfig;
   tone?: Tone;
   backgroundColor?: string;
   ctaLabel: string;
@@ -282,6 +311,7 @@ export interface HomepagePromoPanel {
   imageAlt: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   destination?: string;
   visible: boolean;
@@ -310,7 +340,8 @@ export interface HomepageSection {
   imageAlt?: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
-  imageTransform?: ResponsiveImageTransform;
+  imageTransform?: ImagePresentationConfig;
+  imagePresentation?: ImagePresentationConfig;
   caption?: string;
   copyPlacement?: "top" | "bottom";
   backgroundColor?: string;
@@ -405,6 +436,7 @@ export interface CategoryFeaturedCardData {
   badge?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   buyPath: string;
   buyLabel?: string;
   storyPath?: string;
@@ -546,6 +578,7 @@ export interface MainStoreFamilyItem {
   name: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   path: string;
 }
 
@@ -562,6 +595,7 @@ export interface MainStoreHeroConfig {
   tagline: string;
   emblemImage: string;
   emblemAlt: string;
+  emblemPresentation?: ImagePresentationConfig;
   supportLabel: string;
   supportUrl: string;
   showroomLabel: string;
@@ -577,6 +611,7 @@ export interface MainStorePromoCard {
   badge?: string;
   image: string; // custom image URL or empty for catalog product default
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   theme?: "light" | "dark";
   backgroundColor?: string;
   learnMorePath: string;
@@ -591,6 +626,7 @@ export interface MainStoreEditorialTile {
   subtitle?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   theme?: "light" | "dark";
   destination: string;
@@ -638,6 +674,7 @@ export interface MainStoreHelpCard {
   image: string;
   alt: string;
   imagePosition?: string;
+  imagePresentation?: ImagePresentationConfig;
   theme: "light" | "dark";
   backgroundColor?: string;
   actionLabel: string;
@@ -658,6 +695,7 @@ export interface MainStoreCategoryCard {
   subtitle: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface MainStoreAccessoryItem {
@@ -667,6 +705,7 @@ export interface MainStoreAccessoryItem {
   eyebrow?: string;
   image?: string; // custom image URL or empty for catalog product default
   alt?: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export type StorePageSectionType =
@@ -715,6 +754,7 @@ export interface StorePageSection {
   desktopImage: string;
   mobileImage: string;
   imageAlt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor: string;
   textAlignment: "left" | "center" | "right";
   productIds: string[];
@@ -787,6 +827,7 @@ export interface MacPageSection {
   desktopImage?: string;
   mobileImage?: string;
   imageAlt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   textAlignment?: "left" | "center" | "right";
   productIds?: string[];
@@ -804,6 +845,7 @@ export interface MacChapterNavItem {
   badge?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   to: string;
   /** Optional lineup tab filter to activate when clicked */
   filterTab?: string;
@@ -833,6 +875,7 @@ export interface MacLineupCard {
   description: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   swatches?: MacColorSwatch[];
   priceNote?: string;
   fallbackPriceText?: string;
@@ -852,6 +895,7 @@ export interface MacBenefitCard {
   modalDetails?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   actionStyle: "modal" | "link";
   actionLabel: string;
   actionTo: string;
@@ -869,6 +913,7 @@ export interface MacHelpMeChooseConfig {
   secondaryTo?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   interactiveModalEnabled: boolean;
 }
 
@@ -883,6 +928,7 @@ export interface MacPromoSplitCard {
   isExternal?: boolean;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -895,6 +941,7 @@ export interface MacEcosystemItem {
   linkTo: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1001,6 +1048,7 @@ export interface IpadPageSection {
   desktopImage?: string;
   mobileImage?: string;
   imageAlt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   textAlignment?: "left" | "center" | "right";
   productIds?: string[];
@@ -1018,6 +1066,7 @@ export interface IpadChapterNavItem {
   badge?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   to: string;
   /** Optional on-page anchor id (e.g. "explore-lineup") or action ("compare-modal") */
   scrollTarget?: string;
@@ -1045,6 +1094,7 @@ export interface IpadLineupCard {
   description: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   swatches?: IpadColorSwatch[];
   priceNote?: string;
   fallbackPriceText?: string;
@@ -1064,6 +1114,7 @@ export interface IpadBenefitCard {
   modalDetails?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   actionStyle: "modal" | "link";
   actionLabel: string;
   actionTo: string;
@@ -1087,6 +1138,7 @@ export interface IpadEssentialCard {
   isExternal?: boolean;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1099,6 +1151,7 @@ export interface IpadEcosystemItem {
   linkTo: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1200,6 +1253,7 @@ export interface IphonePageSection {
   desktopImage?: string;
   mobileImage?: string;
   imageAlt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   textAlignment?: "left" | "center" | "right";
   productIds?: string[];
@@ -1217,6 +1271,7 @@ export interface IphoneChapterNavItem {
   badge?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   to: string;
   scrollTarget?: string;
   openCompareModal?: boolean;
@@ -1235,6 +1290,7 @@ export interface IphoneHeroSlide {
   fallbackPriceText?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   buyLabel: string;
   buyTo: string;
   learnMoreLabel: string;
@@ -1261,6 +1317,7 @@ export interface IphoneLineupCard {
   description: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   swatches?: IphoneColorSwatch[];
   priceNote?: string;
   fallbackPriceText?: string;
@@ -1280,6 +1337,7 @@ export interface IphoneBenefitCard {
   modalDetails?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   actionStyle: "modal" | "link";
   actionLabel: string;
   actionTo: string;
@@ -1300,6 +1358,7 @@ export interface IphoneEssentialCard {
   secondaryLinkTo?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1312,6 +1371,7 @@ export interface IphoneEcosystemItem {
   linkTo: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1418,6 +1478,7 @@ export interface WatchPageSection {
   desktopImage?: string;
   mobileImage?: string;
   imageAlt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   textAlignment?: "left" | "center" | "right";
   productIds?: string[];
@@ -1433,6 +1494,7 @@ export interface WatchChapterNavItem {
   badge?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   to: string;
   openCompareModal?: boolean;
   visible: boolean;
@@ -1457,6 +1519,7 @@ export interface WatchLineupCard {
   description: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   swatches?: WatchColorSwatch[];
   priceNote?: string;
   fallbackPriceText?: string;
@@ -1476,6 +1539,7 @@ export interface WatchBenefitCard {
   modalDetails?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   actionStyle: "modal" | "link";
   actionLabel: string;
   actionTo: string;
@@ -1496,6 +1560,7 @@ export interface WatchEssentialsBanner {
   secondaryTo?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface WatchEcosystemItem {
@@ -1506,6 +1571,7 @@ export interface WatchEcosystemItem {
   linkTo: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1599,6 +1665,7 @@ export interface AirpodsPageSection {
   description?: string;
   desktopImage?: string;
   imageAlt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   buttonLabel?: string;
   buttonDestination?: string;
@@ -1612,6 +1679,7 @@ export interface AirpodsChapterNavItem {
   badge?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   to: string;
   scrollTarget?: string;
   visible: boolean;
@@ -1629,6 +1697,7 @@ export interface AirpodsHeroShowcaseCard {
   fallbackPriceText?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   buyLabel: string;
   buyTo: string;
   learnMoreLabel: string;
@@ -1647,6 +1716,7 @@ export interface AirpodsCompareModel {
   fallbackPriceText?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   buyLabel: string;
   buyTo: string;
   learnMoreLabel: string;
@@ -1672,6 +1742,7 @@ export interface AirpodsFeatureCard {
   theme: "light" | "dark";
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1686,6 +1757,7 @@ export interface AirpodsAssuranceBanner {
   secondaryTo?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface AirpodsValueStripItem {
@@ -1766,6 +1838,7 @@ export interface AccessoriesPageSection {
   description?: string;
   desktopImage?: string;
   imageAlt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   buttonLabel?: string;
   buttonDestination?: string;
@@ -1778,6 +1851,7 @@ export interface AccessoriesCategoryNavItem {
   label: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   /** Optional bento tab id to focus & scroll to, otherwise navigates to `to` */
   bentoTabId?: string;
   to: string;
@@ -1795,6 +1869,7 @@ export interface AccessoriesHeroSlide {
   ctaTo: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   visible: boolean;
   order: number;
 }
@@ -1814,6 +1889,7 @@ export interface AccessoriesBentoItem {
   swatches?: Array<{ label: string; hex: string }>;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   to: string;
   ctaLabel?: string;
   visible: boolean;

@@ -466,6 +466,11 @@ export function IphonePageAdminEditor({
                       handleUpload(slide.id, f, slide.title, (url, alt) => patchSlide({ image: url, alt }))
                     }
                     onPickLibrary={onOpenMediaPicker}
+                    presentation={slide.imagePresentation}
+                    onPresentationChange={(next) => patchSlide({ imagePresentation: next })}
+                    presentationSlotId={`iphone-hero-${slide.id}`}
+                    presentationPreset="banner"
+                    defaultFit="cover"
                   />
                 </div>
               );
@@ -748,6 +753,11 @@ export function IphonePageAdminEditor({
                       handleUpload(card.id, f, card.title, (url, alt) => patchCard({ image: url, alt }))
                     }
                     onPickLibrary={onOpenMediaPicker}
+                    presentation={card.imagePresentation}
+                    onPresentationChange={(next) => patchCard({ imagePresentation: next })}
+                    presentationSlotId={`iphone-lineup-${card.id}`}
+                    presentationPreset="card"
+                    defaultFit="contain"
                   />
                 </div>
               );

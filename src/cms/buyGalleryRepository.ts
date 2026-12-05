@@ -10,6 +10,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 import { broadcastPublishedUpdate, subscribeToPublishedUpdates } from "../utils/imageVersioning";
 import type { Product, ProductImage } from "../types/product";
+import type { ImagePresentationConfig } from "./types";
 import { resolveColorGallery, type ColorGalleryImage } from "../utils/productColorGallery";
 import { buildColorVariantId, normalizeColorKey } from "../utils/variantSelection";
 import { localCatalogueImageBySlug } from "../utils/catalogueProductImages";
@@ -25,6 +26,7 @@ export interface BuyGalleryItem {
   isMain?: boolean;
   position: number;
   uploadedAt?: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface ProductBuyGallery {
@@ -278,20 +280,26 @@ export function getPublishedBuyGallerySync(slug: string, fallbackCandidates?: st
   }
   if (publishedCache[slug]) return publishedCache[slug];
 
-  // Check normalized slug (e.g. without "-inch-")
+  const isUkUsedSlug = (s: string) => /uk-?used/i.test(s);
+  const slugIsUkUsed = isUkUsedSlug(slug);
+
+  // Check normalized slug (e.g. without "-inch-") while strictly respecting Brand New vs UK Used isolation
   const normSlug = slug.replace(/-inch-/g, "-").toLowerCase();
   for (const [key, val] of Object.entries(publishedCache)) {
+    if (isUkUsedSlug(key) !== slugIsUkUsed) continue;
     if (key.replace(/-inch-/g, "-").toLowerCase() === normSlug) {
       return val;
     }
   }
 
-  // Check fallback candidates
+  // Check fallback candidates (strictly isolated so UK Used slugs never read Brand New galleries and vice versa)
   if (fallbackCandidates && fallbackCandidates.length > 0) {
     for (const cand of fallbackCandidates) {
+      if (isUkUsedSlug(cand) !== slugIsUkUsed) continue;
       if (publishedCache[cand]) return publishedCache[cand];
       const normCand = cand.replace(/-inch-/g, "-").toLowerCase();
       for (const [key, val] of Object.entries(publishedCache)) {
+        if (isUkUsedSlug(key) !== slugIsUkUsed) continue;
         if (key.replace(/-inch-/g, "-").toLowerCase() === normCand) {
           return val;
         }

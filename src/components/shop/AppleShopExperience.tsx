@@ -37,7 +37,6 @@ import {
   sortShopDevicesNewest,
 } from "../../catalog/shopClassification";
 import { getCardPriceDisplay } from "../../utils/productPricing";
-import { resolveColorOption } from "../../utils/productColors";
 import { getSelectableStorageOptions } from "../../utils/variantSelection";
 import { SEO } from "../SEO";
 import { attachDragAndResizeScroll } from "../../hooks/useHorizontalCarousel";
@@ -613,22 +612,6 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                         <ShoppingBag size={42} color="#a1a1a6" />
                       )}
                     </div>
-
-                    {fam.colors.length > 0 && (
-                      <div className="bsg-shop-swatches-row" aria-label={`Available finishes for ${fam.title}`}>
-                        {fam.colors.map((c) => {
-                          const opt = resolveColorOption(c);
-                          return (
-                            <span
-                              key={c}
-                              title={c}
-                              className="bsg-shop-swatch-dot"
-                              style={{ backgroundColor: opt.hex }}
-                            />
-                          );
-                        })}
-                      </div>
-                    )}
 
                     {fam.screenSizes.length > 0 && (
                       <div className="bsg-shop-size-pills">

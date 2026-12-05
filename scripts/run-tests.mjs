@@ -922,6 +922,93 @@ try {
   assert.equal(repairedHomeView.primary.to, "/learn-more/apple-home-view", "Repairs malformed Apple Home View Learn More route");
   assert.equal(repairedHomeView.secondary.to, "/pre-order?device=Apple%20HomeView", "Repairs malformed Apple Home View Buy route");
 
+  // Phase 1–4: Gallery simplification, card colour-dot removal, Brand New / UK Used isolation, Global Image Presentation & Apple Interactions
+  const swipeGallerySrc = await readFile(path.join(projectRoot, "src/components/buy/SwipeableProductGallery.tsx"), "utf8");
+  const buyPrimitivesSrc = await readFile(path.join(projectRoot, "src/components/buy/BuyPrimitives.tsx"), "utf8");
+  const deviceCfgSrc = await readFile(path.join(projectRoot, "src/components/buy/AppleDeviceConfigurator.tsx"), "utf8");
+  const pdpSrc = await readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8");
+  assert.match(swipeGallerySrc, /showThumbnails\s*=\s*false/, "SwipeableProductGallery hides thumbnail row by default");
+  assert.match(buyPrimitivesSrc, /showThumbnails\s*=\s*false/, "BuyLayout hides thumbnail row by default");
+  assert.match(deviceCfgSrc, /showThumbnails=\{false\}/, "AppleDeviceConfigurator hides thumbnail row underneath main product image");
+  assert.match(pdpSrc, /showThumbnails=\{false\}/, "ProductDetailsPage hides thumbnail row underneath main product image");
+
+  for (const [relPath, forbiddenClass] of [
+    ["src/components/shop/AppleShopExperience.tsx", "bsg-shop-swatch-dot"],
+    ["src/components/store/mac/MacPageRenderer.tsx", "mac-swatch-dot"],
+    ["src/components/store/ipad/IpadPageRenderer.tsx", "ipad-swatch-dot"],
+    ["src/components/store/iphone/IphonePageRenderer.tsx", "iphone-swatch-dot"],
+    ["src/components/store/watch/WatchPageRenderer.tsx", "watch-swatch-dot"],
+    ["src/components/store/accessories/AccessoriesPageRenderer.tsx", "acc-bento-swatches"],
+    ["src/components/store/StoreEditorialAndProductTiles.tsx", "store-recomm-swatch-dot"],
+  ]) {
+    const srcText = await readFile(path.join(projectRoot, relPath), "utf8");
+    assert.ok(!srcText.includes(forbiddenClass), `${relPath} omits small product-card colour dot indicator (${forbiddenClass})`);
+  }
+
+  // Phase 2: Brand New / UK Used condition isolation unit tests
+  const condIso = await bundle(path.join(projectRoot, "src/catalog/conditionIsolation.ts"), path.join(outdir, "condIso.mjs"));
+  const brandNewMac = {
+    id: "mac-bn-1",
+    slug: "macbook-air-m4",
+    name: "MacBook Air M4",
+    brand: "Apple",
+    category: "MacBooks",
+    model: "MacBook Air M4",
+    condition: "Brand New",
+    price: 18500,
+    stockQuantity: 5,
+    stockStatus: "In Stock",
+    storage: ["256GB", "512GB"],
+    colors: ["Sky Blue", "Midnight"],
+    images: [{ src: "/products/colors/macbook-air/sky-blue-open.webp", alt: "MacBook Air Sky Blue" }],
+    colorImages: { "Sky Blue": "/products/colors/macbook-air/sky-blue-open.webp" },
+    specifications: ["Apple M4 chip"],
+    specs: ["Apple M4 chip"],
+    tags: [],
+  };
+  assert.equal(condIso.getProductConditionLane(brandNewMac), "brand-new", "Brand New Mac classifies in brand-new lane");
+  const ukDraft = condIso.buildIsolatedCounterpartDraft(brandNewMac, "uk-used", [brandNewMac]);
+  assert.notEqual(ukDraft.id, brandNewMac.id, "Isolated UK Used counterpart gets a distinct product ID");
+  assert.notEqual(ukDraft.slug, brandNewMac.slug, "Isolated UK Used counterpart gets a distinct slug");
+  assert.equal(condIso.getProductConditionLane(ukDraft), "uk-used", "Counterpart classifies in uk-used lane");
+  assert.equal(ukDraft.price, 0, "Counterpart starts with independent price (0) and never shares Brand New price");
+  assert.equal(ukDraft.available, false, "Counterpart starts as private Draft until Admin sets price & publishes");
+  assert.equal(ukDraft.images.length, 0, "Counterpart starts with empty isolated gallery");
+  assert.deepEqual(ukDraft.colorImages, {}, "Counterpart starts with isolated colour-image map");
+  ukDraft.price = 12000;
+  ukDraft.stockQuantity = 2;
+  assert.equal(brandNewMac.price, 18500, "Mutating UK Used counterpart never alters Brand New price");
+  assert.equal(brandNewMac.stockQuantity, 5, "Mutating UK Used counterpart never alters Brand New stock");
+  const foundCounterpart = condIso.findConditionCounterpart(brandNewMac, [brandNewMac, ukDraft]);
+  assert.equal(foundCounterpart?.id, ukDraft.id, "Admin can cleanly find and switch between Brand New & UK Used counterparts");
+  const gradedSpecs = condIso.withConditionGradingNote(["Apple M4 chip"], "Grade A clean chassis");
+  assert.equal(condIso.getConditionGradingNote(gradedSpecs), "Grade A clean chassis", "Condition grading note round-trips cleanly");
+
+  // Phase 3: Global Image Presentation engine unit tests
+  const imgPres = await bundle(path.join(projectRoot, "src/cms/imagePresentation.ts"), path.join(outdir, "imgPres.mjs"));
+  assert.equal(imgPres.sanitizeImagePresentationForStorage({ desktopScale: 100, mobileScale: 100 }), undefined, "Default-only presentation strips cleanly to undefined");
+  assert.equal(imgPres.resolveImagePresentationStyle(undefined, { isMobile: false }), undefined, "Untouched presentation emits zero CSS overrides");
+  const deskStyle = imgPres.resolveImagePresentationStyle(
+    { desktopScale: 125, desktopWidthPct: 80, desktopMaxHeightPx: 420, mobileScale: 95, objectFit: "natural", aspectRatio: "16/9" },
+    { isMobile: false }
+  );
+  const mobStyle = imgPres.resolveImagePresentationStyle(
+    { desktopScale: 125, desktopWidthPct: 80, desktopMaxHeightPx: 420, mobileScale: 95, objectFit: "natural", aspectRatio: "16/9" },
+    { isMobile: true }
+  );
+  assert.equal(deskStyle?.objectFit, "none", "Object-fit 'natural' maps cleanly to CSS 'none'");
+  assert.equal(deskStyle?.width, "80%", "Desktop width % applied cleanly");
+  assert.equal(deskStyle?.maxHeight, "420px", "Desktop maxHeight px applied cleanly");
+  assert.equal(deskStyle?.aspectRatio, "16 / 9", "Aspect ratio applied cleanly");
+  assert.match(String(deskStyle?.transform || ""), /scale\(1\.25\)/, "Desktop scale applied cleanly");
+  assert.match(String(mobStyle?.transform || ""), /scale\(0\.95\)/, "Mobile scale applies independently from Desktop");
+
+  // Phase 4: Apple-inspired interactions & reduced motion verification
+  const appleIxCss = await readFile(path.join(projectRoot, "src/styles/apple-interactions.css"), "utf8");
+  assert.match(appleIxCss, /@media \(prefers-reduced-motion: reduce\)/, "Interactions respect prefers-reduced-motion");
+  assert.match(appleIxCss, /grid-template-rows:\s*0fr[\s\S]*grid-template-rows:\s*1fr/, "Smooth disclosure uses GPU-friendly grid-row transition");
+  assert.match(appleIxCss, /:focus-visible/, "Keyboard focus rings preserved in white-and-gold");
+
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
   await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);

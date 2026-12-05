@@ -48,6 +48,8 @@ import { productWhatsAppUrl } from "../../utils/whatsapp";
 import { ProductPromotionalBadge } from "../promotions/ProductPromotionalBadge";
 import { SEO } from "../SEO";
 import { SwipeableProductGallery } from "./SwipeableProductGallery";
+import { SmoothDisclosure } from "../ui/SmoothDisclosure";
+import { useScrollReveal } from "../../hooks/useScrollReveal";
 import { useBuyEntrySelection } from "./BuyPrimitives";
 import "../../styles/apple-shop-experience.css";
 import "../../styles/apple-configurator.css";
@@ -245,6 +247,7 @@ export function AppleDeviceConfigurator({
   const [tradeIn, setTradeIn] = useState(false);
   const [activeThumb, setActiveThumb] = useState(0);
   const [notice, setNotice] = useState("");
+  const accReveal = useScrollReveal<HTMLElement>();
 
   // Hydrate valid default selections whenever the active product changes
   useEffect(() => {
@@ -732,7 +735,7 @@ export function AppleDeviceConfigurator({
             activeIndex={activeThumb}
             onSelectIndex={setActiveThumb}
             productName={activeProduct.name}
-            showThumbnails={galleryImages.length > 1}
+            showThumbnails={false}
             enableZoom
             activeColorKey={colorVariantId}
             activeColorLabel={selectedColor || undefined}
@@ -1619,12 +1622,67 @@ export function AppleDeviceConfigurator({
               )}
             </div>
           </section>
+
+          {/* Apple-Style Smooth Expandable Specifications, Box & Warranty Disclosures */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid="cfg-disclosures">
+            {(activeProduct.specifications ?? activeProduct.specs ?? []).length > 0 && (
+              <SmoothDisclosure
+                title="Technical Specifications & Highlights"
+                subtitle={`${(activeProduct.specifications ?? activeProduct.specs ?? []).length} verified hardware details`}
+                testId="cfg-disclosure-specs"
+              >
+                <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
+                  {(activeProduct.specifications ?? activeProduct.specs ?? []).map((spec, idx) => (
+                    <li key={idx}>{spec}</li>
+                  ))}
+                </ul>
+              </SmoothDisclosure>
+            )}
+
+            <SmoothDisclosure
+              title={activeIsUkUsed ? "UK Used Inspection, Grading & Warranty" : "What's in the Box & Accra Delivery"}
+              subtitle={
+                activeIsUkUsed
+                  ? `${activeProduct.batteryHealth ? `Battery: ${activeProduct.batteryHealth} · ` : ""}Verified at Dome Pillar 2, Accra`
+                  : "Original retail box, Dome Pillar 2 pickup & same-day Accra delivery"
+              }
+              testId="cfg-disclosure-delivery"
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {activeProduct.warranty && (
+                  <p style={{ margin: 0 }}>
+                    <strong>Warranty:</strong> {activeProduct.warranty}
+                  </p>
+                )}
+                {activeIsUkUsed && activeProduct.batteryHealth && (
+                  <p style={{ margin: 0 }}>
+                    <strong>Battery Health:</strong> {activeProduct.batteryHealth}
+                  </p>
+                )}
+                {(activeProduct.includedItems ?? activeProduct.box ?? []).length > 0 && (
+                  <div>
+                    <strong>Included:</strong>{" "}
+                    {(activeProduct.includedItems ?? activeProduct.box ?? []).join(" · ")}
+                  </div>
+                )}
+                <p style={{ margin: 0 }}>
+                  <strong>Fulfilment:</strong>{" "}
+                  {activeProduct.deliveryInfo ||
+                    "Same-day courier across Accra or inspect in person at Buy & Sell GH, Dome Pillar 2."}
+                </p>
+              </div>
+            </SmoothDisclosure>
+          </div>
         </div>
       </main>
 
       {/* 4. Compatible Recommended Accessories */}
       {recommendedAccessories.length > 0 && (
-        <section className="bsg-cfg-acc-section" data-testid="cfg-recommended-accessories">
+        <section
+          ref={accReveal.ref}
+          className={`bsg-cfg-acc-section bsg-reveal ${accReveal.visible ? "is-visible" : ""}`}
+          data-testid="cfg-recommended-accessories"
+        >
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div>
               <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>

@@ -5,6 +5,7 @@ import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 export function StoreHelpCards({
   section,
@@ -14,6 +15,7 @@ export function StoreHelpCards({
   configOverride?: MainStoreConfig;
 }) {
   const { mainStore } = useCms();
+  const isMobile = useIsMobileViewport();
   const activeConfig = configOverride || mainStore;
   const helpCards = activeConfig?.helpCards?.length
     ? activeConfig.helpCards
@@ -62,7 +64,11 @@ export function StoreHelpCards({
                     alt={card.alt || card.title}
                     loading="eager"
                     decoding="sync"
-                    style={card.imagePosition ? { objectPosition: card.imagePosition } : undefined}
+                    style={resolveImagePresentationStyle(card.imagePresentation, {
+                      isMobile,
+                      defaultFit: "cover",
+                      baseStyle: card.imagePosition ? { objectPosition: card.imagePosition } : undefined,
+                    })}
                     className="store-help-card-img"
                   />
                 )}

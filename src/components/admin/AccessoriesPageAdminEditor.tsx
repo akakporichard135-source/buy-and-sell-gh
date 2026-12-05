@@ -233,6 +233,11 @@ export function AccessoriesPageAdminEditor({
                   onImageChange={(url, alt) => patch({ image: url, alt: alt ?? slide.alt })}
                   onUploadFile={(f) => handleUpload(slide.id, f, slide.title, (url, alt) => patch({ image: url, alt }))}
                   onPickLibrary={onOpenMediaPicker}
+                  presentation={slide.imagePresentation}
+                  onPresentationChange={(next) => patch({ imagePresentation: next })}
+                  presentationSlotId={`acc-slide-${slide.id}`}
+                  presentationPreset="banner"
+                  defaultFit="cover"
                 />
               </div>
             );
@@ -305,6 +310,11 @@ export function AccessoriesPageAdminEditor({
                     onImageChange={(url, alt) => patchItem({ image: url, alt: alt ?? item.alt })}
                     onUploadFile={(f) => handleUpload(item.id, f, item.title, (url, alt) => patchItem({ image: url, alt }))}
                     onPickLibrary={onOpenMediaPicker}
+                    presentation={item.imagePresentation}
+                    onPresentationChange={(next) => patchItem({ imagePresentation: next })}
+                    presentationSlotId={`acc-bento-${item.id}`}
+                    presentationPreset="card"
+                    defaultFit="contain"
                   />
                 </div>
               );

@@ -44,6 +44,15 @@ import {
 import { getBrandOptions } from "../../catalog/storefrontTaxonomy";
 import { getBuyConfigurationError, getProductPurchaseAction, withProductPurchaseAction, type ProductPurchaseAction } from "../../catalog/productPurchaseAction";
 import { getProductSectionFallback, uploadProductImage, upsertProductVariants } from "../../catalog/supabaseProductRepository";
+import {
+  buildIsolatedCounterpartDraft,
+  findConditionCounterpart,
+  getConditionGradingNote,
+  getProductConditionLane,
+  withConditionGradingNote,
+  withInventoryLaneTag,
+  type InventoryConditionLane,
+} from "../../catalog/conditionIsolation";
 import type { MainWebsiteSection, Product, ProductImage, ProductVariant } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import {
@@ -71,6 +80,8 @@ interface ProductFormState {
   model: string;
   generation: string;
   condition: Product["condition"];
+  inventoryLane: InventoryConditionLane;
+  conditionGradingNote: string;
   price: string;
   previousPrice: string;
   priceOnRequest: boolean;
@@ -110,6 +121,8 @@ export const productToForm = (product: Product): ProductFormState => ({
   model: product.model,
   generation: product.generation ?? "",
   condition: product.condition,
+  inventoryLane: getProductConditionLane(product),
+  conditionGradingNote: getConditionGradingNote(product.specifications ?? product.specs),
   price: String(product.price),
   previousPrice:
     product.previousPrice || product.oldPrice
@@ -169,6 +182,11 @@ export function AdminProductManager() {
   const [brand, setBrand] = useState("All");
   const [section, setSection] = useState("All");
   const [category, setCategory] = useState("All");
+  const [conditionLaneFilter, setConditionLaneFilter] = useState<"all" | InventoryConditionLane>(() => {
+    const laneParam = searchParams.get("lane");
+    if (laneParam === "brand-new" || laneParam === "uk-used") return laneParam;
+    return "all";
+  });
   const [condition, setCondition] = useState("All");
   const [stock, setStock] = useState(searchParams.get("stock") ?? "All");
   const [currentPage, setCurrentPage] = useState(1);
@@ -200,7 +218,7 @@ export function AdminProductManager() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [query, brand, section, category, condition, stock, statusTab]);
+  }, [query, brand, section, category, condition, conditionLaneFilter, stock, statusTab]);
 
   const [editing, setEditing] = useState<ProductFormState | null>(null);
   const [editorTab, setEditorTab] = useState<"details" | "buy-gallery">("details");
@@ -249,6 +267,8 @@ export function AdminProductManager() {
     const all = products.filter(
       (p) => !p.archived
     );
+    const brandNewTotal = all.filter((p) => getProductConditionLane(p) === "brand-new").length;
+    const ukUsedTotal = all.filter((p) => getProductConditionLane(p) === "uk-used").length;
 
     const inStock = published.filter(
       (p) => p.stockStatus === "In Stock" && p.stockQuantity > 0
@@ -269,6 +289,8 @@ export function AdminProductManager() {
 
     return {
       allTotal: all.length,
+      brandNewTotal,
+      ukUsedTotal,
       publishedTotal: published.length,
       draftsTotal: drafts.length,
       archivedTotal: archived.length,
@@ -311,11 +333,12 @@ export function AdminProductManager() {
         (brand === "All" || product.brand === brand) &&
         (section === "All" || (product.mainWebsiteSection ?? getProductSectionFallback(product)) === section) &&
         (category === "All" || product.category === category) &&
+        (conditionLaneFilter === "all" || getProductConditionLane(product) === conditionLaneFilter) &&
         (condition === "All" || product.condition === condition) &&
         (stock === "All" || product.stockStatus === stock)
       );
     });
-  }, [brand, section, category, condition, statusTab, products, query, stock]);
+  }, [brand, section, category, condition, conditionLaneFilter, statusTab, products, query, stock]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginatedProducts = useMemo(() => {
@@ -352,16 +375,44 @@ export function AdminProductManager() {
     };
   }, [editing?.id]);
 
-  const startAdd = () => {
+  const startAdd = (presetLane: InventoryConditionLane = "brand-new") => {
     setMessage("");
     setActionError("");
     setPublishedSuccessInfo(null);
     setEditorTab("details");
     const empty = createDraftProduct();
-    const draft = productToForm({ ...empty, available: true });
+    const isUk = presetLane === "uk-used";
+    const draft = productToForm({
+      ...empty,
+      condition: isUk ? "UK Used" : "Brand New",
+      batteryHealth: isUk ? "90%+ Verified in Accra" : "100% Factory Sealed",
+      warranty: isUk
+        ? "3-Month Buy & Sell GH Inspection Warranty"
+        : "1-Year Apple Limited Warranty",
+      tags: withInventoryLaneTag(empty.tags, presetLane),
+      available: true,
+    });
+    draft.inventoryLane = presetLane;
     draft.purchaseAction = "buy";
     setEditing(draft);
     setPendingEditorTarget(draft.id);
+  };
+
+  const startCreateCounterpart = (sourceProduct: Product, targetLane: InventoryConditionLane) => {
+    setMessage("");
+    setActionError("");
+    setPublishedSuccessInfo(null);
+    setEditorTab("details");
+    const draftProduct = buildIsolatedCounterpartDraft(sourceProduct, targetLane, products);
+    const formState = productToForm(draftProduct);
+    formState.inventoryLane = targetLane;
+    setEditing(formState);
+    setMessage(
+      `Created isolated ${targetLane === "uk-used" ? "UK Used" : "Brand New"} draft listing (${draftProduct.slug}). Set its independent price, stock, and gallery below — the original ${
+        targetLane === "uk-used" ? "Brand New" : "UK Used"
+      } listing remains untouched.`
+    );
+    setPendingEditorTarget(draftProduct.id);
   };
 
   const startEdit = (product: Product) => {
@@ -613,10 +664,24 @@ export function AdminProductManager() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button className="admin-btn admin-btn-primary" type="button" onClick={startAdd}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            className="admin-btn admin-btn-primary"
+            type="button"
+            data-testid="admin-add-brand-new-btn"
+            onClick={() => startAdd("brand-new")}
+          >
             <Plus size={16} />
-            <span>Add New Product</span>
+            <span>Add Brand New</span>
+          </button>
+          <button
+            className="admin-btn admin-btn-secondary border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
+            type="button"
+            data-testid="admin-add-uk-used-btn"
+            onClick={() => startAdd("uk-used")}
+          >
+            <Plus size={16} />
+            <span>Add UK Used</span>
           </button>
         </div>
       </div>
@@ -660,8 +725,9 @@ export function AdminProductManager() {
         </div>
       )}
 
-      {/* 2. Status Filter Tabs Bar */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80 w-fit">
+      {/* 2. Status & Independent Condition Lane Filter Bars */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80 w-fit">
         <button
           type="button"
           onClick={() => handleSelectStatusTab("all")}
@@ -733,6 +799,73 @@ export function AdminProductManager() {
             {storeCounts.archivedTotal}
           </span>
         </button>
+      </div>
+
+        {/* Dedicated Brand New vs UK Used Inventory Lane Switcher */}
+        <div
+          className="flex flex-wrap items-center gap-1.5 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-xs w-fit"
+          role="tablist"
+          aria-label="Filter inventory by Brand New or UK Used"
+          data-testid="admin-condition-lane-tabs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={conditionLaneFilter === "all"}
+            data-testid="admin-lane-tab-all"
+            onClick={() => setConditionLaneFilter("all")}
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+              conditionLaneFilter === "all"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+            }`}
+          >
+            <span>All Inventory</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+              conditionLaneFilter === "all" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
+            }`}>
+              {storeCounts.allTotal}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={conditionLaneFilter === "brand-new"}
+            data-testid="admin-lane-tab-brand-new"
+            onClick={() => setConditionLaneFilter("brand-new")}
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+              conditionLaneFilter === "brand-new"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "text-emerald-800 bg-emerald-50/60 hover:bg-emerald-100/70"
+            }`}
+          >
+            <span>Brand New</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+              conditionLaneFilter === "brand-new" ? "bg-white text-emerald-800" : "bg-emerald-100 text-emerald-800"
+            }`}>
+              {storeCounts.brandNewTotal}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={conditionLaneFilter === "uk-used"}
+            data-testid="admin-lane-tab-uk-used"
+            onClick={() => setConditionLaneFilter("uk-used")}
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+              conditionLaneFilter === "uk-used"
+                ? "bg-amber-600 text-white shadow-xs"
+                : "text-amber-900 bg-amber-50/70 hover:bg-amber-100/80"
+            }`}
+          >
+            <span>UK Used</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+              conditionLaneFilter === "uk-used" ? "bg-white text-amber-900" : "bg-amber-100 text-amber-900"
+            }`}>
+              {storeCounts.ukUsedTotal}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* 3. Filter & Search Toolbar */}
@@ -868,14 +1001,25 @@ export function AdminProductManager() {
           </button>
           <button
             type="button"
-            onClick={() => setCondition(condition === "UK Used" ? "All" : "UK Used")}
+            onClick={() => setConditionLaneFilter(conditionLaneFilter === "brand-new" ? "all" : "brand-new")}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
-              condition === "UK Used"
+              conditionLaneFilter === "brand-new"
+                ? "bg-emerald-700 text-white shadow-sm"
+                : "bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+            }`}
+          >
+            Brand New Only ({storeCounts.brandNewTotal})
+          </button>
+          <button
+            type="button"
+            onClick={() => setConditionLaneFilter(conditionLaneFilter === "uk-used" ? "all" : "uk-used")}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+              conditionLaneFilter === "uk-used"
                 ? "bg-amber-700 text-white shadow-sm"
                 : "bg-amber-50 text-amber-900 hover:bg-amber-100"
             }`}
           >
-            UK Used Only
+            UK Used Only ({storeCounts.ukUsedTotal})
           </button>
           <Link
             to="/admin/storefront?dept=shop-experience"
@@ -958,15 +1102,38 @@ export function AdminProductManager() {
                         </div>
                       </td>
                       <td>
-                        <span
-                          className={`admin-badge text-[0.7rem] ${
-                            product.condition.includes("Brand New")
-                              ? "admin-badge-emerald"
-                              : "admin-badge-amber"
-                          }`}
-                        >
-                          {product.condition}
-                        </span>
+                        {(() => {
+                          const lane = getProductConditionLane(product);
+                          const counterpart = findConditionCounterpart(product, products);
+                          return (
+                            <div className="flex flex-col gap-1 items-start">
+                              <span
+                                className={`admin-badge text-[0.7rem] font-bold ${
+                                  lane === "brand-new"
+                                    ? "admin-badge-emerald"
+                                    : "admin-badge-amber"
+                                }`}
+                              >
+                                {lane === "brand-new" ? "Brand New" : "UK Used"}
+                                {lane === "uk-used" && product.condition !== "UK Used" ? ` · ${product.condition}` : ""}
+                              </span>
+                              {lane === "uk-used" && product.batteryHealth && (
+                                <span className="text-[10px] text-amber-800 font-medium">
+                                  Battery: {product.batteryHealth}
+                                </span>
+                              )}
+                              {counterpart && (
+                                <button
+                                  type="button"
+                                  onClick={() => startEdit(counterpart)}
+                                  className="text-[10px] font-semibold text-slate-500 hover:text-slate-900 underline"
+                                >
+                                  ↔ Edit {lane === "brand-new" ? "UK Used" : "Brand New"}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="font-bold text-slate-900">
                         {product.priceOnRequest || product.price <= 0
@@ -1169,13 +1336,16 @@ export function AdminProductManager() {
                   <span className="admin-badge admin-badge-slate text-[0.68rem]">{product.category}</span>
                   <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap">({product.mainWebsiteSection ?? getProductSectionFallback(product)})</span>
                   <span
-                    className={`admin-badge text-[0.68rem] ${
-                      product.condition.includes("Brand New")
+                    className={`admin-badge text-[0.68rem] font-bold ${
+                      getProductConditionLane(product) === "brand-new"
                         ? "admin-badge-emerald"
                         : "admin-badge-amber"
                     }`}
                   >
-                    {product.condition}
+                    {getProductConditionLane(product) === "brand-new" ? "Brand New" : "UK Used"}
+                    {getProductConditionLane(product) === "uk-used" && product.condition !== "UK Used"
+                      ? ` · ${product.condition}`
+                      : ""}
                   </span>
                   <span
                     className={`admin-badge text-[0.68rem] ${
@@ -1420,6 +1590,69 @@ export function AdminProductManager() {
                 <span>Cancel</span>
               </button>
             </div>
+
+            {/* Condition Isolation & Brand New / UK Used Counterpart Bar */}
+            {(() => {
+              const currentDraftProduct = formToProduct(editing, products);
+              const isUkLane = editing.inventoryLane === "uk-used";
+              const counterpart = findConditionCounterpart(currentDraftProduct, products);
+              const oppositeLane: InventoryConditionLane = isUkLane ? "brand-new" : "uk-used";
+              return (
+                <div
+                  data-testid="admin-condition-isolation-bar"
+                  className={`px-6 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
+                    isUkLane
+                      ? "bg-amber-50/90 border-amber-200 text-amber-950"
+                      : "bg-emerald-50/80 border-emerald-200 text-emerald-950"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${
+                        isUkLane
+                          ? "bg-amber-600 text-white"
+                          : "bg-emerald-600 text-white"
+                      }`}
+                    >
+                      {isUkLane ? "UK Used Inventory" : "Brand New Inventory"}
+                    </span>
+                    <span className="text-[11px] font-medium">
+                      Isolated record (<code className="font-mono text-[10px] bg-white/80 px-1 py-0.5 rounded border border-black/10">{editing.slug || "new-draft"}</code>) — edits to price, stock, description, configurations, and galleries never affect {isUkLane ? "Brand New" : "UK Used"} inventory.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {counterpart ? (
+                      <button
+                        type="button"
+                        data-testid="admin-switch-counterpart-btn"
+                        onClick={() => {
+                          setEditing(productToForm(counterpart));
+                          setMessage(
+                            `Switched to independent ${
+                              oppositeLane === "uk-used" ? "UK Used" : "Brand New"
+                            } record (${counterpart.slug}).`
+                          );
+                        }}
+                        className="px-3 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-[11px] font-bold shadow-2xs transition"
+                      >
+                        Switch to {oppositeLane === "uk-used" ? "UK Used" : "Brand New"} Listing →
+                      </button>
+                    ) : (
+                      products.some((p) => p.id === editing.id) && (
+                        <button
+                          type="button"
+                          data-testid="admin-create-counterpart-btn"
+                          onClick={() => startCreateCounterpart(currentDraftProduct, oppositeLane)}
+                          className="px-3 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-[11px] font-bold shadow-2xs transition"
+                        >
+                          + Create Separate {oppositeLane === "uk-used" ? "UK Used" : "Brand New"} Listing
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Tabs Selector */}
             <div className="flex border-b border-slate-200 bg-slate-50/80 px-6 pt-1 gap-2 shrink-0">
@@ -1775,6 +2008,146 @@ function ProductForm({
               </span>
             </div>
           </button>
+        </div>
+      </div>
+
+      {/* Independent Brand New vs UK Used Condition & Grading Card */}
+      <div
+        data-testid="admin-condition-grading-card"
+        className={`p-4 rounded-xl border shadow-xs space-y-3.5 ${
+          form.inventoryLane === "uk-used"
+            ? "border-amber-200 bg-amber-50/40"
+            : "border-emerald-200 bg-emerald-50/35"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+            <ShieldCheck size={14} className={form.inventoryLane === "uk-used" ? "text-amber-600" : "text-emerald-600"} />
+            <span>Condition Lane &amp; {form.inventoryLane === "uk-used" ? "UK Used Grading" : "Brand New Specification"}</span>
+          </span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+              form.inventoryLane === "uk-used"
+                ? "bg-amber-600 text-white"
+                : "bg-emerald-600 text-white"
+            }`}
+          >
+            {form.inventoryLane === "uk-used" ? "UK Used (Isolated)" : "Brand New (Isolated)"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <button
+            type="button"
+            data-testid="admin-form-lane-brand-new"
+            onClick={() =>
+              setForm({
+                ...form,
+                inventoryLane: "brand-new",
+                condition: form.condition === "UK Used" || form.condition === "Very Good" || form.condition === "Excellent"
+                  ? "Brand New"
+                  : form.condition,
+                warranty: form.warranty || "1-Year Apple Limited Warranty",
+              })
+            }
+            className={`p-3 rounded-xl border text-left transition ${
+              form.inventoryLane === "brand-new"
+                ? "border-emerald-600 bg-white ring-2 ring-emerald-500/20"
+                : "border-slate-200 bg-white/70 hover:bg-white text-slate-600"
+            }`}
+          >
+            <div className="font-bold text-slate-900">Brand New Inventory</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Factory sealed stock, independent Brand New pricing, stock, warranty &amp; studio colour galleries.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            data-testid="admin-form-lane-uk-used"
+            onClick={() =>
+              setForm({
+                ...form,
+                inventoryLane: "uk-used",
+                condition: form.condition === "Brand New" || form.condition === "To Confirm" ? "UK Used" : form.condition,
+                batteryHealth: form.batteryHealth || "90%+ Verified in Accra",
+                warranty: form.warranty || "3-Month Buy & Sell GH Inspection Warranty",
+              })
+            }
+            className={`p-3 rounded-xl border text-left transition ${
+              form.inventoryLane === "uk-used"
+                ? "border-amber-600 bg-white ring-2 ring-amber-500/20"
+                : "border-slate-200 bg-white/70 hover:bg-white text-slate-600"
+            }`}
+          >
+            <div className="font-bold text-slate-900">UK Used Inventory</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Inspected pre-owned stock with separate price, stock, cosmetic grade, battery health &amp; UK Used gallery.
+            </div>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs pt-1">
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              {form.inventoryLane === "uk-used" ? "UK Used Grade *" : "Brand New Status *"}
+            </label>
+            <select
+              data-testid="admin-form-condition-select"
+              value={form.condition}
+              onChange={(e) => {
+                const nextCond = e.target.value as Product["condition"];
+                const nextLane: InventoryConditionLane =
+                  nextCond === "UK Used" || nextCond === "Very Good" || nextCond === "Excellent"
+                    ? "uk-used"
+                    : form.inventoryLane;
+                setForm({ ...form, condition: nextCond, inventoryLane: nextLane });
+              }}
+              className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+            >
+              {productConditions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              {form.inventoryLane === "uk-used" ? "Battery Health & Inspection" : "Warranty Coverage"}
+            </label>
+            <input
+              data-testid="admin-form-battery-or-warranty"
+              value={form.inventoryLane === "uk-used" ? form.batteryHealth : form.warranty}
+              onChange={(e) =>
+                update(form.inventoryLane === "uk-used" ? "batteryHealth" : "warranty", e.target.value)
+              }
+              className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+              placeholder={
+                form.inventoryLane === "uk-used"
+                  ? "e.g. 92% · Original battery verified"
+                  : "e.g. 1-Year Apple Limited Warranty"
+              }
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              {form.inventoryLane === "uk-used" ? "Cosmetic & Grading Note" : "Seal / Box Note"}
+            </label>
+            <input
+              data-testid="admin-form-grading-note"
+              value={form.conditionGradingNote}
+              onChange={(e) => update("conditionGradingNote", e.target.value)}
+              className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+              placeholder={
+                form.inventoryLane === "uk-used"
+                  ? "e.g. Clean Grade A screen & frame, Face ID verified"
+                  : "e.g. Factory sealed retail box, unactivated"
+              }
+            />
+          </div>
         </div>
       </div>
 
@@ -2802,7 +3175,10 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
   const quantity = Math.max(0, Number(form.stockQuantity) || 0);
   const stockStatus =
     form.stockStatus === "Sold" ? "Sold" : quantity === 0 ? "Out of Stock" : form.stockStatus;
-  const specifications = withProductRam(textToList(form.specifications), form.ram);
+  const specifications = withConditionGradingNote(
+    withProductRam(textToList(form.specifications), form.ram),
+    form.conditionGradingNote
+  );
   const includedItems = textToList(form.includedItems);
   const validImages = form.images.filter((image) => image.src.trim());
   const selectedPrimaryImage = form.images[form.primaryImageIndex];
@@ -2813,7 +3189,10 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
 
   const generatedTokens = textToList(`${form.name},${form.model},${form.category},${form.storage},${form.colors}`);
   const existingTags = (existing?.tags ?? []).filter((tag) => !tag.startsWith("purchase-action:"));
-  const combinedTags = Array.from(new Set([...existingTags, ...generatedTokens]));
+  const combinedTags = withInventoryLaneTag(
+    Array.from(new Set([...existingTags, ...generatedTokens])),
+    form.inventoryLane
+  );
   const tags = withProductPurchaseAction(combinedTags, form.purchaseAction);
 
   return normalizeProduct({

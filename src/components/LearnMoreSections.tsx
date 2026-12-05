@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
+import { resolveImagePresentationStyle } from "../cms/imagePresentation";
 import type { LearnMoreSection, LearnMoreSectionItem } from "../cms/learnMoreRepository";
 import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
 import "../styles/learn-more-sections.css";
@@ -60,6 +61,17 @@ function SectionImage({
       ? section.mobilePosition
       : section.position || "center";
 
+  const imgStyle = resolveImagePresentationStyle(section.imagePresentation, {
+    isMobile,
+    defaultFit: section.fit || "contain",
+    defaultPosition: objectPos,
+    baseStyle: {
+      objectFit: section.fit || "contain",
+      objectPosition: objectPos,
+      ...(section.frameAspectRatio ? { aspectRatio: section.frameAspectRatio } : {}),
+    },
+  });
+
   const imgEl = resolvedMobile ? (
     <picture key={resolvedDesktop || resolvedMobile}>
       <source media="(max-width: 768px)" srcSet={resolvedMobile} />
@@ -68,11 +80,7 @@ function SectionImage({
         alt={alt}
         loading="lazy"
         decoding="async"
-        style={{
-          objectFit: section.fit || "contain",
-          objectPosition: objectPos,
-          aspectRatio: section.frameAspectRatio,
-        }}
+        style={imgStyle}
       />
     </picture>
   ) : (
@@ -82,11 +90,7 @@ function SectionImage({
       alt={alt}
       loading="lazy"
       decoding="async"
-      style={{
-        objectFit: section.fit || "contain",
-        objectPosition: objectPos,
-        aspectRatio: section.frameAspectRatio,
-      }}
+      style={imgStyle}
     />
   );
 

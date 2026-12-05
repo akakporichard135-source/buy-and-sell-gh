@@ -1,8 +1,12 @@
 import type { CSSProperties } from "react";
-import type { HomepageMediaFit, ResponsiveImageTransform } from "./types";
+import type {
+  HomepageMediaFit,
+  ImagePresentationConfig,
+  ResponsiveImageTransform,
+} from "./types";
 
 export const HERO_IMAGE_SCALE_MIN = 50;
-export const HERO_IMAGE_SCALE_MAX = 160;
+export const HERO_IMAGE_SCALE_MAX = 180;
 export const HERO_IMAGE_SCALE_DEFAULT = 100;
 
 export const HERO_IMAGE_OFFSET_MIN = -45;
@@ -182,13 +186,24 @@ export interface ResolvedHeroImagePresentation {
  *   transform properties so existing campaigns render identically to before.
  */
 export function resolveHeroImagePresentationStyle(params: {
-  transform?: ResponsiveImageTransform | null;
+  transform?: ImagePresentationConfig | ResponsiveImageTransform | null;
   isMobile: boolean;
   mediaFit?: HomepageMediaFit;
   mediaPosition?: string;
   mixBlendMode?: "normal" | "multiply";
 }): ResolvedHeroImagePresentation {
-  const mediaFit: HomepageMediaFit = params.mediaFit === "cover" ? "cover" : "contain";
+  const ext = (params.transform || {}) as ImagePresentationConfig;
+  const resolvedObjectFit =
+    ext.objectFit === "natural"
+      ? "none"
+      : ext.objectFit === "cover"
+      ? "cover"
+      : ext.objectFit === "contain"
+      ? "contain"
+      : params.mediaFit === "cover"
+      ? "cover"
+      : "contain";
+  const mediaFit: HomepageMediaFit = resolvedObjectFit === "cover" ? "cover" : "contain";
   const anchor = resolveAnchorCoords(
     params.mediaPosition || (mediaFit === "cover" ? "center" : "bottom")
   );
@@ -197,16 +212,26 @@ export function resolveHeroImagePresentationStyle(params: {
   const scale = params.isMobile ? normalized.mobileScale : normalized.desktopScale;
   const offsetX = params.isMobile ? normalized.mobileOffsetX : normalized.desktopOffsetX;
   const offsetY = params.isMobile ? normalized.mobileOffsetY : normalized.desktopOffsetY;
+  const widthPct = params.isMobile ? ext.mobileWidthPct : ext.desktopWidthPct;
+  const maxHeightPx = params.isMobile ? ext.mobileMaxHeightPx : ext.desktopMaxHeightPx;
+  const aspectRatio = ext.aspectRatio && ext.aspectRatio !== "auto" ? ext.aspectRatio.replace("/", " / ") : undefined;
 
   const isCustomized =
     scale !== HERO_IMAGE_SCALE_DEFAULT ||
     offsetX !== HERO_IMAGE_OFFSET_DEFAULT ||
-    offsetY !== HERO_IMAGE_OFFSET_DEFAULT;
+    offsetY !== HERO_IMAGE_OFFSET_DEFAULT ||
+    Boolean(widthPct) ||
+    Boolean(maxHeightPx) ||
+    Boolean(ext.objectFit) ||
+    Boolean(aspectRatio);
 
   const baseStyle: CSSProperties = {
-    objectFit: mediaFit,
+    objectFit: resolvedObjectFit,
     objectPosition: anchor.css,
     ...(params.mixBlendMode ? { mixBlendMode: params.mixBlendMode } : {}),
+    ...(widthPct ? { width: `${widthPct}%`, marginInline: "auto" } : {}),
+    ...(maxHeightPx ? { maxHeight: `${maxHeightPx}px` } : {}),
+    ...(aspectRatio ? { aspectRatio } : {}),
   };
 
   if (!isCustomized) {

@@ -38,6 +38,7 @@ import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
 import { getCardPriceDisplay } from "../../utils/productPricing";
 import { AdminMediaLibrary } from "../../pages/admin/AdminMediaLibrary";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 import { StorePageRenderer } from "../store/StorePageRenderer";
 import { ProductFamilyStripEditor } from "./ProductFamilyStripEditor";
 import type { MainStoreSubTabKey } from "./StoreVisualShelfEditors";
@@ -1411,6 +1412,17 @@ export function StorePageSectionBuilder({
                   }
                   placeholder="Or paste approved image URL..."
                   className="admin-input w-full text-xs font-mono"
+                />
+                <AdminImagePresentationControls
+                  slotId={`store-section-${editingSection.id}`}
+                  imageUrl={editingSection.desktopImage || editingSection.mobileImage}
+                  value={editingSection.imagePresentation}
+                  preset="banner"
+                  defaultFit={editingSection.layoutStyle === "full-bleed" ? "cover" : "contain"}
+                  label="Banner Image Scale, Size & Fit"
+                  onChange={(nextPres) =>
+                    updateSingleSection(editingSection.id, { imagePresentation: nextPres })
+                  }
                 />
               </div>
 

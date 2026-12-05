@@ -11,6 +11,7 @@ import {
   resolveUnifiedCampaignVideoMedia,
 } from "../cms/homepageBuilderUtils";
 import { resolveHeroImagePresentationStyle } from "../cms/heroImageTransform";
+import { resolveImagePresentationStyle } from "../cms/imagePresentation";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
@@ -883,6 +884,14 @@ function ProductTile({ campaign }: { campaign: Campaign }) {
       ? campaign.deviceName.trim()
       : "");
 
+  const tilePresentation = resolveHeroImagePresentationStyle({
+    transform: campaign.imageTransform,
+    isMobile,
+    mediaFit,
+    mediaPosition: campaign.mediaPosition,
+    mixBlendMode,
+  });
+
   const imageFallback = resolvedMobile ? (
     <picture key={`${campaign.id}-${resolvedDesktop}-${resolvedMobile}`} className="home-ref-hero-picture">
       <source media="(max-width: 768px)" srcSet={resolvedMobile} />
@@ -890,11 +899,7 @@ function ProductTile({ campaign }: { campaign: Campaign }) {
         className="home-ref-tile-image"
         src={resolvedDesktop || activePosterSrc}
         alt={campaign.alt || headingText}
-        style={{
-          objectFit: mediaFit,
-          objectPosition,
-          mixBlendMode,
-        }}
+        style={tilePresentation.style}
         loading="lazy"
         decoding="async"
       />
@@ -905,11 +910,7 @@ function ProductTile({ campaign }: { campaign: Campaign }) {
       className="home-ref-tile-image"
       src={resolvedDesktop || activePosterSrc}
       alt={campaign.alt || headingText}
-      style={{
-        objectFit: mediaFit,
-        objectPosition,
-        mixBlendMode,
-      }}
+      style={tilePresentation.style}
       loading="lazy"
       decoding="async"
     />
@@ -1187,11 +1188,16 @@ function CustomHomepageSectionView({ section }: { section: CustomHomepageSection
   );
 }
 
-function ServiceFlyerCard({ flyer }: { flyer: Pick<ServiceFlyer, "title" | "image" | "alt" | "to" | "backgroundColor"> }) {
+function ServiceFlyerCard({ flyer }: { flyer: Pick<ServiceFlyer, "title" | "image" | "alt" | "to" | "backgroundColor" | "imagePresentation"> }) {
   const { resolvedUrl } = useResolvedMediaUrl(flyer.image);
+  const isMobile = useResponsiveMobileFlag(768);
   const src = resolvedUrl || flyer.image;
   const isLocalPublicPng = !src.startsWith("blob:") && src.endsWith(".png") && !src.startsWith("http");
   const webpSrc = isLocalPublicPng ? src.replace(/\.png$/, ".webp") : src;
+  const flyerStyle = resolveImagePresentationStyle(flyer.imagePresentation, {
+    isMobile,
+    defaultFit: "cover",
+  });
   return (
     <Link
       className="home-ref-service-card"
@@ -1201,7 +1207,7 @@ function ServiceFlyerCard({ flyer }: { flyer: Pick<ServiceFlyer, "title" | "imag
     >
       <picture>
         {webpSrc !== src ? <source type="image/webp" srcSet={webpSrc} /> : null}
-        <img src={src} alt={flyer.alt} width={1024} height={1536} loading="eager" decoding="async" />
+        <img src={src} alt={flyer.alt} style={flyerStyle} width={1024} height={1536} loading="eager" decoding="async" />
       </picture>
     </Link>
   );
