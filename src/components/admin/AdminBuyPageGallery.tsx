@@ -1441,7 +1441,8 @@ export function AdminBuyPageGallery({
                 value={itemToEdit.imagePresentation}
                 preset="product"
                 defaultFit="contain"
-                label="Product Image Scale, Fit & Position"
+                sectionBackground="#f5f5f7"
+                label="Product Image Scale, Framing & Background"
                 onChange={(nextPres) =>
                   setItemToEdit({ ...itemToEdit, imagePresentation: nextPres })
                 }

@@ -61,9 +61,11 @@ import type {
   HomepageMediaMode,
   HomepagePromoPanel,
   HomepageSection,
+  ImagePresentationConfig,
   MediaItem,
   Tone,
 } from "../../cms/types";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 import { isProductImageEligible, resolveProductImage } from "../../utils/productImages";
 import { isAdminHostname } from "../../config/adminHost";
 import { getCardPriceDisplay } from "../../utils/productPricing";
@@ -2204,6 +2206,7 @@ interface UnifiedMediaEditorPatch extends MediaSlotLike {
   imageAlt?: string;
   objectFit?: HomepageMediaFit;
   focalPoint?: HomepageMediaFocalPoint;
+  imageTransform?: ImagePresentationConfig;
 }
 
 function UnifiedMediaModeEditor({
@@ -2217,9 +2220,13 @@ function UnifiedMediaModeEditor({
 }: {
   title?: string;
   entity: MediaSlotLike & {
+    id?: string;
     imageAlt?: string;
     objectFit?: HomepageMediaFit;
     focalPoint?: HomepageMediaFocalPoint;
+    imageTransform?: ImagePresentationConfig;
+    backgroundColor?: string;
+    tone?: Tone;
   };
   defaultFocalPoint?: HomepageMediaFocalPoint;
   defaultObjectFit?: HomepageMediaFit;
@@ -2319,22 +2326,36 @@ function UnifiedMediaModeEditor({
       </div>
 
       {effectiveMode === "image" ? (
-        <div className="homepage-cms-media-grid">
-          <MediaSlotFieldCard
-            label="Desktop Image"
-            url={entity.desktopImage}
-            accept={SUPPORTED_IMAGE_ACCEPT}
-            onUpload={(f) => onUploadField("desktopImage", f)}
-            onOpenPicker={() => onOpenPickerField("desktopImage")}
-            onClear={() => onUpdate({ desktopImage: "" })}
-          />
-          <MediaSlotFieldCard
-            label="Mobile Image (Optional)"
-            url={entity.mobileImage}
-            accept={SUPPORTED_IMAGE_ACCEPT}
-            onUpload={(f) => onUploadField("mobileImage", f)}
-            onOpenPicker={() => onOpenPickerField("mobileImage")}
-            onClear={() => onUpdate({ mobileImage: "" })}
+        <div className="space-y-3">
+          <div className="homepage-cms-media-grid">
+            <MediaSlotFieldCard
+              label="Desktop Image"
+              url={entity.desktopImage}
+              accept={SUPPORTED_IMAGE_ACCEPT}
+              onUpload={(f) => onUploadField("desktopImage", f)}
+              onOpenPicker={() => onOpenPickerField("desktopImage")}
+              onClear={() => onUpdate({ desktopImage: "" })}
+            />
+            <MediaSlotFieldCard
+              label="Mobile Image (Optional)"
+              url={entity.mobileImage}
+              accept={SUPPORTED_IMAGE_ACCEPT}
+              onUpload={(f) => onUploadField("mobileImage", f)}
+              onOpenPicker={() => onOpenPickerField("mobileImage")}
+              onClear={() => onUpdate({ mobileImage: "" })}
+            />
+          </div>
+          <AdminImagePresentationControls
+            slotId={`modular-${entity.id || "slot"}`}
+            imageUrl={entity.desktopImage || entity.mobileImage}
+            value={entity.imageTransform}
+            preset="hero"
+            defaultFit={entity.objectFit || defaultObjectFit}
+            sectionBackground={
+              entity.backgroundColor || (entity.tone === "dark" ? "#000000" : "#f5f5f7")
+            }
+            label="Image Scale, Framing & Frame Background"
+            onChange={(nextPres) => onUpdate({ imageTransform: nextPres })}
           />
         </div>
       ) : (

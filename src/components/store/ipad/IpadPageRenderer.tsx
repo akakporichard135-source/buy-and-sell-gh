@@ -2,7 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Plus, ShoppingBag, X } from "lu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultIpadPageConfig } from "../../../cms/ipadPageDefaults";
 import type {
   IpadBenefitCard,
@@ -45,6 +45,7 @@ function SmartLink({
   onClick,
   ariaLabel,
   dataTestId,
+  style,
 }: {
   to: string;
   isExternal?: boolean;
@@ -53,6 +54,7 @@ function SmartLink({
   onClick?: (e: React.MouseEvent) => void;
   ariaLabel?: string;
   dataTestId?: string;
+  style?: React.CSSProperties;
 }) {
   const cleanTo = (to || "/ipad").trim();
   const external = isExternal || /^https?:\/\//i.test(cleanTo);
@@ -63,6 +65,7 @@ function SmartLink({
         target="_blank"
         rel="noopener noreferrer"
         className={className}
+        style={style}
         aria-label={ariaLabel}
         data-testid={dataTestId}
         onClick={onClick}
@@ -76,6 +79,7 @@ function SmartLink({
       <a
         href={cleanTo}
         className={className}
+        style={style}
         aria-label={ariaLabel}
         data-testid={dataTestId}
         onClick={(e) => {
@@ -93,6 +97,7 @@ function SmartLink({
     <Link
       to={cleanTo}
       className={className}
+      style={style}
       aria-label={ariaLabel}
       data-testid={dataTestId}
       onClick={onClick}
@@ -289,6 +294,9 @@ export function IpadPageRenderer({
           to={buyDest}
           className={`ipad-lineup-tile-link ${toneClass}`}
           ariaLabel={`${card.title} — ${buyText}`}
+          style={resolveImageFrameStyle(card.imagePresentation, {
+            isMobile: isMobileViewport,
+          })}
         >
           <img
             src={card.image}

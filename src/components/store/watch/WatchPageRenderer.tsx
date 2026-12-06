@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, ShoppingBag, X } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultWatchPageConfig } from "../../../cms/watchPageDefaults";
 import type { WatchBenefitCard, WatchPageConfig, WatchPageSection } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
@@ -266,6 +266,9 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                         to={card.buyTo}
                         className={`watch-lineup-tile tone-${card.tileTone}`}
                         aria-label={`View ${card.title}`}
+                        style={resolveImageFrameStyle(card.imagePresentation, {
+                          isMobile: isMobileViewport,
+                        })}
                       >
                         <img
                           src={card.image}

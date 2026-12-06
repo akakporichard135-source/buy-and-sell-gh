@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
 
@@ -75,7 +75,10 @@ export function StoreProductFamilyStrip({
         <div ref={railRef} className="store-family-strip-rail">
           {productFamilies.map((family) => (
             <Link key={family.id} to={family.path} className="store-family-item">
-              <span className="store-family-img-wrap">
+              <span
+                className="store-family-img-wrap"
+                style={resolveImageFrameStyle(family.imagePresentation, { isMobile })}
+              >
                 <img
                   src={family.image}
                   alt={family.alt}

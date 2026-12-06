@@ -5,7 +5,7 @@ import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 export function StoreHelpCards({
   section,
@@ -57,7 +57,10 @@ export function StoreHelpCards({
                 {card.subtitle && <p className="store-help-card-copy">{card.subtitle}</p>}
               </div>
 
-              <div className="store-help-card-media">
+              <div
+                className="store-help-card-media"
+                style={resolveImageFrameStyle(card.imagePresentation, { isMobile })}
+              >
                 {card.image && (
                   <img
                     src={card.image}

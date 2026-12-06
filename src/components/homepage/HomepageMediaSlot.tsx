@@ -252,7 +252,11 @@ export const HomepageMediaSlot: React.FC<HomepageMediaSlotProps> = ({
           </button>
         </div>
       ) : hasImage ? (
-        <picture className="apple-media-slot__picture">
+        <picture
+          className="apple-media-slot__picture"
+          data-image-frame-bg={imagePresentation.frameStyle ? "custom" : undefined}
+          style={imagePresentation.frameStyle}
+        >
           {!fallbackPosterForBrokenVideo && resolvedMobile ? (
             <source media="(max-width: 734px)" srcSet={resolvedMobile} />
           ) : null}

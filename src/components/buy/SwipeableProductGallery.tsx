@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Maximize2, X } from "lucide-react";
 import type { ImagePresentationConfig } from "../../cms/types";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 export interface SwipeableGalleryImage {
   src: string;
@@ -278,6 +278,9 @@ export function SwipeableProductGallery({
               key={`${img.src}-${idx}`}
               className="apple-buy-swipe-slide"
               aria-hidden={idx !== safeIndex}
+              style={resolveImageFrameStyle(img.imagePresentation, {
+                isMobile: isMobileViewport,
+              })}
             >
               <img
                 src={img.src}

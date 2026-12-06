@@ -4,6 +4,13 @@ import type {
   ImagePresentationConfig,
   ResponsiveImageTransform,
 } from "./types";
+import {
+  getEffectiveFrameBackgroundForViewport,
+  hasCustomImageFrameBackground,
+  resolveImageFrameAlignment,
+  resolveImageFrameStyle,
+  sanitizeImagePresentationForStorage,
+} from "./imagePresentation";
 
 export const HERO_IMAGE_SCALE_MIN = 50;
 export const HERO_IMAGE_SCALE_MAX = 180;
@@ -96,51 +103,76 @@ export function hasCustomHeroImageTransform(
 }
 
 /**
- * Strips default-only transform payloads down to `undefined` so existing untouched
- * campaigns remain byte-clean and backward-compatible in Supabase JSONB storage.
+ * Preserves ALL ImagePresentationConfig properties (scale, offset, dimensions, objectFit,
+ * aspectRatio, and desktop/mobile frame background, gradient, padding & alignment) while
+ * stripping default-only payloads down to `undefined` for byte-clean Supabase JSONB storage.
  */
 export function sanitizeHeroImageTransformForStorage(
-  raw?: ResponsiveImageTransform | null
-): ResponsiveImageTransform | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const normalized = normalizeHeroImageTransform(raw);
-  if (!hasCustomHeroImageTransform(normalized, "any")) {
-    return undefined;
-  }
-  return normalized;
+  raw?: ImagePresentationConfig | ResponsiveImageTransform | null
+): ImagePresentationConfig | undefined {
+  return sanitizeImagePresentationForStorage(raw as ImagePresentationConfig | null | undefined);
 }
 
 export function resetHeroImageTransformViewport(
-  raw: ResponsiveImageTransform | null | undefined,
+  raw: ImagePresentationConfig | ResponsiveImageTransform | null | undefined,
   viewport: "desktop" | "mobile" | "all"
-): ResponsiveImageTransform | undefined {
+): ImagePresentationConfig | undefined {
   if (viewport === "all") return undefined;
+  const ext = (raw || {}) as ImagePresentationConfig;
   const current = normalizeHeroImageTransform(raw);
   if (viewport === "desktop") {
-    return sanitizeHeroImageTransformForStorage({
+    return sanitizeImagePresentationForStorage({
+      ...ext,
       ...current,
       desktopScale: HERO_IMAGE_SCALE_DEFAULT,
       desktopOffsetX: HERO_IMAGE_OFFSET_DEFAULT,
       desktopOffsetY: HERO_IMAGE_OFFSET_DEFAULT,
+      desktopWidthPct: undefined,
+      desktopMaxHeightPx: undefined,
+      backgroundMode: "inherit",
+      themeBackground: undefined,
+      backgroundColor: undefined,
+      backgroundGradient: undefined,
+      backgroundPaddingPx: undefined,
+      framePosition: undefined,
     });
   }
-  return sanitizeHeroImageTransformForStorage({
+  return sanitizeImagePresentationForStorage({
+    ...ext,
     ...current,
     mobileScale: HERO_IMAGE_SCALE_DEFAULT,
     mobileOffsetX: HERO_IMAGE_OFFSET_DEFAULT,
     mobileOffsetY: HERO_IMAGE_OFFSET_DEFAULT,
+    mobileWidthPct: undefined,
+    mobileMaxHeightPx: undefined,
+    mobileBackgroundMode: undefined,
+    mobileThemeBackground: undefined,
+    mobileBackgroundColor: undefined,
+    mobileBackgroundGradient: undefined,
+    mobileBackgroundPaddingPx: undefined,
+    mobileFramePosition: undefined,
   });
 }
 
 export function copyDesktopToMobileHeroTransform(
-  raw?: ResponsiveImageTransform | null
-): ResponsiveImageTransform | undefined {
+  raw?: ImagePresentationConfig | ResponsiveImageTransform | null
+): ImagePresentationConfig | undefined {
+  const ext = (raw || {}) as ImagePresentationConfig;
   const current = normalizeHeroImageTransform(raw);
-  return sanitizeHeroImageTransformForStorage({
+  return sanitizeImagePresentationForStorage({
+    ...ext,
     ...current,
     mobileScale: current.desktopScale,
     mobileOffsetX: current.desktopOffsetX,
     mobileOffsetY: current.desktopOffsetY,
+    mobileWidthPct: ext.desktopWidthPct,
+    mobileMaxHeightPx: ext.desktopMaxHeightPx,
+    mobileBackgroundMode: ext.backgroundMode,
+    mobileThemeBackground: ext.themeBackground,
+    mobileBackgroundColor: ext.backgroundColor,
+    mobileBackgroundGradient: ext.backgroundGradient,
+    mobileBackgroundPaddingPx: ext.backgroundPaddingPx,
+    mobileFramePosition: ext.framePosition,
   });
 }
 
@@ -158,6 +190,14 @@ export function resolveAnchorCoords(pos?: string): { x: number; y: number; css: 
     case "right":
     case "right center":
       return { x: 100, y: 50, css: "right center" };
+    case "left top":
+      return { x: 0, y: 0, css: "left top" };
+    case "right top":
+      return { x: 100, y: 0, css: "right top" };
+    case "left bottom":
+      return { x: 0, y: 100, css: "left bottom" };
+    case "right bottom":
+      return { x: 100, y: 100, css: "right bottom" };
     case "center":
     case "center center":
       return { x: 50, y: 50, css: "center center" };
@@ -168,6 +208,8 @@ export function resolveAnchorCoords(pos?: string): { x: number; y: number; css: 
 
 export interface ResolvedHeroImagePresentation {
   style: CSSProperties;
+  frameStyle?: CSSProperties;
+  hasCustomFrameBackground: boolean;
   scale: number;
   offsetX: number;
   offsetY: number;
@@ -204,8 +246,17 @@ export function resolveHeroImagePresentationStyle(params: {
       ? "cover"
       : "contain";
   const mediaFit: HomepageMediaFit = resolvedObjectFit === "cover" ? "cover" : "contain";
+  const effFrame = getEffectiveFrameBackgroundForViewport(ext, params.isMobile);
+  const frameStyle = resolveImageFrameStyle(ext, { isMobile: params.isMobile });
+  const hasCustomFrameBackground = hasCustomImageFrameBackground(
+    ext,
+    params.isMobile ? "mobile" : "desktop"
+  ) || Boolean(frameStyle);
+
   const anchor = resolveAnchorCoords(
-    params.mediaPosition || (mediaFit === "cover" ? "center" : "bottom")
+    effFrame.framePosition !== "center"
+      ? resolveImageFrameAlignment(effFrame.framePosition).objectPosition
+      : params.mediaPosition || (mediaFit === "cover" ? "center" : "bottom")
   );
   const normalized = normalizeHeroImageTransform(params.transform);
 
@@ -216,14 +267,18 @@ export function resolveHeroImagePresentationStyle(params: {
   const maxHeightPx = params.isMobile ? ext.mobileMaxHeightPx : ext.desktopMaxHeightPx;
   const aspectRatio = ext.aspectRatio && ext.aspectRatio !== "auto" ? ext.aspectRatio.replace("/", " / ") : undefined;
 
-  const isCustomized =
+  const hasTransformOnly =
     scale !== HERO_IMAGE_SCALE_DEFAULT ||
     offsetX !== HERO_IMAGE_OFFSET_DEFAULT ||
-    offsetY !== HERO_IMAGE_OFFSET_DEFAULT ||
+    offsetY !== HERO_IMAGE_OFFSET_DEFAULT;
+
+  const isCustomized =
+    hasTransformOnly ||
     Boolean(widthPct) ||
     Boolean(maxHeightPx) ||
     Boolean(ext.objectFit) ||
-    Boolean(aspectRatio);
+    Boolean(aspectRatio) ||
+    hasCustomFrameBackground;
 
   const baseStyle: CSSProperties = {
     objectFit: resolvedObjectFit,
@@ -234,13 +289,15 @@ export function resolveHeroImagePresentationStyle(params: {
     ...(aspectRatio ? { aspectRatio } : {}),
   };
 
-  if (!isCustomized) {
+  if (!hasTransformOnly) {
     return {
       style: baseStyle,
+      frameStyle,
+      hasCustomFrameBackground,
       scale,
       offsetX,
       offsetY,
-      isCustomized: false,
+      isCustomized,
     };
   }
 
@@ -261,6 +318,8 @@ export function resolveHeroImagePresentationStyle(params: {
             }
           : {}),
       },
+      frameStyle,
+      hasCustomFrameBackground,
       scale,
       offsetX,
       offsetY,
@@ -283,6 +342,8 @@ export function resolveHeroImagePresentationStyle(params: {
       transform: transformParts.join(" "),
       transformOrigin: anchor.css,
     },
+    frameStyle,
+    hasCustomFrameBackground,
     scale,
     offsetX,
     offsetY,

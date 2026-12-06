@@ -6,7 +6,7 @@ import { familyMatchesProduct, type ProductFamilyKey } from "../../catalog/produ
 import type { Product } from "../../types/product";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 const CATEGORY_ID_TO_FAMILY: Record<string, ProductFamilyKey> = {
   phones: "iphone",
@@ -77,7 +77,10 @@ export function StoreCategoryCards({
                 <p className="store-category-card-subtitle">{category.subtitle}</p>
               </div>
 
-              <div className="store-category-card-media">
+              <div
+                className="store-category-card-media"
+                style={resolveImageFrameStyle(category.imagePresentation, { isMobile })}
+              >
                 <img
                   src={category.image}
                   alt={category.alt}

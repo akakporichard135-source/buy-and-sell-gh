@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultIphonePageConfig } from "../../../cms/iphonePageDefaults";
 import type {
   IphoneBenefitCard,
@@ -348,7 +348,12 @@ export function IphonePageRenderer({
                   </div>
                 </div>
 
-                <div className="iphone-hero-stage-media">
+                <div
+                  className="iphone-hero-stage-media"
+                  style={resolveImageFrameStyle(activeSlide.imagePresentation, {
+                    isMobile: isMobileViewport,
+                  })}
+                >
                   <img
                     src={activeSlide.image}
                     alt={activeSlide.alt}
@@ -452,6 +457,9 @@ export function IphonePageRenderer({
                         to={card.buyTo}
                         className={`iphone-lineup-tile tone-${card.tileTone || "light"}`}
                         aria-label={`View ${card.title}`}
+                        style={resolveImageFrameStyle(card.imagePresentation, {
+                          isMobile: isMobileViewport,
+                        })}
                       >
                         <img
                           src={card.image}

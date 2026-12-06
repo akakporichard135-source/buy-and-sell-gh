@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultAccessoriesPageConfig } from "../../../cms/accessoriesPageDefaults";
 import type {
   AccessoriesPageConfig,
@@ -220,7 +220,12 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                   </Link>
                 </div>
 
-                <div className="acc-hero-slide-media">
+                <div
+                  className="acc-hero-slide-media"
+                  style={resolveImageFrameStyle(activeSlide.imagePresentation, {
+                    isMobile: isMobileViewport,
+                  })}
+                >
                   <img
                     src={activeSlide.image}
                     alt={activeSlide.alt}
@@ -366,6 +371,9 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                         to={item.to}
                         className="acc-bento-prod-media"
                         aria-label={`View ${item.title}`}
+                        style={resolveImageFrameStyle(item.imagePresentation, {
+                          isMobile: isMobileViewport,
+                        })}
                       >
                         <img
                           src={item.image}

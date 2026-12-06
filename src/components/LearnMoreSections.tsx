@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
-import { resolveImagePresentationStyle } from "../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle } from "../cms/imagePresentation";
 import type { LearnMoreSection, LearnMoreSectionItem } from "../cms/learnMoreRepository";
 import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
 import "../styles/learn-more-sections.css";
@@ -71,8 +71,9 @@ function SectionImage({
       ...(section.frameAspectRatio ? { aspectRatio: section.frameAspectRatio } : {}),
     },
   });
+  const frameStyle = resolveImageFrameStyle(section.imagePresentation, { isMobile });
 
-  const imgEl = resolvedMobile ? (
+  const rawImgEl = resolvedMobile ? (
     <picture key={resolvedDesktop || resolvedMobile}>
       <source media="(max-width: 768px)" srcSet={resolvedMobile} />
       <img
@@ -92,6 +93,18 @@ function SectionImage({
       decoding="async"
       style={imgStyle}
     />
+  );
+
+  const imgEl = frameStyle ? (
+    <div
+      className="w-full h-full overflow-hidden rounded-[inherit]"
+      data-image-frame-bg="custom"
+      style={frameStyle}
+    >
+      {rawImgEl}
+    </div>
+  ) : (
+    rawImgEl
   );
 
   if (caption) {

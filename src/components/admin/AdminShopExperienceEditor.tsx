@@ -48,6 +48,7 @@ import type {
 } from "../../cms/types";
 import type { MainWebsiteSection, Product } from "../../types/product";
 import { formatGhs } from "../../utils/format";
+import { resolveProductImage } from "../../utils/productImages";
 import { AppleShopExperience } from "../shop/AppleShopExperience";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
@@ -1862,6 +1863,31 @@ export function AdminShopExperienceEditor({
                   <X size={12} />
                 </button>
               </div>
+              {match && (
+                <div className="w-full pt-2 mt-1 border-t border-slate-200/70">
+                  <AdminImagePresentationControls
+                    slotId={`home-view-product-${slug}`}
+                    imageUrl={resolveProductImage(match)?.src || match.images?.[0]?.src}
+                    value={hv.productImagePresentations?.[slug]}
+                    preset="product"
+                    defaultFit="contain"
+                    sectionBackground="#fbfbfd"
+                    label="Card Image Scale, Framing & Background"
+                    onChange={(nextPres) => {
+                      const prevMap = { ...(hv.productImagePresentations || {}) };
+                      if (nextPres) {
+                        prevMap[slug] = nextPres;
+                      } else {
+                        delete prevMap[slug];
+                      }
+                      patchHomeView({
+                        productImagePresentations:
+                          Object.keys(prevMap).length > 0 ? prevMap : undefined,
+                      });
+                    }}
+                  />
+                </div>
+              )}
             </div>
           );
         };
@@ -2066,7 +2092,8 @@ export function AdminShopExperienceEditor({
                     value={hv.heroImagePresentation}
                     preset="hero"
                     defaultFit="contain"
-                    label="Apple Home View Hero Scale & Fit"
+                    sectionBackground="#fbfbfd"
+                    label="Apple Home View Hero Scale, Framing & Background"
                     onChange={(nextPres) => patchHomeView({ heroImagePresentation: nextPres })}
                   />
                 </div>

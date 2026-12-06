@@ -13,6 +13,7 @@ import { Link } from "react-router-dom";
 import type { EditorialImage, EditorialStory } from "../catalog/editorialStories";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
+import { resolveImageFrameStyle, resolveImagePresentationStyle } from "../cms/imagePresentation";
 import type { LearnMoreSection } from "../cms/learnMoreRepository";
 import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
 import { CinematicVideo } from "./CinematicVideo";
@@ -294,37 +295,69 @@ export function MinimalEditorialProductStory({
             )}
           </div>
         ) : resolvedHeroImg || resolvedHeroPoster ? (
-          resolvedHeroMobileImg ? (
-            <picture key={`${resolvedHeroImg}-${resolvedHeroMobileImg}`} className="minimal-editorial-hero-picture">
-              <source media="(max-width: 768px)" srcSet={resolvedHeroMobileImg} />
+          (() => {
+            const heroImgPres = resolveImagePresentationStyle(story.hero?.imagePresentation, {
+              isMobile,
+              defaultFit: story.hero?.fit || "contain",
+              defaultPosition: story.hero?.position || "center",
+              baseStyle: {
+                objectPosition: story.hero?.position || "center",
+                objectFit: story.hero?.fit || "contain",
+              },
+            });
+            const heroFrameStyle = resolveImageFrameStyle(story.hero?.imagePresentation, {
+              isMobile,
+            });
+            const rawHeroEl = resolvedHeroMobileImg ? (
+              <picture
+                key={`${resolvedHeroImg}-${resolvedHeroMobileImg}`}
+                className="minimal-editorial-hero-picture"
+              >
+                <source media="(max-width: 768px)" srcSet={resolvedHeroMobileImg} />
+                <img
+                  className={
+                    heroFrameStyle
+                      ? "w-full h-full max-w-full max-h-full"
+                      : `minimal-editorial-hero-image ${heroIsFullWidth ? "is-full-bleed" : ""}`
+                  }
+                  src={resolvedHeroImg || resolvedHeroPoster}
+                  alt={story.hero?.alt || story.name}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                  style={heroImgPres}
+                />
+              </picture>
+            ) : (
               <img
-                className={`minimal-editorial-hero-image ${heroIsFullWidth ? "is-full-bleed" : ""}`}
+                key={resolvedHeroImg || resolvedHeroPoster}
+                className={
+                  heroFrameStyle
+                    ? "w-full h-full max-w-full max-h-full"
+                    : `minimal-editorial-hero-image ${heroIsFullWidth ? "is-full-bleed" : ""}`
+                }
                 src={resolvedHeroImg || resolvedHeroPoster}
                 alt={story.hero?.alt || story.name}
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
-                style={{
-                  objectPosition: story.hero?.position || "center",
-                  objectFit: story.hero?.fit || "contain",
-                }}
+                style={heroImgPres}
               />
-            </picture>
-          ) : (
-            <img
-              key={resolvedHeroImg || resolvedHeroPoster}
-              className={`minimal-editorial-hero-image ${heroIsFullWidth ? "is-full-bleed" : ""}`}
-              src={resolvedHeroImg || resolvedHeroPoster}
-              alt={story.hero?.alt || story.name}
-              loading="eager"
-              fetchPriority="high"
-              decoding="async"
-              style={{
-                objectPosition: story.hero?.position || "center",
-                objectFit: story.hero?.fit || "contain",
-              }}
-            />
-          )
+            );
+            return heroFrameStyle ? (
+              <div
+                className={`minimal-editorial-hero-image overflow-hidden ${
+                  heroIsFullWidth ? "is-full-bleed" : ""
+                }`}
+                data-image-frame-bg="custom"
+                style={heroFrameStyle}
+              >
+                {rawHeroEl}
+              </div>
+            ) : (
+              rawHeroEl
+            );
+          })()
         ) : null}
       </section>
 

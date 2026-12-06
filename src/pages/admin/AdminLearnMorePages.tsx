@@ -2978,6 +2978,47 @@ export function AdminLearnMorePages() {
                           </div>
                         </div>
 
+                        <div style={{ marginTop: 12 }}>
+                          <AdminImagePresentationControls
+                            slotId={`learn-more-hero-${selectedSlug}`}
+                            imageUrl={getHeroImageSrc(workingContent)}
+                            value={
+                              workingContent.kind === "editorial"
+                                ? workingContent.story.hero?.imagePresentation
+                                : workingContent.heroPresentation
+                            }
+                            preset="hero"
+                            defaultFit={
+                              workingContent.kind === "editorial"
+                                ? workingContent.story.hero?.fit || "contain"
+                                : "contain"
+                            }
+                            sectionBackground={
+                              workingContent.kind === "editorial"
+                                ? workingContent.story.backgroundColor ||
+                                  (workingContent.story.heroTone === "ink"
+                                    ? "#000000"
+                                    : workingContent.story.heroTone === "plum"
+                                    ? "#1d1d1f"
+                                    : "#f5f5f7")
+                                : "#f5f5f7"
+                            }
+                            label="Hero Image Scale, Framing & Background"
+                            onChange={(nextPres) => {
+                              const next = clone(workingContent);
+                              if (next.kind === "editorial") {
+                                if (!next.story.hero) {
+                                  next.story.hero = { src: "", alt: "" };
+                                }
+                                next.story.hero.imagePresentation = nextPres;
+                              } else {
+                                next.heroPresentation = nextPres;
+                              }
+                              setWorkingContent(next);
+                            }}
+                          />
+                        </div>
+
                         {workingContent.kind === "editorial" && (
                           <div className="vlearn-grid-3" style={{ marginTop: 12 }}>
                             <div className="vlearn-form-group" style={{ marginBottom: 0 }}>
@@ -4042,7 +4083,16 @@ export function AdminLearnMorePages() {
                           value={activeSection.imagePresentation}
                           preset="editorial"
                           defaultFit={activeSection.fit || "contain"}
-                          label="Section Image Scale, Dimensions & Position"
+                          sectionBackground={
+                            activeSection.backgroundColor === "dark" || activeSection.tone === "dark"
+                              ? "#000000"
+                              : activeSection.backgroundColor === "soft-gray"
+                              ? "#f5f5f7"
+                              : activeSection.backgroundColor === "white"
+                              ? "#ffffff"
+                              : activeSection.backgroundColor || "#ffffff"
+                          }
+                          label="Section Image Scale, Framing & Background"
                           onChange={(nextPres) => {
                             const next = clone(workingContent);
                             const s = next.sections.find((sec) => sec.id === activeSection.id);
