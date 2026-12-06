@@ -758,9 +758,6 @@ export function slugifyCampaignIdentifier(text: string): string {
 export function deriveCampaignLearnMoreSlug(
   slot: Partial<HeroCampaign | PromoTile | CustomHomepageSection>
 ): string {
-  if (slot.learnMoreSlug?.trim()) {
-    return slugifyCampaignIdentifier(slot.learnMoreSlug.trim());
-  }
   const checkRoute = (to?: string): string | null => {
     const clean = (to || "").trim().split("?")[0];
     if (!clean) return null;
@@ -771,10 +768,22 @@ export function deriveCampaignLearnMoreSlug(
     );
     return match ? match[1].toLowerCase() : null;
   };
+  const explicitSlug = slot.learnMoreSlug?.trim()
+    ? slugifyCampaignIdentifier(slot.learnMoreSlug.trim())
+    : "";
+  const isGenericPlaceholderSlug =
+    !explicitSlug ||
+    explicitSlug === "featured-apple-device" ||
+    explicitSlug === "featured-campaign" ||
+    explicitSlug === "campaign";
   const fromPrimary = checkRoute(slot.primary?.to);
-  if (fromPrimary) return fromPrimary;
   const fromSecondary = checkRoute(slot.secondary?.to);
+  if (!isGenericPlaceholderSlug) {
+    return explicitSlug;
+  }
+  if (fromPrimary) return fromPrimary;
   if (fromSecondary) return fromSecondary;
+  if (explicitSlug) return explicitSlug;
   if (slot.productId?.trim()) {
     return slugifyCampaignIdentifier(slot.productId.trim());
   }
