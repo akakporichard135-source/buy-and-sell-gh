@@ -34,8 +34,9 @@ import {
   resolveShopProductGallery,
 } from "../../catalog/shopClassification";
 import { uploadUkUsedProductImage } from "../../catalog/supabaseProductRepository";
-import { defaultShopExperienceConfig } from "../../cms/shopExperienceDefaults";
+import { defaultHomeViewShopConfig, defaultShopExperienceConfig } from "../../cms/shopExperienceDefaults";
 import type {
+  HomeViewShopConfig,
   MediaItem,
   ShopCategoryExperienceConfig,
   ShopCategoryKey,
@@ -46,8 +47,9 @@ import type {
 import type { MainWebsiteSection, Product } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import { AppleShopExperience } from "../shop/AppleShopExperience";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
-export type ShopExperienceAdminSubTab = "uk-used" | "shop-hub" | "preview";
+export type ShopExperienceAdminSubTab = "uk-used" | "shop-hub" | "home-view" | "preview";
 
 interface AdminShopExperienceEditorProps {
   activeSubTab: ShopExperienceAdminSubTab;
@@ -724,6 +726,7 @@ export function AdminShopExperienceEditor({
             [
               { key: "uk-used", label: "UK Used Inventory & Photos" },
               { key: "shop-hub", label: "Shop Hub, Families & Accessories" },
+              { key: "home-view", label: "Apple Home View Buy Page" },
               { key: "preview", label: "Live Preview" },
             ] as Array<{ key: ShopExperienceAdminSubTab; label: string }>
           ).map((tab) => (
@@ -1715,7 +1718,304 @@ export function AdminShopExperienceEditor({
         </div>
       )}
 
-      {/* ===================== SUB-TAB 3: LIVE EMBEDDED PREVIEW ===================== */}
+      {/* ===================== SUB-TAB 3: APPLE HOME VIEW BUY PAGE CMS ===================== */}
+      {activeSubTab === "home-view" && (() => {
+        const hv: HomeViewShopConfig = {
+          ...defaultHomeViewShopConfig,
+          ...(config.homeViewShop || {}),
+        };
+        const patchHomeView = (partial: Partial<HomeViewShopConfig>) => {
+          onChange((prev) => ({
+            ...prev,
+            homeViewShop: {
+              ...defaultHomeViewShopConfig,
+              ...(prev.homeViewShop || {}),
+              ...partial,
+            },
+            hasDraft: true,
+            updatedAt: new Date().toISOString(),
+          }));
+        };
+        const toggleSlugInList = (
+          field: "dedicatedProductSlugs" | "ecosystemProductSlugs",
+          slug: string
+        ) => {
+          const current = hv[field] || [];
+          const exists = current.includes(slug);
+          patchHomeView({
+            [field]: exists ? current.filter((s) => s !== slug) : [...current, slug],
+          });
+        };
+        const nonArchived = products
+          .filter((p) => !p.archived)
+          .sort((a, b) => a.name.localeCompare(b.name));
+
+        return (
+          <div className="space-y-5" data-testid="admin-home-view-cms-editor">
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <h4 className="text-sm font-bold text-slate-900">
+                  Apple Home View Buy Page CMS (<code className="text-xs">/shop/buy-home-view</code>)
+                </h4>
+                <p className="text-xs text-slate-600">
+                  Manage the Apple Home View shopping experience, hero photography, availability notice, and product assignments. Use Save Draft or Publish Live above to apply changes.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href="/shop/buy-home-view"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Eye size={13} />
+                  <span>Open /shop/buy-home-view</span>
+                </a>
+                <a
+                  href="/learn-more/apple-home-view"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <span>View Learn More</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Hero Copy & Image */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+              <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Hero Presentation &amp; CTAs
+              </h5>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Eyebrow Label</label>
+                  <input
+                    type="text"
+                    value={hv.eyebrow}
+                    onChange={(e) => patchHomeView({ eyebrow: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Main Heading</label>
+                  <input
+                    type="text"
+                    value={hv.heading}
+                    onChange={(e) => patchHomeView({ heading: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">Subtitle</label>
+                  <textarea
+                    rows={2}
+                    value={hv.subtitle}
+                    onChange={(e) => patchHomeView({ subtitle: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Learn More Destination</label>
+                  <input
+                    type="text"
+                    value={hv.learnMoreTo}
+                    onChange={(e) => patchHomeView({ learnMoreTo: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Reserve / Pre-Order Destination</label>
+                  <input
+                    type="text"
+                    value={hv.reserveTo}
+                    onChange={(e) => patchHomeView({ reserveTo: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+                <div className="md:col-span-2 space-y-2">
+                  <label className="block font-bold text-slate-700">Hero Image URL</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={hv.heroImage}
+                      onChange={(e) => patchHomeView({ heroImage: e.target.value })}
+                      className="flex-1 min-w-[220px] p-2 rounded-lg border border-slate-200 bg-white font-mono text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenMediaPicker((item) =>
+                          patchHomeView({ heroImage: item.url, heroImageAlt: item.alt || hv.heroImageAlt })
+                        )
+                      }
+                      className="px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <ImageIcon size={13} />
+                      <span>Media Library</span>
+                    </button>
+                  </div>
+                  <AdminImagePresentationControls
+                    slotId="home-view-shop-hero"
+                    imageUrl={hv.heroImage}
+                    value={hv.heroImagePresentation}
+                    preset="hero"
+                    defaultFit="contain"
+                    label="Apple Home View Hero Scale & Fit"
+                    onChange={(nextPres) => patchHomeView({ heroImagePresentation: nextPres })}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Dedicated Smart Home Product Assignments */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h5 className="font-bold text-slate-900">
+                    1. Dedicated Apple Home View &amp; Smart Home Products ({hv.dedicatedProductSlugs.length} assigned)
+                  </h5>
+                  <p className="text-[11px] text-slate-500">
+                    Assign Apple HomeView, HomePod, Apple TV, or any smart-home product from your live catalogue. Products tagged <code>home-view-shop</code> also appear here automatically.
+                  </p>
+                </div>
+                <select
+                  aria-label="Assign product to Dedicated Smart Home shelf"
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) toggleSlugInList("dedicatedProductSlugs", e.target.value);
+                  }}
+                  className="p-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold max-w-xs"
+                >
+                  <option value="">+ Assign product from catalogue...</option>
+                  {nonArchived
+                    .filter((p) => !hv.dedicatedProductSlugs.includes(p.slug))
+                    .map((p) => (
+                      <option key={p.id} value={p.slug}>
+                        {p.name} ({p.available ? `Live · ${formatGhs(p.price)}` : "Draft"})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {hv.dedicatedProductSlugs.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {hv.dedicatedProductSlugs.map((slug) => {
+                    const match = products.find((p) => p.slug === slug);
+                    return (
+                      <span
+                        key={slug}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-950"
+                      >
+                        <span>{match ? match.name : slug}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleSlugInList("dedicatedProductSlugs", slug)}
+                          className="text-amber-700 hover:text-rose-700"
+                          aria-label={`Remove ${match ? match.name : slug}`}
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 italic">
+                  No dedicated smart-home SKUs assigned yet — the page shows the honest Availability &amp; Reservation card until you publish and assign smart-home hardware.
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Availability Notice Title</label>
+                  <input
+                    type="text"
+                    value={hv.availabilityNoticeTitle}
+                    onChange={(e) => patchHomeView({ availabilityNoticeTitle: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Availability Notice Copy</label>
+                  <input
+                    type="text"
+                    value={hv.availabilityNoticeBody}
+                    onChange={(e) => patchHomeView({ availabilityNoticeBody: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Ready-to-Buy Compatible Ecosystem Products */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h5 className="font-bold text-slate-900">
+                    2. Ready-to-Buy Apple Home Ecosystem Products ({hv.ecosystemProductSlugs.length} assigned)
+                  </h5>
+                  <p className="text-[11px] text-slate-500">
+                    Live in-stock Apple devices (Mac mini, iPad, AirPods, MagSafe chargers) customers can immediately configure or add to bag on <code>/shop/buy-home-view</code>.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={hv.showEcosystemSection}
+                      onChange={(e) => patchHomeView({ showEcosystemSection: e.target.checked })}
+                      className="rounded"
+                    />
+                    <span>Show section</span>
+                  </label>
+                  <select
+                    aria-label="Assign product to Apple Home Ecosystem shelf"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) toggleSlugInList("ecosystemProductSlugs", e.target.value);
+                    }}
+                    className="p-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold max-w-xs"
+                  >
+                    <option value="">+ Add ecosystem product...</option>
+                    {nonArchived
+                      .filter((p) => !hv.ecosystemProductSlugs.includes(p.slug))
+                      .map((p) => (
+                        <option key={p.id} value={p.slug}>
+                          {p.name} ({formatGhs(p.price)})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {hv.ecosystemProductSlugs.map((slug) => {
+                  const match = products.find((p) => p.slug === slug);
+                  return (
+                    <span
+                      key={slug}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-800"
+                    >
+                      <span>{match ? match.name : slug}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleSlugInList("ecosystemProductSlugs", slug)}
+                        className="text-slate-400 hover:text-rose-600"
+                        aria-label={`Remove ${match ? match.name : slug}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ===================== SUB-TAB 4: LIVE EMBEDDED PREVIEW ===================== */}
       {activeSubTab === "preview" && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
           <div className="flex items-center justify-between">

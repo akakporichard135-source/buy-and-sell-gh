@@ -45,6 +45,7 @@ interface AdminActionButtonsConfiguratorProps {
 
 const SHOP_DESTINATIONS: Array<{ label: string; to: string }> = [
   { label: "Buy & Sell GH Store (/store)", to: "/store" },
+  { label: "Shop Apple Home View (/shop/buy-home-view)", to: "/shop/buy-home-view" },
   { label: "Shop Mac (/shop/buy-mac)", to: "/shop/buy-mac" },
   { label: "Shop iPad (/shop/buy-ipad)", to: "/shop/buy-ipad" },
   { label: "Shop iPhone (/shop/buy-iphone)", to: "/shop/buy-iphone" },
@@ -370,9 +371,11 @@ export function AdminActionButtonsConfigurator({
                 className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
               >
                 <option value="">↳ Pick Product Buy Page...</option>
+                <option value="/shop/buy-home-view">
+                  Apple Home View — Smart Home Shop (/shop/buy-home-view)
+                </option>
                 {products
                   .filter((p) => !p.archived)
-                  .slice(0, 120)
                   .map((p) => (
                     <option key={p.id} value={productBuyPath(getProductFamily(p), p.slug)}>
                       {p.name} ({productBuyPath(getProductFamily(p), p.slug)})
@@ -494,9 +497,11 @@ export function AdminActionButtonsConfigurator({
                   className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
                 >
                   <option value="">↳ Pick Product Buy Page...</option>
+                  <option value="/shop/buy-home-view">
+                    Apple Home View — Smart Home Shop (/shop/buy-home-view)
+                  </option>
                   {products
                     .filter((p) => !p.archived)
-                    .slice(0, 120)
                     .map((p) => (
                       <option key={p.id} value={productBuyPath(getProductFamily(p), p.slug)}>
                         {p.name} ({productBuyPath(getProductFamily(p), p.slug)})

@@ -44,6 +44,9 @@ const ShopPage = lazy(() => import("./pages/ShopPage").then((module) => ({ defau
 const ShoppingInformationPage = lazy(() => import("./pages/ShoppingInformationPage").then((module) => ({ default: module.ShoppingInformationPage })));
 const MacLaunchPage = lazy(() => import("./pages/MacLaunchPage").then((module) => ({ default: module.MacLaunchPage })));
 const OffersPage = lazy(() => import("./pages/OffersPage").then((module) => ({ default: module.OffersPage })));
+const AppleHomeViewBuyPage = lazy(() =>
+  import("./pages/AppleHomeViewBuyPage").then((module) => ({ default: module.AppleHomeViewBuyPage }))
+);
 
 import { CmsProvider } from "./cms/CmsContext";
 
@@ -175,6 +178,9 @@ function PublicShell() {
           <Route path="/shop/buy-accessories" element={<ProductFamilyPage family="accessories" catalogMode />} />
           <Route path="/shop/buy-accessory" element={<Navigate to="/shop/buy-accessories" replace />} />
           <Route path="/shop/buy-accessory/:slug" element={<ProductBuyPage family="accessories" />} />
+          <Route path="/shop/buy-home-view" element={<AppleHomeViewBuyPage />} />
+          <Route path="/buy-home-view" element={<Navigate to="/shop/buy-home-view" replace />} />
+          <Route path="/shop/home-view" element={<Navigate to="/shop/buy-home-view" replace />} />
           <Route path="/iphones" element={<Navigate to="/iphone" replace />} />
           <Route path="/macbooks" element={<Navigate to="/mac" replace />} />
           <Route path="/ipads" element={<Navigate to="/ipad" replace />} />

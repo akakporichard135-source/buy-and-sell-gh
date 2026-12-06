@@ -1,6 +1,77 @@
-import type { ShopExperienceConfig } from "./types";
+import type { HomeViewShopConfig, ShopExperienceConfig } from "./types";
 
 export const CURRENT_SHOP_EXPERIENCE_VERSION = 1;
+
+export const defaultHomeViewShopConfig: HomeViewShopConfig = {
+  eyebrow: "APPLE HOME VIEW · SMART HOME",
+  heading: "Shop Apple Home View",
+  subtitle:
+    "Bring your smart home into view. Shop genuine Apple Home-ready devices in stock in Accra or reserve Apple HomeView directly with Buy & Sell GH.",
+  promoRibbonText:
+    "Looking for Apple HomeView or HomePod in Ghana? Reserve directly at Dome Pillar 2 or shop ready-to-deliver Apple Home ecosystem devices below.",
+  promoRibbonLinkLabel: "Learn more about Apple Home View",
+  promoRibbonLinkTo: "/learn-more/apple-home-view",
+  heroImage:
+    "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/homepage/images/2240bb22-983d-419e-9998-2fba4b2a8904-screenshot-2026-11-20-at-9-33-02-pm.png",
+  heroImageAlt: "Apple Home View smart home display on domed aluminum base",
+  learnMoreLabel: "Learn more",
+  learnMoreTo: "/learn-more/apple-home-view",
+  reserveLabel: "Reserve Apple Home View",
+  reserveTo: "/pre-order?device=Apple%20HomeView",
+  availabilityNoticeTitle: "Apple Home View & Dedicated Smart Home Hardware",
+  availabilityNoticeBody:
+    "When dedicated Apple Home View, HomePod, or Apple TV units arrive in our Accra showroom, they appear here automatically with live GH₵ pricing and stock. Until then, reserve your unit directly with our team or shop compatible Apple Home ecosystem products ready for immediate checkout below.",
+  dedicatedSectionTitle: "Apple Home View & Smart Home.",
+  dedicatedSectionSubtitle: "Dedicated Apple smart-home hardware assigned in Admin.",
+  dedicatedProductSlugs: [],
+  ecosystemSectionTitle: "Ready for your Apple Home today.",
+  ecosystemSectionSubtitle:
+    "Genuine Apple devices in stock right now — add straight to your bag or configure every option.",
+  ecosystemProductSlugs: [
+    "mac-mini",
+    "ipad-air",
+    "ipad-pro",
+    "airpods-pro-3",
+    "airpods-pro",
+    "apple-magsafe-charger",
+    "apple-20w-usb-c-power-adapter",
+    "apple-35w-dual-usb-c-port-power-adapter",
+  ],
+  showEcosystemSection: true,
+  showWaysToBuySection: true,
+  waysToBuyCards: [
+    {
+      id: "hv-way-reserve",
+      eyebrow: "RESERVE & PRE-ORDER",
+      title: "Reserve Apple Home View for Accra arrival.",
+      description:
+        "Submit a priority reservation with our Dome Pillar 2 desk for confirmed Ghana cedi pricing and delivery scheduling.",
+      ctaLabel: "Reserve now",
+      ctaTo: "/pre-order?device=Apple%20HomeView",
+      tone: "gold",
+    },
+    {
+      id: "hv-way-pickup",
+      eyebrow: "DOME PILLAR 2 SHOWROOM",
+      title: "Inspect genuine Apple hardware before paying.",
+      description:
+        "Pick up in Accra or choose fast tracked delivery across Ghana with verified serial checks and warranty support.",
+      ctaLabel: "Visit showroom info",
+      ctaTo: "/about",
+      tone: "light",
+    },
+    {
+      id: "hv-way-installment",
+      eyebrow: "PAY SMALL-SMALL",
+      title: "Flexible payments on your Apple Home setup.",
+      description:
+        "Spread payments cleanly on qualifying Apple devices with transparent GH₵ milestones.",
+      ctaLabel: "Explore Pay Small-Small",
+      ctaTo: "/installment",
+      tone: "dark",
+    },
+  ],
+};
 
 export const defaultShopExperienceConfig: ShopExperienceConfig = {
   version: CURRENT_SHOP_EXPERIENCE_VERSION,
@@ -268,4 +339,5 @@ export const defaultShopExperienceConfig: ShopExperienceConfig = {
     },
   },
   ukUsedOverrides: {},
+  homeViewShop: defaultHomeViewShopConfig,
 };

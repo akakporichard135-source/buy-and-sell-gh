@@ -920,7 +920,7 @@ try {
     secondary: { label: "Buy", to: "/store/buy-home view/home view" },
   });
   assert.equal(repairedHomeView.primary.to, "/learn-more/apple-home-view", "Repairs malformed Apple Home View Learn More route");
-  assert.equal(repairedHomeView.secondary.to, "/pre-order?device=Apple%20HomeView", "Repairs malformed Apple Home View Buy route");
+  assert.equal(repairedHomeView.secondary.to, "/shop/buy-home-view", "Repairs malformed Apple Home View Buy route to /shop/buy-home-view");
 
   // Phase 1–4: Gallery simplification, card colour-dot removal, Brand New / UK Used isolation, Global Image Presentation & Apple Interactions
   const swipeGallerySrc = await readFile(path.join(projectRoot, "src/components/buy/SwipeableProductGallery.tsx"), "utf8");
@@ -1008,6 +1008,42 @@ try {
   assert.match(appleIxCss, /@media \(prefers-reduced-motion: reduce\)/, "Interactions respect prefers-reduced-motion");
   assert.match(appleIxCss, /grid-template-rows:\s*0fr[\s\S]*grid-template-rows:\s*1fr/, "Smooth disclosure uses GPU-friendly grid-row transition");
   assert.match(appleIxCss, /:focus-visible/, "Keyboard focus rings preserved in white-and-gold");
+
+  // Apple Home View Buy Route + Canonical Colour Normalization + Admin Pill Wrapping Tests
+  const prodColorsMod = await bundle(path.join(projectRoot, "src/utils/productColors.ts"), path.join(outdir, "prodColors.mjs"));
+  const varSelMod = await bundle(path.join(projectRoot, "src/utils/variantSelection.ts"), path.join(outdir, "varSel.mjs"));
+  const hpBuilderMod = await bundle(path.join(projectRoot, "src/cms/homepageBuilderUtils.ts"), path.join(outdir, "hpBuilder.mjs"));
+
+  assert.equal(prodColorsMod.normalizeDisplayColorName("blu"), "Blue", "'blu' normalizes to 'Blue'");
+  assert.equal(prodColorsMod.normalizeDisplayColorName("BLU"), "Blue", "'BLU' normalizes to 'Blue'");
+  assert.equal(prodColorsMod.normalizeDisplayColorName("natural titanium"), "Natural Titanium", "Official finish preserves proper capitalization");
+  assert.equal(prodColorsMod.normalizeDisplayColorName("deep burgundy"), "Deep Burgundy", "Deep Burgundy preserves official finish name");
+  assert.equal(prodColorsMod.normalizeDisplayColorName("space black"), "Space Black", "Space Black preserves official finish name");
+  assert.equal(prodColorsMod.normalizeDisplayColorName("space grey"), "Space Gray", "Space Grey standardizes to Space Gray");
+  assert.equal(prodColorsMod.normalizeDisplayColorName("product red"), "(PRODUCT)RED", "Product Red formats as (PRODUCT)RED");
+  assert.equal(prodColorsMod.normalizeDisplayColorName("11-inch / blu / Wi-Fi"), "11-inch / Blue / Wi-Fi", "Compound colour labels normalize cleanly");
+  assert.equal(prodColorsMod.resolveColorOption("blu").name, "Blue", "resolveColorOption returns full 'Blue' name");
+  assert.equal(varSelMod.normalizeColorKey("blu"), "blue", "normalizeColorKey('blu') matches 'blue'");
+  assert.equal(
+    varSelMod.buildColorVariantId("iphone-13", "blu"),
+    varSelMod.buildColorVariantId("iphone-13", "Blue"),
+    "Gallery colorVariantId stays identical when normalizing 'blu' -> 'Blue'"
+  );
+
+  const repairedHv = hpBuilderMod.repairHomepageCampaignActions({
+    id: "home-view-tile",
+    title: "Apple Home View",
+    primary: { label: "Learn More", to: "/home view/home view" },
+    secondary: { label: "Buy", to: "/store/buy-home view/home view" },
+  });
+  assert.equal(repairedHv.primary.to, "/learn-more/apple-home-view", "Homepage Apple Home View Learn More stays at /learn-more/apple-home-view");
+  assert.equal(repairedHv.secondary.to, "/shop/buy-home-view", "Homepage Apple Home View Buy routes to /shop/buy-home-view");
+
+  const galleryCss = await readFile(path.join(projectRoot, "src/styles/admin-buy-gallery.css"), "utf8");
+  assert.match(galleryCss, /\.buy-gallery-finish-bar\s*\{[^}]*flex-wrap:\s*wrap/i, "Admin colour pills wrap instead of crushing text");
+  assert.match(galleryCss, /\.buy-gallery-finish-pill\s*\{[^}]*flex-shrink:\s*0/i, "Admin colour pills never shrink horizontally");
+  const actionCfgSrc = await readFile(path.join(projectRoot, "src/components/admin/AdminActionButtonsConfigurator.tsx"), "utf8");
+  assert.ok(actionCfgSrc.includes('value="/shop/buy-home-view"'), "Admin Product Buy Page dropdown includes Apple Home View (/shop/buy-home-view)");
 
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);

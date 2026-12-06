@@ -1484,13 +1484,14 @@ export function repairHomepageCampaignActions<
   if (titleLower.includes("home view") || titleLower.includes("homeview")) {
     const primaryLabel = (campaign.primary?.label || "").toLowerCase();
     const secondaryLabel = (campaign.secondary?.label || "").toLowerCase();
-    const primaryIsBuy = primaryLabel.includes("buy") || primaryLabel.includes("reserve");
+    const primaryIsBuy = primaryLabel.includes("buy") || primaryLabel.includes("reserve") || primaryLabel.includes("shop");
     const secondaryIsLearn = secondaryLabel.includes("learn");
 
     const isMalformedHomeViewRoute = (route: string) =>
       route.includes("home view") ||
       route.includes("home%20view") ||
-      route.startsWith("/store/buy-home");
+      route.startsWith("/store/buy-home") ||
+      route.startsWith("/pre-order?device=apple%20homeview");
 
     return {
       ...campaign,
@@ -1499,7 +1500,7 @@ export function repairHomepageCampaignActions<
       primary: fixAction(
         campaign.primary,
         "Learn more",
-        primaryIsBuy ? "/pre-order?device=Apple%20HomeView" : "/learn-more/apple-home-view",
+        primaryIsBuy ? "/shop/buy-home-view" : "/learn-more/apple-home-view",
         isMalformedHomeViewRoute
       ),
       secondary: campaign.secondary
@@ -1508,10 +1509,10 @@ export function repairHomepageCampaignActions<
             "Buy",
             secondaryIsLearn
               ? "/learn-more/apple-home-view"
-              : "/pre-order?device=Apple%20HomeView",
+              : "/shop/buy-home-view",
             isMalformedHomeViewRoute
           )
-        : { label: "Buy", to: "/pre-order?device=Apple%20HomeView" },
+        : { label: "Buy", to: "/shop/buy-home-view" },
     };
   }
 

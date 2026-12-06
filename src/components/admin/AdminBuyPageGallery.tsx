@@ -41,7 +41,7 @@ import {
 import { getMediaAssetUsages } from "../../cms/supabaseCmsRepository";
 import type { MediaItem } from "../../cms/types";
 import type { Product } from "../../types/product";
-import { resolveColorOption } from "../../utils/productColors";
+import { normalizeColorList, normalizeDisplayColorName, resolveColorOption } from "../../utils/productColors";
 import { auditProductColorCoverage, resolveColorGallery } from "../../utils/productColorGallery";
 import { buildColorVariantId, normalizeColorKey } from "../../utils/variantSelection";
 import { SwipeableProductGallery } from "../buy/SwipeableProductGallery";
@@ -120,9 +120,9 @@ export function AdminBuyPageGallery({
   const slug = product.slug;
   const isUkUsed = isUkUsedProduct(product);
 
-  // Local colour list synced with product.colors so Admin can add/rename/reorder/remove finishes directly
+  // Local colour list synced with product.colors (normalized to full canonical finish names)
   const [managedColors, setManagedColors] = useState<string[]>(() =>
-    (product.colors || []).map((c) => c.trim()).filter(Boolean)
+    normalizeColorList(product.colors)
   );
   const [newColorInput, setNewColorInput] = useState("");
   const [renamingColor, setRenamingColor] = useState<string | null>(null);
@@ -130,7 +130,7 @@ export function AdminBuyPageGallery({
   const [savingColors, setSavingColors] = useState(false);
 
   useEffect(() => {
-    setManagedColors((product.colors || []).map((c) => c.trim()).filter(Boolean));
+    setManagedColors(normalizeColorList(product.colors));
   }, [product.id, product.colors]);
 
   // Initialize draft or published or default gallery, hydrated with all verified public colour photos
@@ -200,14 +200,15 @@ export function AdminBuyPageGallery({
     try {
       setSavingColors(true);
       setErrorMessage(null);
-      const cleaned = Array.from(new Set(nextColors.map((c) => c.trim()).filter(Boolean)));
+      const cleaned = normalizeColorList(nextColors);
+      const normalizedDefault = normalizeDisplayColorName(product.defaultColor);
       const updatedProd = await saveProduct({
         ...product,
         colors: cleaned,
         defaultColor:
-          product.defaultColor && cleaned.includes(product.defaultColor)
-            ? product.defaultColor
-            : cleaned[0] || product.defaultColor,
+          normalizedDefault && cleaned.includes(normalizedDefault)
+            ? normalizedDefault
+            : cleaned[0] || normalizedDefault,
       });
       setManagedColors(cleaned);
       onProductUpdated?.(updatedProd);
@@ -220,7 +221,7 @@ export function AdminBuyPageGallery({
   };
 
   const handleAddColorFinish = async () => {
-    const trimmed = newColorInput.trim();
+    const trimmed = normalizeDisplayColorName(newColorInput);
     if (!trimmed) return;
     if (managedColors.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
       setErrorMessage(`"${trimmed}" is already in this product's colour finishes.`);
@@ -242,7 +243,7 @@ export function AdminBuyPageGallery({
   };
 
   const handleRenameColorFinish = async (oldName: string) => {
-    const trimmed = renameDraft.trim();
+    const trimmed = normalizeDisplayColorName(renameDraft);
     if (!trimmed || trimmed === oldName) {
       setRenamingColor(null);
       return;
@@ -871,7 +872,7 @@ export function AdminBuyPageGallery({
                 }
               }}
               placeholder="Add colour (e.g. Sky Blue)"
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 w-44 focus:outline-none focus:border-amber-500"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 min-w-[210px] sm:w-56 focus:outline-none focus:border-amber-500"
             />
             <button
               type="button"
@@ -913,12 +914,12 @@ export function AdminBuyPageGallery({
                 className={`buy-gallery-finish-pill ${isAct ? "is-active" : ""}`}
               >
                 <span
-                  className="w-3 h-3 rounded-full border border-white/50 shadow-xs inline-block"
+                  className="w-3 h-3 rounded-full border border-white/50 shadow-xs inline-block shrink-0"
                   style={{ backgroundColor: opt.hex }}
                 />
-                <span>{fName}</span>
+                <span className="shrink-0">{opt.name}</span>
                 <span
-                  className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                  className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${
                     count > 0 || hasAnyDedicated
                       ? "bg-emerald-100 text-emerald-800"
                       : "bg-amber-100 text-amber-800"
@@ -947,7 +948,7 @@ export function AdminBuyPageGallery({
                     type="text"
                     value={renameDraft}
                     onChange={(e) => setRenameDraft(e.target.value)}
-                    className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-800 w-32"
+                    className="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-800 w-48 sm:w-56"
                   />
                   <button
                     type="button"
@@ -1050,7 +1051,7 @@ export function AdminBuyPageGallery({
                   </p>
                   {item.colorFinish && (
                     <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-2 py-0.5 rounded self-start">
-                      Finish: {item.colorFinish}
+                      Finish: {normalizeDisplayColorName(item.colorFinish)}
                     </span>
                   )}
 
@@ -1500,10 +1501,10 @@ export function AdminBuyPageGallery({
                       className={`buy-gallery-finish-pill ${isAct ? "is-active" : ""}`}
                     >
                       <span
-                        className="w-3 h-3 rounded-full border border-black/20 inline-block"
+                        className="w-3 h-3 rounded-full border border-black/20 inline-block shrink-0"
                         style={{ backgroundColor: opt.hex }}
                       />
-                      <span>{fName}</span>
+                      <span className="shrink-0">{opt.name}</span>
                     </button>
                   );
                 })}

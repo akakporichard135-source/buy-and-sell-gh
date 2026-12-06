@@ -3,6 +3,7 @@ import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization
 import { CATEGORY_DEPARTMENTS } from "../components/store/category/categoryData";
 import { broadcastPublishedUpdate } from "../utils/imageVersioning";
 import { getAllVerifiedColorGalleryAssets } from "../utils/productColorGallery";
+import { normalizeDisplayColorName } from "../utils/productColors";
 import { getAllPublishedBuyGalleriesSync } from "./buyGalleryRepository";
 import {
   inferLegacyMediaAttributesForUrl,
@@ -62,6 +63,7 @@ import {
 } from "./accessoriesPageDefaults";
 import {
   CURRENT_SHOP_EXPERIENCE_VERSION,
+  defaultHomeViewShopConfig,
   defaultShopExperienceConfig,
 } from "./shopExperienceDefaults";
 import { createCategoryPageCmsStore } from "./categoryPageCmsFactory";
@@ -1564,7 +1566,8 @@ export const getMediaAssetUsages = (
     }
     for (const [cvKey, list] of Object.entries(gal.colorVariantGalleries || {})) {
       if (list.some((it) => urlMatches(it.src))) {
-        const finishLabel = list[0]?.colorFinish || cvKey.split("::").pop() || "Colour";
+        const rawFinish = list[0]?.colorFinish || cvKey.split("::").pop()?.replace(/-/g, " ") || "Colour";
+        const finishLabel = normalizeDisplayColorName(rawFinish) || rawFinish;
         const uid = `pg-${prodSlug}-${cvKey}`;
         if (!seenProductUsageIds.has(uid)) {
           seenProductUsageIds.add(uid);
@@ -1583,8 +1586,9 @@ export const getMediaAssetUsages = (
       const uid = `pg-verified-${asset.familyKey}-${asset.colorKey}`;
       if (!seenProductUsageIds.has(uid)) {
         seenProductUsageIds.add(uid);
+        const formattedColor = normalizeDisplayColorName(asset.colorKey.replace(/-/g, " ")) || asset.colorKey;
         usages.push({
-          location: `Product Colour Gallery [${asset.familyKey.replace(/-/g, " ")}] — ${asset.colorKey.replace(/-/g, " ")}`,
+          location: `Product Colour Gallery [${asset.familyKey.replace(/-/g, " ")}] — ${formattedColor}`,
           type: "product-gallery",
           identifier: uid,
         });
@@ -3974,6 +3978,22 @@ const mergeShopExperienceWithDefaults = (
           : defCat.waysToBuyCards,
     };
   }
+  const inHv = src.homeViewShop;
+  const mergedHomeViewShop = {
+    ...defaultHomeViewShopConfig,
+    ...(inHv || {}),
+    dedicatedProductSlugs: Array.isArray(inHv?.dedicatedProductSlugs)
+      ? inHv.dedicatedProductSlugs
+      : defaultHomeViewShopConfig.dedicatedProductSlugs,
+    ecosystemProductSlugs:
+      Array.isArray(inHv?.ecosystemProductSlugs) && inHv.ecosystemProductSlugs.length > 0
+        ? inHv.ecosystemProductSlugs
+        : defaultHomeViewShopConfig.ecosystemProductSlugs,
+    waysToBuyCards:
+      Array.isArray(inHv?.waysToBuyCards) && inHv.waysToBuyCards.length > 0
+        ? inHv.waysToBuyCards
+        : defaultHomeViewShopConfig.waysToBuyCards,
+  };
   return {
     version: Math.max(CURRENT_SHOP_EXPERIENCE_VERSION, Number(src.version || 0)),
     categories: cats,
@@ -3981,6 +4001,7 @@ const mergeShopExperienceWithDefaults = (
       src.ukUsedOverrides && typeof src.ukUsedOverrides === "object"
         ? src.ukUsedOverrides
         : {},
+    homeViewShop: mergedHomeViewShop,
     hasDraft: Boolean(src.hasDraft),
     updatedAt: src.updatedAt,
   };
