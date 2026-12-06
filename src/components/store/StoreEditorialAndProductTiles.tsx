@@ -122,6 +122,7 @@ export function StoreWhiteProductTile({
   item: MainStoreAccessoryItem;
   product: Product;
 }) {
+  const isMobile = useIsMobileViewport();
   const family: ProductFamilyKey = item.family || getProductFamily(product);
   const buyPath = productBuyPath(family, product.slug);
   const detailsPath = productStoryPath(family, product.slug);
@@ -171,6 +172,10 @@ export function StoreWhiteProductTile({
             loading="eager"
             decoding="sync"
             className="store-recomm-img"
+            style={resolveImagePresentationStyle(item.imagePresentation, {
+              isMobile,
+              defaultFit: "contain",
+            })}
           />
         ) : (
           <div className="store-recomm-placeholder">

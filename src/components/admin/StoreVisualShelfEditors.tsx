@@ -73,14 +73,30 @@ export function StoreHeroRibbonAdminEditor({
   };
 
   const updateHero = (partial: Partial<typeof hero>) => {
-    setConfig((prev) => ({
-      ...prev,
-      heroConfig: {
+    setConfig((prev) => {
+      const nextHero = {
         ...(defaultMainStoreConfig.heroConfig!),
         ...(prev.heroConfig || {}),
         ...partial,
-      },
-    }));
+      };
+      // Mirror emblem/title updates onto the built-in store-intro section so both editors share one source of truth
+      const nextSections = prev.sections?.map((sec) => {
+        if (sec.builtInKey !== "store-intro") return sec;
+        return {
+          ...sec,
+          ...("emblemImage" in partial ? { desktopImage: partial.emblemImage || "" } : {}),
+          ...("emblemAlt" in partial ? { imageAlt: partial.emblemAlt || sec.imageAlt } : {}),
+          ...("emblemPresentation" in partial ? { imagePresentation: partial.emblemPresentation } : {}),
+          ...("titleLead" in partial ? { heading: partial.titleLead || sec.heading } : {}),
+          ...("tagline" in partial ? { subtitle: partial.tagline || sec.subtitle } : {}),
+        };
+      });
+      return {
+        ...prev,
+        heroConfig: nextHero,
+        ...(nextSections ? { sections: nextSections } : {}),
+      };
+    });
   };
 
   const updateSlide = (idx: number, partial: Partial<MainStorePromoRibbonSlide>) => {
@@ -1047,6 +1063,16 @@ export function StoreMixedShelfAdminEditor({
                   </button>
                 </div>
 
+                <AdminImagePresentationControls
+                  slotId={`store-shelf-prod-${productsKey}-${item.id}`}
+                  imageUrl={previewSrc}
+                  value={item.imagePresentation}
+                  preset="product"
+                  defaultFit="contain"
+                  label="Product Card Scale & Fit"
+                  onChange={(nextPres) => updateProductItem(idx, { imagePresentation: nextPres })}
+                />
+
                 <input
                   type="text"
                   value={item.eyebrow || ""}
@@ -1302,6 +1328,16 @@ export function StoreDifferenceBentoAdminEditor({
                     <ImageIcon size={12} /> Library
                   </button>
                 </div>
+                <AdminImagePresentationControls
+                  slotId={`store-diff-${item.id}`}
+                  imageUrl={item.image}
+                  value={item.imagePresentation}
+                  preset="editorial"
+                  defaultFit="cover"
+                  label="Card Image Scale & Fit"
+                  onChange={(nextPres) => updateItem(idx, { imagePresentation: nextPres })}
+                />
+
                 <input
                   type="text"
                   value={item.eyebrow || ""}

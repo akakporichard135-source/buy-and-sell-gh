@@ -21,6 +21,7 @@ import type {
 } from "../../cms/types";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 const MINI_ICON_MAP = {
   trade: RefreshCw,
@@ -95,6 +96,7 @@ export function StoreDifferenceCards({
   configOverride?: MainStoreConfig;
 }) {
   const { mainStore } = useCms();
+  const isMobile = useIsMobileViewport();
   const activeConfig = configOverride || mainStore;
   const items = activeConfig?.differenceItems?.length
     ? activeConfig.differenceItems
@@ -150,6 +152,10 @@ export function StoreDifferenceCards({
                   loading="eager"
                   decoding="async"
                   className="store-editorial-tile-bg"
+                  style={resolveImagePresentationStyle(item.imagePresentation, {
+                    isMobile,
+                    defaultFit: "cover",
+                  })}
                 />
               )}
               <div className="store-editorial-tile-copy">

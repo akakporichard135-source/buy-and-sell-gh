@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useTransition } from "react";
 import { isAdminHostname } from "../config/adminHost";
+import { supabase } from "../lib/supabase";
 import { CATEGORY_DEPARTMENTS } from "../components/store/category/categoryData";
 import {
   defaultFaqs,
@@ -21,30 +22,22 @@ import {
   discardShopExperienceDraft,
   discardMacPageDraft,
   discardMainStoreDraft,
+  fetchAllPublicStorefrontSlices,
   fetchFaqs,
   fetchHomepageContent,
   fetchHomepageDraft,
   fetchHomepageLegacyDraft,
-  fetchIpadPageContent,
   fetchIpadPageDraft,
-  fetchIphonePageContent,
   fetchIphonePageDraft,
-  fetchWatchPageContent,
   fetchWatchPageDraft,
-  fetchAirpodsPageContent,
   fetchAirpodsPageDraft,
-  fetchAccessoriesPageContent,
   fetchAccessoriesPageDraft,
-  fetchShopExperienceContent,
   fetchShopExperienceDraft,
-  fetchMacPageContent,
   fetchMacPageDraft,
-  fetchMainStoreContent,
   fetchMainStoreDraft,
   fetchMediaLibrary,
   fetchPageContent,
   fetchSiteSettings,
-  fetchStorefrontContent,
   getInitialFaqs,
   getInitialHomepageContent,
   getInitialHomepageDraft,
@@ -59,6 +52,7 @@ import {
   getInitialAirpodsPageDraft,
   getInitialAccessoriesPageContent,
   getInitialAccessoriesPageDraft,
+  getInitialPublicStorefrontSlices,
   getInitialShopExperienceContent,
   getInitialShopExperienceDraft,
   getInitialMacPageContent,
@@ -205,7 +199,7 @@ interface CmsContextValue {
 
 const CmsContext = createContext<CmsContextValue | null>(null);
 
-const PUBLIC_CMS_TIMEOUT_MS = 3500;
+const PUBLIC_CMS_TIMEOUT_MS = 6000;
 
 function withTimeoutFallback<T>(
   promise: Promise<T>,
@@ -306,7 +300,22 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
       });
 
-    // 2. Load remaining public storefront CMS slices concurrently without blocking homepage paint.
+    // 2. Load remaining public storefront CMS slices concurrently (ALL 9 storefront_content rows
+    //    batched in 1 single query for fast, reliable Admin -> Storefront propagation).
+    const applyStorefrontSlices = (slices: Awaited<ReturnType<typeof fetchAllPublicStorefrontSlices>>) => {
+      startTransition(() => {
+        setDepartments(slices.departments);
+        setMainStore(slices.mainStore);
+        setMacPage(slices.macPage);
+        setIpadPage(slices.ipadPage);
+        setIphonePage(slices.iphonePage);
+        setWatchPage(slices.watchPage);
+        setAirpodsPage(slices.airpodsPage);
+        setAccessoriesPage(slices.accessoriesPage);
+        setShopExperience(slices.shopExperience);
+      });
+    };
+
     const publicSecondaryPromise = Promise.allSettled([
       withTimeoutFallback(fetchSiteSettings(), PUBLIC_CMS_TIMEOUT_MS, getInitialSiteSettings(), (v) =>
         startTransition(() => setSettings(v))
@@ -317,48 +326,21 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       withTimeoutFallback(fetchPageContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialPageContent(), (v) =>
         startTransition(() => setPages(v))
       ),
-      withTimeoutFallback(fetchStorefrontContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialStorefrontContent(), (v) =>
-        startTransition(() => setDepartments(v))
+      withTimeoutFallback(
+        fetchAllPublicStorefrontSlices(),
+        PUBLIC_CMS_TIMEOUT_MS,
+        getInitialPublicStorefrontSlices(),
+        (v) => applyStorefrontSlices(v)
       ),
-      withTimeoutFallback(fetchMainStoreContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialMainStoreContent(), (v) =>
-        startTransition(() => setMainStore(v))
-      ),
-      withTimeoutFallback(fetchMacPageContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialMacPageContent(), (v) =>
-        startTransition(() => setMacPage(v))
-      ),
-      withTimeoutFallback(fetchIpadPageContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialIpadPageContent(), (v) =>
-        startTransition(() => setIpadPage(v))
-      ),
-      withTimeoutFallback(fetchIphonePageContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialIphonePageContent(), (v) =>
-        startTransition(() => setIphonePage(v))
-      ),
-      withTimeoutFallback(fetchWatchPageContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialWatchPageContent(), (v) =>
-        startTransition(() => setWatchPage(v))
-      ),
-      withTimeoutFallback(fetchAirpodsPageContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialAirpodsPageContent(), (v) =>
-        startTransition(() => setAirpodsPage(v))
-      ),
-      withTimeoutFallback(fetchAccessoriesPageContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialAccessoriesPageContent(), (v) =>
-        startTransition(() => setAccessoriesPage(v))
-      ),
-      withTimeoutFallback(fetchShopExperienceContent(), PUBLIC_CMS_TIMEOUT_MS, getInitialShopExperienceContent(), (v) =>
-        startTransition(() => setShopExperience(v))
-      ),
-    ]).then(([sRes, fRes, pRes, dRes, msRes, macRes, ipadRes, iphoneRes, watchRes, airpodsRes, accRes, shopRes]) => {
+    ]).then(([sRes, fRes, pRes, slicesRes]) => {
       startTransition(() => {
         if (sRes.status === "fulfilled") setSettings(sRes.value);
         if (fRes.status === "fulfilled") setFaqs(fRes.value);
         if (pRes.status === "fulfilled") setPages(pRes.value);
-        if (dRes.status === "fulfilled") setDepartments(dRes.value);
-        if (msRes.status === "fulfilled") setMainStore(msRes.value);
-        if (macRes.status === "fulfilled") setMacPage(macRes.value);
-        if (ipadRes.status === "fulfilled") setIpadPage(ipadRes.value);
-        if (iphoneRes.status === "fulfilled") setIphonePage(iphoneRes.value);
-        if (watchRes.status === "fulfilled") setWatchPage(watchRes.value);
-        if (airpodsRes.status === "fulfilled") setAirpodsPage(airpodsRes.value);
-        if (accRes.status === "fulfilled") setAccessoriesPage(accRes.value);
-        if (shopRes.status === "fulfilled") setShopExperience(shopRes.value);
       });
+      if (slicesRes.status === "fulfilled") {
+        applyStorefrontSlices(slicesRes.value);
+      }
     });
 
     // 3. Load admin-only drafts and Media Library strictly in Admin / preview sessions.
@@ -396,16 +378,94 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    loadAll();
+    void loadAll();
     const unsubscribeCms = subscribeToCms(() => {
-      loadAll();
+      void loadAll();
     });
     const unsubscribePub = subscribeToPublishedUpdates(() => {
-      loadAll();
+      void loadAll();
     });
+
+    // Cross-origin live freshness for public storefront tabs:
+    // Admin runs on admin.buyandsellgh.com while the public Storefront runs on buyandsellgh.com,
+    // so same-origin BroadcastChannel / storage events cannot cross origins.
+    // Revalidate published CMS rows cleanly whenever a public tab regains visibility/focus
+    // or receives a Realtime table change from Supabase.
+    const isPublicSession = !shouldLoadAdminCmsSlices();
+    let lastRevalidateAt = Date.now();
+    let realtimeDebounce: number | null = null;
+
+    const triggerPublicRevalidate = () => {
+      if (!isPublicSession) return;
+      const now = Date.now();
+      if (now - lastRevalidateAt < 3000) return;
+      lastRevalidateAt = now;
+      void loadAll();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        triggerPublicRevalidate();
+      }
+    };
+    const onWindowFocus = () => {
+      triggerPublicRevalidate();
+    };
+
+    if (isPublicSession && typeof window !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      window.addEventListener("focus", onWindowFocus);
+    }
+
+    let realtimeChannel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
+    if (isPublicSession && supabase) {
+      try {
+        realtimeChannel = supabase
+          .channel("public-cms-published-sync")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "storefront_content" },
+            (payload) => {
+              const changedKey =
+                (payload.new as { key?: string } | null)?.key ||
+                (payload.old as { key?: string } | null)?.key ||
+                "";
+              if (changedKey.endsWith("_draft") || changedKey.endsWith("_drafts")) return;
+              if (realtimeDebounce !== null) window.clearTimeout(realtimeDebounce);
+              realtimeDebounce = window.setTimeout(() => {
+                lastRevalidateAt = Date.now();
+                void loadAll();
+              }, 350);
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "homepage_content" },
+            () => {
+              if (realtimeDebounce !== null) window.clearTimeout(realtimeDebounce);
+              realtimeDebounce = window.setTimeout(() => {
+                lastRevalidateAt = Date.now();
+                void loadAll();
+              }, 350);
+            }
+          )
+          .subscribe();
+      } catch {
+        // Non-blocking: visibilitychange/focus revalidation still guarantees freshness
+      }
+    }
+
     return () => {
       unsubscribeCms();
       unsubscribePub();
+      if (isPublicSession && typeof window !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        window.removeEventListener("focus", onWindowFocus);
+      }
+      if (realtimeDebounce !== null) window.clearTimeout(realtimeDebounce);
+      if (realtimeChannel && supabase) {
+        void supabase.removeChannel(realtimeChannel);
+      }
     };
   }, []);
 
@@ -471,10 +531,20 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const updated = await updateMediaAsset(id, updates, replacementFile);
     setMedia((prev) => prev.map((m) => (m.id === id ? updated : m)));
-    const freshHomepage = await fetchHomepageContent();
+    const [freshHomepage, freshSlices] = await Promise.all([
+      fetchHomepageContent(),
+      fetchAllPublicStorefrontSlices(),
+    ]);
     setHomepage(freshHomepage);
-    const freshDepts = await fetchStorefrontContent();
-    setDepartments(freshDepts);
+    setDepartments(freshSlices.departments);
+    setMainStore(freshSlices.mainStore);
+    setMacPage(freshSlices.macPage);
+    setIpadPage(freshSlices.ipadPage);
+    setIphonePage(freshSlices.iphonePage);
+    setWatchPage(freshSlices.watchPage);
+    setAirpodsPage(freshSlices.airpodsPage);
+    setAccessoriesPage(freshSlices.accessoriesPage);
+    setShopExperience(freshSlices.shopExperience);
     return updated;
   };
 

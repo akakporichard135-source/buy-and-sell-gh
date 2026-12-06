@@ -116,7 +116,19 @@ export function AdminBuyPageGallery({
   onClose,
 }: AdminBuyPageGalleryProps) {
   const { saveProduct } = useProductCatalog();
-  const { homepage, departments, settings } = useCms();
+  const {
+    homepage,
+    departments,
+    mainStore,
+    macPage,
+    ipadPage,
+    iphonePage,
+    watchPage,
+    airpodsPage,
+    accessoriesPage,
+    shopExperience,
+    settings,
+  } = useCms();
   const slug = product.slug;
   const isUkUsed = isUkUsedProduct(product);
 
@@ -490,7 +502,17 @@ export function AdminBuyPageGallery({
       },
       homepage,
       departments,
-      settings
+      settings,
+      {
+        mainStore,
+        macPage,
+        ipadPage,
+        iphonePage,
+        watchPage,
+        airpodsPage,
+        accessoriesPage,
+        shopExperience,
+      }
     ).filter((u) => u.type !== "product-gallery");
 
     for (const u of cmsUsages.slice(0, 3)) {
@@ -498,7 +520,23 @@ export function AdminBuyPageGallery({
     }
 
     return warnings;
-  }, [itemToDelete, displayItems, activeFinish, slug, homepage, departments, settings]);
+  }, [
+    itemToDelete,
+    displayItems,
+    activeFinish,
+    slug,
+    homepage,
+    departments,
+    mainStore,
+    macPage,
+    ipadPage,
+    iphonePage,
+    watchPage,
+    airpodsPage,
+    accessoriesPage,
+    shopExperience,
+    settings,
+  ]);
 
   // --------------------------------------------------------------------------
   // ACTIONS: Reorder, Set Main, Delete

@@ -16,8 +16,26 @@ const authStorage = (() => {
   }
 })();
 
+const noStoreRestFetch: typeof fetch = (input, init) => {
+  const url =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+      ? input.toString()
+      : input.url;
+
+  // Never serve stale HTTP-cached PostgREST CMS/catalog reads across Admin -> Storefront publishes
+  if (url.includes("/rest/v1/")) {
+    return fetch(input, { ...init, cache: "no-store" });
+  }
+  return fetch(input, init);
+};
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured() && supabaseUrl && supabaseAnonKey
   ? createClient(supabaseUrl, supabaseAnonKey, {
+      global: {
+        fetch: noStoreRestFetch,
+      },
       auth: {
         storage: authStorage,
         persistSession: Boolean(authStorage),

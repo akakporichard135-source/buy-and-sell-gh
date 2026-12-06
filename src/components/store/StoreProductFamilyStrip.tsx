@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
+import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
 
@@ -13,6 +14,7 @@ export function StoreProductFamilyStrip({
   configOverride?: MainStoreConfig;
 }) {
   const { mainStore } = useCms();
+  const isMobile = useIsMobileViewport();
   const activeConfig = configOverride || mainStore;
   const productFamilies = activeConfig?.productFamilies || [];
   const bgStyle = resolveBuiltInSectionBgStyle(section?.backgroundColor);
@@ -81,6 +83,10 @@ export function StoreProductFamilyStrip({
                   decoding="async"
                   fetchPriority="high"
                   className="store-family-img"
+                  style={resolveImagePresentationStyle(family.imagePresentation, {
+                    isMobile,
+                    defaultFit: "contain",
+                  })}
                 />
               </span>
               <span className="store-family-name">{family.name}</span>

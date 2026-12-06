@@ -62,6 +62,7 @@ import { resolveAdminProductImage, resolveCatalogueProductImage, resolveProductI
 import { formatGhs } from "../../utils/format";
 import type { Product, ProductImage } from "../../types/product";
 import { ProductFamilyStripEditor } from "../../components/admin/ProductFamilyStripEditor";
+import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
 import { StorePageSectionBuilder } from "../../components/admin/StorePageSectionBuilder";
 import { MacPageAdminEditor, type MacAdminSubTab } from "../../components/admin/MacPageAdminEditor";
 import { IpadPageAdminEditor, type IpadAdminSubTab } from "../../components/admin/IpadPageAdminEditor";
@@ -213,6 +214,7 @@ export function AdminStorefrontManager() {
   const [shopExperienceConfig, setShopExperienceConfigRaw] = useState<ShopExperienceConfig>(
     shopExperienceDraft || cmsShopExperience || defaultShopExperienceConfig
   );
+  const hasLocalDepartmentsEdits = useRef(false);
   const hasLocalMainStoreEdits = useRef(false);
   const hasLocalMacEdits = useRef(false);
   const hasLocalIpadEdits = useRef(false);
@@ -335,6 +337,7 @@ export function AdminStorefrontManager() {
   }, [cmsShopExperience, shopExperienceDraft]);
 
   useEffect(() => {
+    if (hasLocalDepartmentsEdits.current) return;
     if (cmsDepartments) {
       setDepartments(cmsDepartments);
     }
@@ -342,6 +345,7 @@ export function AdminStorefrontManager() {
 
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveSuccessText, setSaveSuccessText] = useState("");
   const [saveError, setSaveError] = useState("");
 
   // Media picker modal state: target could be a featured card index, an accessory slug, a product id, main store item, or generic callback
@@ -392,19 +396,141 @@ export function AdminStorefrontManager() {
     setSaving(true);
     setSaveError("");
     setSaveSuccess(false);
+    setSaveSuccessText("");
     try {
-      await Promise.all([
-        updateStorefront(departments),
-        updateMainStore(mainStoreConfig),
-        updateMacPage(macPageConfig),
-        updateIpadPage(ipadPageConfig),
-        updateShopExperience(shopExperienceConfig),
-      ]);
-      hasLocalMacEdits.current = false;
-      hasLocalIpadEdits.current = false;
-      hasLocalShopExperienceEdits.current = false;
+      const tasks: Array<Promise<unknown>> = [];
+      const savedLabels: string[] = [];
+
+      // Always save the currently viewed tab PLUS any other tab with unsaved local edits.
+      // Never blindly publish an untouched tab's saved draft!
+      const saveMainStore = selectedDeptKey === "main-store" || hasLocalMainStoreEdits.current;
+      const saveShopExp = selectedDeptKey === "shop-experience" || hasLocalShopExperienceEdits.current;
+      const saveMac = selectedDeptKey === "mac" || hasLocalMacEdits.current;
+      const saveIpad = selectedDeptKey === "ipad" || hasLocalIpadEdits.current;
+      const saveIphone = selectedDeptKey === "iphone" || hasLocalIphoneEdits.current;
+      const saveWatch = selectedDeptKey === "watch" || hasLocalWatchEdits.current;
+      const saveAirpods = selectedDeptKey === "airpods" || hasLocalAirpodsEdits.current;
+      const saveAccessories = selectedDeptKey === "accessories" || hasLocalAccessoriesEdits.current;
+      const saveDepartments =
+        hasLocalDepartmentsEdits.current ||
+        activeSection === "accessories" ||
+        activeSection === "featured";
+
+      if (saveDepartments) {
+        tasks.push(
+          updateStorefront(departments).then((updated) => {
+            hasLocalDepartmentsEdits.current = false;
+            setDepartments(updated);
+            savedLabels.push("Department Cards & Accessories");
+          })
+        );
+      }
+      if (saveMainStore) {
+        tasks.push(
+          updateMainStore(mainStoreConfig).then((published) => {
+            hasLocalMainStoreEdits.current = false;
+            setMainStoreConfigRaw(published);
+            savedLabels.push("Main Store (/store)");
+          })
+        );
+      }
+      if (saveMac) {
+        tasks.push(
+          updateMacPage(macPageConfig).then((published) => {
+            hasLocalMacEdits.current = false;
+            setMacPageConfigRaw(published);
+            savedLabels.push("Mac (/mac)");
+          })
+        );
+      }
+      if (saveIpad) {
+        tasks.push(
+          updateIpadPage(ipadPageConfig).then((published) => {
+            hasLocalIpadEdits.current = false;
+            setIpadPageConfigRaw(published);
+            savedLabels.push("iPad (/ipad)");
+          })
+        );
+      }
+      if (saveIphone) {
+        tasks.push(
+          updateIphonePage(iphonePageConfig).then((published) => {
+            hasLocalIphoneEdits.current = false;
+            setIphonePageConfigRaw(published);
+            savedLabels.push("iPhone (/iphone)");
+          })
+        );
+      }
+      if (saveWatch) {
+        tasks.push(
+          updateWatchPage(watchPageConfig).then((published) => {
+            hasLocalWatchEdits.current = false;
+            setWatchPageConfigRaw(published);
+            savedLabels.push("Apple Watch (/watch)");
+          })
+        );
+      }
+      if (saveAirpods) {
+        tasks.push(
+          updateAirpodsPage(airpodsPageConfig).then((published) => {
+            hasLocalAirpodsEdits.current = false;
+            setAirpodsPageConfigRaw(published);
+            savedLabels.push("AirPods (/airpods)");
+          })
+        );
+      }
+      if (saveAccessories) {
+        tasks.push(
+          updateAccessoriesPage(accessoriesPageConfig).then((published) => {
+            hasLocalAccessoriesEdits.current = false;
+            setAccessoriesPageConfigRaw(published);
+            savedLabels.push("Accessories (/accessories)");
+          })
+        );
+      }
+      if (saveShopExp) {
+        tasks.push(
+          updateShopExperience(shopExperienceConfig).then((published) => {
+            hasLocalShopExperienceEdits.current = false;
+            setShopExperienceConfigRaw(published);
+            savedLabels.push("Shop & UK Used");
+          })
+        );
+      }
+
+      await Promise.all(tasks);
+
+      // If Accessories Rail overrides were edited, also sync updated custom images to matching catalog product records
+      if (saveDepartments && activeSection === "accessories" && currentDept?.accessoryOverrides) {
+        for (const [slug, ov] of Object.entries(currentDept.accessoryOverrides)) {
+          if (!ov?.image) continue;
+          const catalogProd = products.find((p) => p.slug === slug);
+          if (catalogProd) {
+            const currentFirst = catalogProd.images?.[catalogProd.primaryImageIndex ?? 0]?.src;
+            if (currentFirst !== ov.image) {
+              const nextImages: ProductImage[] = [
+                { src: ov.image, alt: ov.alt || catalogProd.name },
+                ...(catalogProd.images || []).filter((img) => img.src !== ov.image),
+              ];
+              await saveProduct({
+                ...catalogProd,
+                images: nextImages,
+                thumbnail: ov.image,
+                primaryImageIndex: 0,
+                updatedAt: new Date().toISOString(),
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+
+      setSaveSuccessText(
+        savedLabels.length > 0
+          ? `Published live to Supabase: ${savedLabels.join(", ")}.`
+          : "Storefront changes published live to Supabase!"
+      );
       setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 4000);
+      setTimeout(() => setSaveSuccess(false), 5000);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Failed to save storefront configuration.");
     } finally {
@@ -414,6 +540,7 @@ export function AdminStorefrontManager() {
 
   const updateCurrentDept = (partial: Partial<CategoryDepartmentConfig>) => {
     if (selectedDeptKey === "main-store" || selectedDeptKey === "shop-experience") return;
+    hasLocalDepartmentsEdits.current = true;
     setDepartments((prev) => ({
       ...prev,
       [selectedDeptKey]: {
@@ -718,9 +845,12 @@ export function AdminStorefrontManager() {
       </div>
 
       {saveSuccess && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+        <div
+          data-testid="storefront-save-success-banner"
+          className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2"
+        >
           <CheckCircle2 size={16} />
-          <span>Storefront categories, showcase carousels and accessories updated successfully!</span>
+          <span>{saveSuccessText || "Storefront categories, showcase carousels and accessories updated successfully!"}</span>
         </div>
       )}
 
@@ -1180,6 +1310,7 @@ export function AdminStorefrontManager() {
           saveProduct={saveProduct}
           onSaveDraft={async () => {
             const saved = await saveShopExperienceDraftConfig(shopExperienceConfig);
+            hasLocalShopExperienceEdits.current = false;
             setShopExperienceConfigRaw(saved);
           }}
           onPublish={async () => {
@@ -1202,6 +1333,127 @@ export function AdminStorefrontManager() {
       {/* ===================== MAIN STORE PAGE EDITORS ===================== */}
       {selectedDeptKey === "main-store" && (
         <div className="space-y-6">
+          {/* Persistent Draft / Publish Bar for all Main Store Visual Shelf Sub-Tabs */}
+          {activeMainStoreSection !== "sections" && activeMainStoreSection !== "families" && (
+            <div
+              data-testid="main-store-subtab-publish-bar"
+              className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3"
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-[0.68rem] font-extrabold uppercase tracking-wider bg-[#d4af37]/20 text-amber-900">
+                    Main Store (/store) Publishing
+                  </span>
+                  {mainStoreDraft || hasLocalMainStoreEdits.current ? (
+                    <span
+                      data-testid="main-store-subtab-draft-badge"
+                      className="px-2.5 py-0.5 rounded-full text-[0.68rem] font-bold bg-amber-100 text-amber-900 border border-amber-300"
+                    >
+                      Unpublished Changes
+                    </span>
+                  ) : (
+                    <span
+                      data-testid="main-store-subtab-live-badge"
+                      className="px-2.5 py-0.5 rounded-full text-[0.68rem] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    >
+                      All Changes Live on /store
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Save Draft to store edits safely in Admin without changing the public Store, or click <strong>Publish Live</strong> to update <code>/store</code> immediately.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {mainStoreDraft && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    data-testid="main-store-subtab-discard-draft-btn"
+                    onClick={async () => {
+                      setSaving(true);
+                      setSaveError("");
+                      try {
+                        await discardMainStoreDraftConfig();
+                        hasLocalMainStoreEdits.current = false;
+                        setMainStoreConfigRaw(cmsMainStore || defaultMainStoreConfig);
+                        setSaveSuccessText("Draft discarded. Restored currently published /store configuration.");
+                        setSaveSuccess(true);
+                        setTimeout(() => setSaveSuccess(false), 4000);
+                      } catch (err) {
+                        setSaveError(err instanceof Error ? err.message : "Failed to discard draft.");
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
+                  >
+                    Discard Draft
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="main-store-subtab-save-draft-btn"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    setSaveError("");
+                    setSaveSuccess(false);
+                    try {
+                      const saved = await saveMainStoreDraftConfig(mainStoreConfig);
+                      hasLocalMainStoreEdits.current = false;
+                      setMainStoreConfigRaw(saved);
+                      setSaveSuccessText(
+                        "Main Store draft saved! Public /store will remain unchanged until you click Publish Live."
+                      );
+                      setSaveSuccess(true);
+                      setTimeout(() => setSaveSuccess(false), 4500);
+                    } catch (err) {
+                      setSaveError(err instanceof Error ? err.message : "Failed to save draft.");
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <Save size={14} />
+                  <span>{saving ? "Saving..." : "Save Draft"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="main-store-subtab-publish-live-btn"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    setSaveError("");
+                    setSaveSuccess(false);
+                    try {
+                      const published = await updateMainStore(mainStoreConfig);
+                      hasLocalMainStoreEdits.current = false;
+                      setMainStoreConfigRaw(published);
+                      setSaveSuccessText(
+                        "Published Live! Your updated Main Store images and settings are now live on /store."
+                      );
+                      setSaveSuccess(true);
+                      setTimeout(() => setSaveSuccess(false), 5000);
+                    } catch (err) {
+                      setSaveError(err instanceof Error ? err.message : "Failed to publish live.");
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="admin-btn admin-btn-primary text-xs px-4 py-2"
+                >
+                  <Sparkles size={14} />
+                  <span>{saving ? "Publishing..." : "Publish Live"}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 0. Store Page Section Builder */}
           {activeMainStoreSection === "sections" && (
             <StorePageSectionBuilder
@@ -1210,11 +1462,13 @@ export function AdminStorefrontManager() {
               hasDraft={Boolean(mainStoreDraft)}
               onSaveDraft={async (cfg) => {
                 const saved = await saveMainStoreDraftConfig(cfg);
+                hasLocalMainStoreEdits.current = false;
                 setMainStoreConfigRaw(saved);
                 return saved;
               }}
               onPublishLive={async (cfg) => {
                 const published = await updateMainStore(cfg);
+                hasLocalMainStoreEdits.current = false;
                 setMainStoreConfigRaw(published);
                 return published;
               }}
@@ -1442,13 +1696,31 @@ export function AdminStorefrontManager() {
                         {isCustom && (
                           <button
                             type="button"
-                            onClick={() => updateMainStoreCategory(idx, { image: defaultImg, alt: defaultMainStoreConfig.categoryCards[idx]?.alt || "" })}
+                            onClick={() =>
+                              updateMainStoreCategory(idx, {
+                                image: defaultImg,
+                                alt: defaultMainStoreConfig.categoryCards[idx]?.alt || "",
+                                imagePresentation: undefined,
+                              })
+                            }
                             className="w-full py-1 text-[0.68rem] text-rose-600 hover:text-rose-800 font-semibold flex items-center justify-center gap-1"
                           >
                             <RotateCcw size={12} />
                             <span>Reset to Default Image</span>
                           </button>
                         )}
+
+                        <AdminImagePresentationControls
+                          slotId={`store-category-${cat.id}`}
+                          imageUrl={cat.image}
+                          value={cat.imagePresentation}
+                          preset="card"
+                          defaultFit="contain"
+                          label="Category Image Scale & Fit"
+                          onChange={(nextPres) =>
+                            updateMainStoreCategory(idx, { imagePresentation: nextPres })
+                          }
+                        />
                       </div>
 
                       {/* Metadata Inputs */}
@@ -1553,7 +1825,9 @@ export function AdminStorefrontManager() {
                         setSaveSuccess(false);
                         try {
                           const saved = await saveMainStoreDraftConfig(mainStoreConfig);
+                          hasLocalMainStoreEdits.current = false;
                           setMainStoreConfigRaw(saved);
+                          setSaveSuccessText("Product Family Strip draft saved. Click Publish Live to update /store.");
                           setSaveSuccess(true);
                           setTimeout(() => setSaveSuccess(false), 4000);
                         } catch (err) {
@@ -1578,7 +1852,9 @@ export function AdminStorefrontManager() {
                         setSaveSuccess(false);
                         try {
                           const published = await updateMainStore(mainStoreConfig);
+                          hasLocalMainStoreEdits.current = false;
                           setMainStoreConfigRaw(published);
+                          setSaveSuccessText("Product Family Strip published live to /store!");
                           setSaveSuccess(true);
                           setTimeout(() => setSaveSuccess(false), 4000);
                         } catch (err) {
@@ -1616,8 +1892,12 @@ export function AdminStorefrontManager() {
                     updateMainStoreFamily(idx, {
                       image: defaultImg,
                       alt: defaultMainStoreConfig.productFamilies[idx]?.alt || "",
+                      imagePresentation: undefined,
                     });
                   }}
+                  onUpdatePresentation={(idx, nextPres) =>
+                    updateMainStoreFamily(idx, { imagePresentation: nextPres })
+                  }
                 />
               </div>
             </div>
@@ -1634,6 +1914,7 @@ export function AdminStorefrontManager() {
           hasDraft={Boolean(macPageDraft)}
           onSaveDraft={async (cfg) => {
             const saved = await saveMacPageDraftConfig(cfg);
+            hasLocalMacEdits.current = false;
             setMacPageConfigRaw(saved);
             return saved;
           }}
@@ -1666,6 +1947,7 @@ export function AdminStorefrontManager() {
           allProducts={activeProducts}
           onSaveDraft={async () => {
             const saved = await saveIpadPageDraftConfig(ipadPageConfig);
+            hasLocalIpadEdits.current = false;
             setIpadPageConfigRaw(saved);
           }}
           onPublish={async () => {
@@ -1695,6 +1977,7 @@ export function AdminStorefrontManager() {
           allProducts={activeProducts}
           onSaveDraft={async () => {
             const saved = await saveIphonePageDraftConfig(iphonePageConfig);
+            hasLocalIphoneEdits.current = false;
             setIphonePageConfigRaw(saved);
           }}
           onPublish={async () => {
@@ -1724,6 +2007,7 @@ export function AdminStorefrontManager() {
           allProducts={activeProducts}
           onSaveDraft={async () => {
             const saved = await saveWatchPageDraftConfig(watchPageConfig);
+            hasLocalWatchEdits.current = false;
             setWatchPageConfigRaw(saved);
           }}
           onPublish={async () => {
@@ -1753,6 +2037,7 @@ export function AdminStorefrontManager() {
           allProducts={activeProducts}
           onSaveDraft={async () => {
             const saved = await saveAirpodsPageDraftConfig(airpodsPageConfig);
+            hasLocalAirpodsEdits.current = false;
             setAirpodsPageConfigRaw(saved);
           }}
           onPublish={async () => {
@@ -1782,6 +2067,7 @@ export function AdminStorefrontManager() {
           allProducts={activeProducts}
           onSaveDraft={async () => {
             const saved = await saveAccessoriesPageDraftConfig(accessoriesPageConfig);
+            hasLocalAccessoriesEdits.current = false;
             setAccessoriesPageConfigRaw(saved);
           }}
           onPublish={async () => {

@@ -43,6 +43,66 @@ interface AdminActionButtonsConfiguratorProps {
   onOpenLearnMoreEditor?: () => void;
 }
 
+export interface DestinationOption {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export const SPECIAL_PRODUCT_BUY_DESTINATIONS: DestinationOption[] = [
+  {
+    id: "apple-home-view",
+    label: "Apple Home View — Smart Home Shop (/shop/buy-home-view)",
+    value: "/shop/buy-home-view",
+  },
+];
+
+export function buildProductBuyDestinations(products: Product[]): DestinationOption[] {
+  const seenPaths = new Set<string>();
+  const list: DestinationOption[] = [];
+
+  for (const special of SPECIAL_PRODUCT_BUY_DESTINATIONS) {
+    const key = special.value.toLowerCase();
+    if (!seenPaths.has(key)) {
+      seenPaths.add(key);
+      list.push(special);
+    }
+  }
+
+  for (const p of products) {
+    if (p.archived) continue;
+    const buyPath =
+      p.mainWebsiteSection === "Others" || p.category === "Others"
+        ? `/product/${p.slug}`
+        : productBuyPath(getProductFamily(p), p.slug);
+    const key = buyPath.toLowerCase();
+    if (seenPaths.has(key)) continue;
+    seenPaths.add(key);
+    list.push({
+      id: p.id,
+      label: `${p.name} (${buyPath})`,
+      value: buyPath,
+    });
+  }
+
+  return list;
+}
+
+export function resolveMatchingDropdownValue(
+  currentTo: string | undefined,
+  options: Array<{ value: string }>
+): string {
+  const clean = String(currentTo || "").trim();
+  if (!clean) return "";
+  const normalized = clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
+  const lower = normalized.toLowerCase();
+  const matched = options.find((opt) => {
+    const optClean = opt.value.length > 1 ? opt.value.replace(/\/+$/, "") : opt.value;
+    return optClean.toLowerCase() === lower;
+  });
+  return matched ? matched.value : "";
+}
+
 const SHOP_DESTINATIONS: Array<{ label: string; to: string }> = [
   { label: "Buy & Sell GH Store (/store)", to: "/store" },
   { label: "Shop Apple Home View (/shop/buy-home-view)", to: "/shop/buy-home-view" },
@@ -126,11 +186,48 @@ export function AdminActionButtonsConfigurator({
             ? `★ #${priorityIdx + 1} ${story.name} (${path})`
             : `${story.name} (${path})`,
         path,
+        value: path,
         priority: priorityIdx >= 0 ? priorityIdx : 999,
       };
     });
     return entries.sort((a, b) => a.priority - b.priority || a.label.localeCompare(b.label));
   }, []);
+
+  const productBuyOptions = useMemo(
+    () => buildProductBuyDestinations(products),
+    [products]
+  );
+
+  const shopDestinationOptions = useMemo(
+    () => SHOP_DESTINATIONS.map((dest) => ({ id: dest.to, label: dest.label, value: dest.to })),
+    []
+  );
+
+  const selectedPrimaryLearnMore = useMemo(
+    () => resolveMatchingDropdownValue(safePrimary.to, learnMoreOptions),
+    [safePrimary.to, learnMoreOptions]
+  );
+  const selectedPrimaryProductBuy = useMemo(
+    () => resolveMatchingDropdownValue(safePrimary.to, productBuyOptions),
+    [safePrimary.to, productBuyOptions]
+  );
+  const selectedPrimaryShopRoute = useMemo(
+    () => resolveMatchingDropdownValue(safePrimary.to, shopDestinationOptions),
+    [safePrimary.to, shopDestinationOptions]
+  );
+
+  const selectedSecondaryProductBuy = useMemo(
+    () => resolveMatchingDropdownValue(secondary?.to, productBuyOptions),
+    [secondary?.to, productBuyOptions]
+  );
+  const selectedSecondaryLearnMore = useMemo(
+    () => resolveMatchingDropdownValue(secondary?.to, learnMoreOptions),
+    [secondary?.to, learnMoreOptions]
+  );
+  const selectedSecondaryShopRoute = useMemo(
+    () => resolveMatchingDropdownValue(secondary?.to, shopDestinationOptions),
+    [secondary?.to, shopDestinationOptions]
+  );
 
   const linkedProduct = useMemo(() => {
     if (productId) {
@@ -334,22 +431,27 @@ export function AdminActionButtonsConfigurator({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
               <select
                 aria-label="Pick Learn More page for primary button"
-                value=""
+                value={selectedPrimaryLearnMore}
                 onChange={(e) => {
-                  if (!e.target.value) return;
+                  const nextTo = e.target.value;
+                  if (!nextTo) return;
                   onChange({
                     primary: {
                       label: safePrimary.label || "Learn more",
-                      to: e.target.value,
+                      to: nextTo,
                     },
                     secondary,
                   });
                 }}
-                className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
+                className={`p-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                  selectedPrimaryLearnMore
+                    ? "border-[#d4af37] bg-[#fbf8ef] text-slate-900"
+                    : "border-slate-200 bg-slate-50 text-slate-700"
+                }`}
               >
                 <option value="">↳ Pick Learn More Page...</option>
                 {learnMoreOptions.map((opt) => (
-                  <option key={opt.slug} value={opt.path}>
+                  <option key={opt.slug} value={opt.value}>
                     {opt.label}
                   </option>
                 ))}
@@ -357,50 +459,55 @@ export function AdminActionButtonsConfigurator({
 
               <select
                 aria-label="Pick Product Buy page for primary button"
-                value=""
+                value={selectedPrimaryProductBuy}
                 onChange={(e) => {
-                  if (!e.target.value) return;
+                  const nextTo = e.target.value;
+                  if (!nextTo) return;
                   onChange({
                     primary: {
                       label: safePrimary.label || "Buy",
-                      to: e.target.value,
+                      to: nextTo,
                     },
                     secondary,
                   });
                 }}
-                className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
+                className={`p-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                  selectedPrimaryProductBuy
+                    ? "border-[#d4af37] bg-[#fbf8ef] text-slate-900"
+                    : "border-slate-200 bg-slate-50 text-slate-700"
+                }`}
               >
                 <option value="">↳ Pick Product Buy Page...</option>
-                <option value="/shop/buy-home-view">
-                  Apple Home View — Smart Home Shop (/shop/buy-home-view)
-                </option>
-                {products
-                  .filter((p) => !p.archived)
-                  .map((p) => (
-                    <option key={p.id} value={productBuyPath(getProductFamily(p), p.slug)}>
-                      {p.name} ({productBuyPath(getProductFamily(p), p.slug)})
-                    </option>
-                  ))}
+                {productBuyOptions.map((opt) => (
+                  <option key={opt.id} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
 
               <select
                 aria-label="Pick Store or Category destination for primary button"
-                value=""
+                value={selectedPrimaryShopRoute}
                 onChange={(e) => {
-                  if (!e.target.value) return;
+                  const nextTo = e.target.value;
+                  if (!nextTo) return;
                   onChange({
                     primary: {
                       label: safePrimary.label || "Shop now",
-                      to: e.target.value,
+                      to: nextTo,
                     },
                     secondary,
                   });
                 }}
-                className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
+                className={`p-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                  selectedPrimaryShopRoute
+                    ? "border-[#d4af37] bg-[#fbf8ef] text-slate-900"
+                    : "border-slate-200 bg-slate-50 text-slate-700"
+                }`}
               >
                 <option value="">↳ Pick Store / Shop Route...</option>
-                {SHOP_DESTINATIONS.map((dest) => (
-                  <option key={dest.to} value={dest.to}>
+                {shopDestinationOptions.map((dest) => (
+                  <option key={dest.id} value={dest.value}>
                     {dest.label}
                   </option>
                 ))}
@@ -483,50 +590,55 @@ export function AdminActionButtonsConfigurator({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
                 <select
                   aria-label="Pick Product Buy page for secondary button"
-                  value=""
+                  value={selectedSecondaryProductBuy}
                   onChange={(e) => {
-                    if (!e.target.value) return;
+                    const nextTo = e.target.value;
+                    if (!nextTo) return;
                     onChange({
                       primary: safePrimary,
                       secondary: {
                         label: secondary?.label || "Buy",
-                        to: e.target.value,
+                        to: nextTo,
                       },
                     });
                   }}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
+                  className={`p-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                    selectedSecondaryProductBuy
+                      ? "border-[#d4af37] bg-[#fbf8ef] text-slate-900"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
                 >
                   <option value="">↳ Pick Product Buy Page...</option>
-                  <option value="/shop/buy-home-view">
-                    Apple Home View — Smart Home Shop (/shop/buy-home-view)
-                  </option>
-                  {products
-                    .filter((p) => !p.archived)
-                    .map((p) => (
-                      <option key={p.id} value={productBuyPath(getProductFamily(p), p.slug)}>
-                        {p.name} ({productBuyPath(getProductFamily(p), p.slug)})
-                      </option>
-                    ))}
+                  {productBuyOptions.map((opt) => (
+                    <option key={opt.id} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
 
                 <select
                   aria-label="Pick Learn More page for secondary button"
-                  value=""
+                  value={selectedSecondaryLearnMore}
                   onChange={(e) => {
-                    if (!e.target.value) return;
+                    const nextTo = e.target.value;
+                    if (!nextTo) return;
                     onChange({
                       primary: safePrimary,
                       secondary: {
                         label: secondary?.label || "Learn more",
-                        to: e.target.value,
+                        to: nextTo,
                       },
                     });
                   }}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
+                  className={`p-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                    selectedSecondaryLearnMore
+                      ? "border-[#d4af37] bg-[#fbf8ef] text-slate-900"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
                 >
                   <option value="">↳ Pick Learn More Page...</option>
                   {learnMoreOptions.map((opt) => (
-                    <option key={opt.slug} value={opt.path}>
+                    <option key={opt.slug} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
@@ -534,22 +646,27 @@ export function AdminActionButtonsConfigurator({
 
                 <select
                   aria-label="Pick Store or Shop route for secondary button"
-                  value=""
+                  value={selectedSecondaryShopRoute}
                   onChange={(e) => {
-                    if (!e.target.value) return;
+                    const nextTo = e.target.value;
+                    if (!nextTo) return;
                     onChange({
                       primary: safePrimary,
                       secondary: {
                         label: secondary?.label || "Shop",
-                        to: e.target.value,
+                        to: nextTo,
                       },
                     });
                   }}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
+                  className={`p-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                    selectedSecondaryShopRoute
+                      ? "border-[#d4af37] bg-[#fbf8ef] text-slate-900"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
                 >
                   <option value="">↳ Pick Store / Shop Route...</option>
-                  {SHOP_DESTINATIONS.map((dest) => (
-                    <option key={dest.to} value={dest.to}>
+                  {shopDestinationOptions.map((dest) => (
+                    <option key={dest.id} value={dest.value}>
                       {dest.label}
                     </option>
                   ))}
