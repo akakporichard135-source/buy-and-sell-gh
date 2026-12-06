@@ -1043,7 +1043,26 @@ try {
   assert.match(galleryCss, /\.buy-gallery-finish-bar\s*\{[^}]*flex-wrap:\s*wrap/i, "Admin colour pills wrap instead of crushing text");
   assert.match(galleryCss, /\.buy-gallery-finish-pill\s*\{[^}]*flex-shrink:\s*0/i, "Admin colour pills never shrink horizontally");
   const actionCfgSrc = await readFile(path.join(projectRoot, "src/components/admin/AdminActionButtonsConfigurator.tsx"), "utf8");
-  assert.ok(actionCfgSrc.includes('value="/shop/buy-home-view"'), "Admin Product Buy Page dropdown includes Apple Home View (/shop/buy-home-view)");
+  assert.ok(actionCfgSrc.includes('"/shop/buy-home-view"'), "Admin Product Buy Page dropdown includes Apple Home View (/shop/buy-home-view)");
+  assert.ok(!/<select[\s\S]{0,160}value=""/.test(actionCfgSrc), "No Admin Action Button <select> hardcodes value=\"\" (controlled to active destination)");
+
+  const actionCfgMod = await bundle(path.join(projectRoot, "src/components/admin/AdminActionButtonsConfigurator.tsx"), path.join(outdir, "actionCfg.mjs"));
+  const sampleBuyProducts = [
+    { id: "p-mac", slug: "macbook-air", name: "MacBook Air", category: "MacBooks", mainWebsiteSection: "Mac", archived: false },
+    { id: "p-iph", slug: "iphone-18-pro", name: "iPhone 18 Pro", category: "iPhones", mainWebsiteSection: "iPhone", archived: false },
+    { id: "p-ipd", slug: "ipad-air", name: "iPad Air", category: "iPads", mainWebsiteSection: "iPad", archived: false },
+    { id: "p-wat", slug: "apple-watch-ultra-4", name: "Apple Watch Ultra 4", category: "Apple Watches", mainWebsiteSection: "Watch", archived: false },
+    { id: "p-arch", slug: "archived-item", name: "Archived Item", category: "iPhones", mainWebsiteSection: "iPhone", archived: true },
+  ];
+  const buyDests = actionCfgMod.buildProductBuyDestinations(sampleBuyProducts);
+  assert.equal(buyDests[0].value, "/shop/buy-home-view", "Apple Home View is registered in the unified product buy destinations structure");
+  assert.equal(actionCfgMod.resolveMatchingDropdownValue("/shop/buy-home-view", buyDests), "/shop/buy-home-view", "Apple Home View route selects cleanly in dropdown");
+  assert.equal(actionCfgMod.resolveMatchingDropdownValue("/shop/buy-home-view/", buyDests), "/shop/buy-home-view", "Trailing slash still matches Apple Home View option");
+  assert.equal(actionCfgMod.resolveMatchingDropdownValue("/shop/buy-mac/macbook-air", buyDests), "/shop/buy-mac/macbook-air", "Mac buy destination matches cleanly");
+  assert.equal(actionCfgMod.resolveMatchingDropdownValue("/shop/buy-iphone/iphone-18-pro", buyDests), "/shop/buy-iphone/iphone-18-pro", "iPhone buy destination matches cleanly");
+  assert.equal(actionCfgMod.resolveMatchingDropdownValue("/shop/buy-ipad/ipad-air", buyDests), "/shop/buy-ipad/ipad-air", "iPad buy destination matches cleanly");
+  assert.equal(actionCfgMod.resolveMatchingDropdownValue("/shop/buy-watch/apple-watch-ultra-4", buyDests), "/shop/buy-watch/apple-watch-ultra-4", "Watch buy destination matches cleanly");
+  assert.ok(!buyDests.some((d) => d.id === "p-arch"), "Archived products are excluded from Product Buy dropdown");
 
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
