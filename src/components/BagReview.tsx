@@ -19,6 +19,7 @@ import { useBuyJourney } from "../context/BuyJourneyContext";
 import { cartItemKey, getItemEffectivePrice } from "../context/cartOperations";
 import type { CartItem } from "../types/product";
 import { formatGhs } from "../utils/format";
+import { normalizeDisplayColorName } from "../utils/productColors";
 import { resolveCartItemThumbnail } from "../utils/cartThumbnail";
 import { getEffectiveCondition, isUkUsedProduct } from "../catalog/shopClassification";
 import "../styles/apple-bag-checkout.css";
@@ -133,7 +134,7 @@ export function BagReview() {
                     </div>
                     <h3 className="apple-bag-item-name">{item.product.name}</h3>
                     <p className="apple-bag-item-specs">
-                      {[item.storage, item.color].filter(Boolean).join(" · ")}
+                      {[item.storage, normalizeDisplayColorName(item.color) || item.color].filter(Boolean).join(" · ")}
                     </p>
                     {item.product.includedItems && item.product.includedItems.length > 0 && (
                       <div className="bundle-included-items" style={{ marginTop: 6, fontSize: "0.82rem", color: "#475569", background: "#f8fafc", padding: "6px 10px", borderRadius: 8, border: "1px solid #e2e8f0" }}>
@@ -404,7 +405,7 @@ export function BagDrawer() {
                           </div>
                           <h4 className="apple-bag-item-name" style={{ fontSize: "1.05rem" }}>{item.product.name}</h4>
                           <p className="apple-bag-item-specs" style={{ fontSize: "0.85rem" }}>
-                            {[item.storage, item.color].filter(Boolean).join(" · ")}
+                            {[item.storage, normalizeDisplayColorName(item.color) || item.color].filter(Boolean).join(" · ")}
                           </p>
                           {drawerOptions.length > 0 && (
                             <dl className="apple-bag-spec-pills is-compact">

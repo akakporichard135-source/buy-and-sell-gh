@@ -3,6 +3,7 @@ import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization
 import type { MainWebsiteSection, Product, ProductCondition, ProductImage, ProductVariant } from "../types/product";
 import { normalizeProduct } from "./productCatalog";
 import { getEffectiveCondition } from "./shopClassification";
+import { normalizeColorList, normalizeDisplayColorName } from "../utils/productColors";
 
 export interface VariantRow {
   id: string;
@@ -215,13 +216,13 @@ export const rowToProduct = (row: ProductRow): Product => {
       }
     }
 
-    const rawColors = Array.isArray(row.colour_options)
-      ? row.colour_options.map((c) => c.trim()).filter(Boolean)
-      : [];
+    const rawColors = normalizeColorList(row.colour_options);
     const effectiveColors =
       rawColors.length > 0
         ? rawColors
         : CANONICAL_EMPTY_COLOUR_FALLBACKS[row.slug] ?? [];
+    const normalizedDefaultColor =
+      normalizeDisplayColorName(row.default_colour) || effectiveColors[0] || "";
 
     return normalizeProduct({
       id: row.id,
@@ -242,7 +243,7 @@ export const rowToProduct = (row: ProductRow): Product => {
       condition: effectiveCondition,
       storage: row.storage_options ?? [],
       colors: effectiveColors,
-      defaultColor: row.default_colour ?? effectiveColors[0] ?? "",
+      defaultColor: normalizedDefaultColor,
       colorImages: Object.keys(colorImages).length > 0 ? colorImages : undefined,
       batteryHealth: row.battery_health ?? "",
       warranty: row.warranty ?? "",

@@ -1,4 +1,5 @@
 import type { Product, ProductVariant } from "../types/product";
+import { normalizeDisplayColorName } from "./productColors";
 
 export interface VariantSelectionInput {
   storage?: string;
@@ -52,7 +53,8 @@ export function normalizeSpecToken(val?: string | null): string {
  * Normalize a colour/finish label into a stable canonical slug ("Space Grey" & "Space Gray" -> "space-gray").
  */
 export function normalizeColorKey(color?: string | null): string {
-  const raw = String(color ?? "")
+  const display = normalizeDisplayColorName(color) || String(color ?? "").trim();
+  const raw = display
     .trim()
     .toLowerCase()
     .replace(/\bgrey\b/g, "gray")
@@ -203,8 +205,12 @@ export function resolveProductSelection(
   selection: VariantSelectionInput = {}
 ): ResolvedVariantSelection {
   const rawStorage = String(selection.storage ?? "").trim();
-  const rawColor = String(selection.color ?? selection.finish ?? "").trim();
-  const resolvedColor = rawColor || product?.defaultColor || product?.colors?.[0] || "Standard";
+  const rawColor = normalizeDisplayColorName(selection.color ?? selection.finish ?? "");
+  const resolvedColor =
+    rawColor ||
+    normalizeDisplayColorName(product?.defaultColor) ||
+    normalizeDisplayColorName(product?.colors?.[0]) ||
+    "Standard";
   const colorVariantId = buildColorVariantId(product?.slug || product?.id, resolvedColor);
 
   if (!product) {

@@ -276,8 +276,8 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
     tagline: "Bring your smart home into view. Simple, connected, and private for all.",
     introText:
       "Apple HomeView keeps your whole household connected, entertained, and effortlessly in control — featuring a crisp 7-inch Liquid Retina display, Siri AI, customizable room faces, hands-free FaceTime, and central smart home control.",
-    buyPath: "/pre-order?device=Apple%20HomeView",
-    buyLabel: "Reserve / Buy",
+    buyPath: "/shop/buy-home-view",
+    buyLabel: "Buy",
     secondaryLabel: "Browse Store",
     secondaryPath: "/store",
     customRoute: "/learn-more/apple-home-view",

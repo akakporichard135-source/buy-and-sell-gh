@@ -60,7 +60,7 @@ import {
   isUsedProductCondition,
   resolveAdminProductImage,
 } from "../../utils/productImages";
-import { resolveColorOption } from "../../utils/productColors";
+import { normalizeColorList, normalizeDisplayColorName, resolveColorOption } from "../../utils/productColors";
 
 const listToText = (items?: string[]) => (items ?? []).join("\n");
 const textToList = (value: string) =>
@@ -107,6 +107,7 @@ interface ProductFormState {
   popular: boolean;
   available: boolean;
   archived: boolean;
+  homeViewShopFeatured: boolean;
   createdAt?: string;
 }
 
@@ -134,8 +135,11 @@ export const productToForm = (product: Product): ProductFormState => ({
   stockStatus: product.stockStatus,
   storage: listToText(product.storage),
   ram: getProductRam(product),
-  colors: listToText(product.colors),
-  defaultColor: product.defaultColor ?? product.colors[0] ?? "",
+  colors: listToText(normalizeColorList(product.colors)),
+  defaultColor:
+    normalizeDisplayColorName(product.defaultColor) ||
+    normalizeColorList(product.colors)[0] ||
+    "",
   colorImages: product.colorImages ?? {},
   batteryHealth: product.batteryHealth ?? "",
   warranty: product.warranty ?? product.warrantyInfo ?? "",
@@ -151,6 +155,9 @@ export const productToForm = (product: Product): ProductFormState => ({
   popular: product.popular ?? product.isPopular ?? false,
   available: product.available ?? true,
   archived: product.archived ?? false,
+  homeViewShopFeatured: Boolean(
+    (product.tags || []).some((t) => t.trim().toLowerCase() === "home-view-shop")
+  ),
   createdAt: product.createdAt,
 });
 
@@ -2587,6 +2594,17 @@ function ProductForm({
               />
               <span>Archived</span>
             </label>
+
+            <label className="flex items-center gap-2 text-xs font-semibold text-amber-900 bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1">
+              <input
+                type="checkbox"
+                data-testid="admin-home-view-shop-checkbox"
+                checked={form.homeViewShopFeatured}
+                onChange={(e) => update("homeViewShopFeatured", e.target.checked)}
+                className="rounded"
+              />
+              <span>Feature in Apple Home View Shop (/shop/buy-home-view)</span>
+            </label>
           </div>
         </div>
       </div>
@@ -2665,17 +2683,17 @@ function ProductForm({
                     return (
                       <div
                         key={cName}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700 shadow-xs"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700 shadow-xs max-w-full"
                       >
                         <span
-                          className="w-3.5 h-3.5 rounded-full inline-block border border-white shadow-xs"
+                          className="w-3.5 h-3.5 rounded-full inline-block shrink-0 border border-white shadow-xs"
                           style={{
                             backgroundColor: option.hex,
                             boxShadow: option.border ? "0 0 0 1px rgba(0,0,0,0.2)" : "0 0 0 1px rgba(0,0,0,0.1)",
                           }}
                         />
-                        <span className="font-medium">{option.name}</span>
-                        <span className="text-[10px] text-slate-400 font-mono">{option.hex}</span>
+                        <span className="font-medium break-words">{option.name}</span>
+                        <span className="text-[10px] text-slate-400 font-mono shrink-0">{option.hex}</span>
                       </div>
                     );
                   })}
@@ -2730,7 +2748,7 @@ function ProductForm({
                         key={cName}
                         className="p-2.5 rounded-lg border border-slate-100 bg-slate-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
                       >
-                        <div className="flex items-center gap-2 min-w-[140px]">
+                        <div className="flex flex-wrap items-center gap-2 min-w-[160px]">
                           <span
                             className="w-4 h-4 rounded-full border border-white shadow-xs shrink-0"
                             style={{
@@ -2740,7 +2758,7 @@ function ProductForm({
                                 : "0 0 0 1px rgba(0,0,0,0.1)",
                             }}
                           />
-                          <span className="font-semibold text-slate-900">{cName}</span>
+                          <span className="font-semibold text-slate-900 break-words">{option.name}</span>
                           {isDefault ? (
                             <span className="px-1.5 py-0.5 text-[10px] bg-[#d4af37]/15 text-[#916b08] font-bold rounded">
                               Default
@@ -3171,7 +3189,12 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
 export function formToProduct(form: ProductFormState, products: Product[]): Product {
   const existing = products.find((product) => product.id === form.id);
   const storage = textToList(form.storage);
-  const colors = textToList(form.colors);
+  const colors = normalizeColorList(textToList(form.colors));
+  const normalizedColorImages: Record<string, string> = {};
+  for (const [k, url] of Object.entries(form.colorImages || {})) {
+    const cleanKey = normalizeDisplayColorName(k) || k.trim();
+    if (cleanKey && url) normalizedColorImages[cleanKey] = url;
+  }
   const quantity = Math.max(0, Number(form.stockQuantity) || 0);
   const stockStatus =
     form.stockStatus === "Sold" ? "Sold" : quantity === 0 ? "Out of Stock" : form.stockStatus;
@@ -3187,10 +3210,18 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
     selectedPrimaryImage ? validImages.indexOf(selectedPrimaryImage) : 0
   );
 
-  const generatedTokens = textToList(`${form.name},${form.model},${form.category},${form.storage},${form.colors}`);
-  const existingTags = (existing?.tags ?? []).filter((tag) => !tag.startsWith("purchase-action:"));
+  const generatedTokens = textToList(`${form.name},${form.model},${form.category},${form.storage},${colors.join(",")}`);
+  const existingTags = (existing?.tags ?? []).filter(
+    (tag) => !tag.startsWith("purchase-action:") && tag.trim().toLowerCase() !== "home-view-shop"
+  );
   const combinedTags = withInventoryLaneTag(
-    Array.from(new Set([...existingTags, ...generatedTokens])),
+    Array.from(
+      new Set([
+        ...existingTags,
+        ...generatedTokens,
+        ...(form.homeViewShopFeatured ? ["home-view-shop"] : []),
+      ])
+    ),
     form.inventoryLane
   );
   const tags = withProductPurchaseAction(combinedTags, form.purchaseAction);
@@ -3212,8 +3243,8 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
     condition: form.condition,
     storage,
     colors,
-    defaultColor: form.defaultColor || colors[0] || "",
-    colorImages: form.colorImages,
+    defaultColor: normalizeDisplayColorName(form.defaultColor) || colors[0] || "",
+    colorImages: normalizedColorImages,
     batteryHealth: form.batteryHealth,
     warranty: form.warranty,
     warrantyInfo: form.warranty,

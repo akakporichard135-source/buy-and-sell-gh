@@ -15,6 +15,7 @@ import { useBuyJourney, type GhanaPaymentPreference } from "../../context/BuyJou
 import { cartItemKey, getItemEffectivePrice } from "../../context/cartOperations";
 import { getEffectiveCondition, isUkUsedProduct } from "../../catalog/shopClassification";
 import { formatGhs } from "../../utils/format";
+import { normalizeDisplayColorName } from "../../utils/productColors";
 import { resolveCartItemThumbnail } from "../../utils/cartThumbnail";
 import type { CartItem } from "../../types/product";
 import "../../styles/apple-bag-checkout.css";
@@ -397,7 +398,7 @@ export function AppleCheckout() {
                         )}
                         <h4 className="apple-checkout-mini-title">{item.product.name}</h4>
                         <p className="apple-checkout-mini-specs">
-                          {item.quantity} × {[item.storage, item.color].filter(Boolean).join(" · ")}
+                          {item.quantity} × {[item.storage, normalizeDisplayColorName(item.color) || item.color].filter(Boolean).join(" · ")}
                         </p>
                         {extraSpecs.length > 0 && (
                           <p className="apple-checkout-mini-specs" style={{ color: "#424245" }}>

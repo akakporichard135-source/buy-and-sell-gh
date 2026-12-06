@@ -2018,11 +2018,42 @@ export interface UkUsedProductOverride {
   updatedAt?: string;
 }
 
+export interface HomeViewShopConfig {
+  eyebrow: string;
+  heading: string;
+  subtitle: string;
+  promoRibbonText: string;
+  promoRibbonLinkLabel: string;
+  promoRibbonLinkTo: string;
+  heroImage: string;
+  heroImageAlt: string;
+  heroImagePresentation?: ImagePresentationConfig;
+  learnMoreLabel: string;
+  learnMoreTo: string;
+  reserveLabel: string;
+  reserveTo: string;
+  availabilityNoticeTitle: string;
+  availabilityNoticeBody: string;
+  dedicatedSectionTitle: string;
+  dedicatedSectionSubtitle: string;
+  /** Product slugs explicitly assigned to the primary Apple Home View / Smart Home shelf */
+  dedicatedProductSlugs: string[];
+  ecosystemSectionTitle: string;
+  ecosystemSectionSubtitle: string;
+  /** Live in-stock Apple Home ecosystem product slugs (Mac mini, iPad, AirPods, MagSafe, Power) */
+  ecosystemProductSlugs: string[];
+  showEcosystemSection: boolean;
+  showWaysToBuySection: boolean;
+  waysToBuyCards: ShopWaysToBuyCard[];
+}
+
 export interface ShopExperienceConfig {
   version?: number;
   categories: Record<ShopCategoryKey, ShopCategoryExperienceConfig>;
   /** Keyed by product.id or product.slug for independent UK Used photo & visibility management */
   ukUsedOverrides: Record<string, UkUsedProductOverride>;
+  /** CMS configuration & product assignments for the dedicated Apple Home View Buy Page (/shop/buy-home-view) */
+  homeViewShop?: HomeViewShopConfig;
   hasDraft?: boolean;
   updatedAt?: string;
 }

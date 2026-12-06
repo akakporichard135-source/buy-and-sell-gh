@@ -270,6 +270,18 @@ export function normalizeLearnMoreContent(content: LearnMoreContent, id?: string
   const normalized = structuredClone(content);
 
   if (normalized.kind === "editorial" && normalized.story) {
+    // Upgrade legacy Apple Home View pre-order buy path to the new dedicated /shop/buy-home-view route
+    if (
+      (pageId === "apple-home-view" || normalized.story.slug === "apple-home-view") &&
+      (!normalized.story.buyPath ||
+        normalized.story.buyPath.toLowerCase().startsWith("/pre-order?device=apple%20homeview") ||
+        normalized.story.buyPath.toLowerCase().includes("buy-home view"))
+    ) {
+      normalized.story.buyPath = "/shop/buy-home-view";
+      if (normalized.story.buyLabel === "Reserve / Buy") {
+        normalized.story.buyLabel = "Buy";
+      }
+    }
     // TASK 4: Apple Watch Series 12 cinematic showcase is strictly removed from Admin and Public
     if (pageId === "apple-watch-series-12" || normalized.story.slug === "apple-watch-series-12") {
       delete normalized.story.cinematicVideo;
