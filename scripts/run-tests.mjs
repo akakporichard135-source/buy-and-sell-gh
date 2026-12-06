@@ -1275,6 +1275,136 @@ try {
     "HomepagePreviewFrame isolates Admin preview links to public origin and wraps preview in an ErrorBoundary"
   );
 
+  // Apple Home View Shopping & Safe Purchase Policy unit tests
+  const hvPolicy = await bundle(
+    path.join(projectRoot, "src/catalog/homeViewPurchasePolicy.ts"),
+    path.join(outdir, "hvPolicy.mjs")
+  );
+  const hvAirPodsPro3 = {
+    id: "ap3-1",
+    slug: "airpods-pro-3",
+    name: "AirPods Pro 3",
+    brand: "Apple",
+    category: "AirPods",
+    model: "AirPods Pro 3",
+    condition: "Brand New",
+    price: 3600,
+    priceOnRequest: false,
+    stockQuantity: 10,
+    stockStatus: "In Stock",
+    available: true,
+    archived: false,
+    storage: ["USB-C MagSafe Charging Case"],
+    colors: ["White"],
+    images: [{ src: "/products/airpods-pro-3.webp", alt: "AirPods Pro 3" }],
+    variants: [
+      { id: "v-ap3", title: "AirPods Pro 3", price: 3600, stockQuantity: 10, stockStatus: "In Stock", available: true },
+    ],
+    tags: ["purchase-action:buy"],
+  };
+  const hvAirPodsState = hvPolicy.resolveHomeViewProductPurchaseState(hvAirPodsPro3);
+  assert.equal(hvAirPodsState.mode, "quick-add", "Single-option in-stock AirPods Pro 3 allows safe direct Add to Bag");
+  assert.equal(hvAirPodsState.buyRoute, "/shop/buy-airpods/airpods-pro-3", "AirPods Pro 3 maps to canonical buy route");
+  assert.equal(hvAirPodsState.condition.label, "Brand New", "AirPods Pro 3 shows Brand New condition");
+
+  const hvIpadProUkUsed = {
+    id: "ipad-pro-uk",
+    slug: "ipad-pro",
+    name: "iPad Pro",
+    brand: "Apple",
+    category: "iPads",
+    model: "iPad Pro",
+    condition: "Excellent",
+    price: 13800,
+    priceOnRequest: false,
+    stockQuantity: 2,
+    stockStatus: "Low Stock",
+    available: true,
+    archived: false,
+    storage: ["256GB", "512GB"],
+    colors: ["Silver", "Space Black"],
+    images: [{ src: "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/ipad-pro-verified.jpg", alt: "iPad Pro" }],
+    variants: [
+      { id: "v-ip-256", title: "iPad Pro 256GB", storage: "256GB", price: 13800, stockQuantity: 2, stockStatus: "Low Stock", available: true },
+    ],
+    tags: ["purchase-action:buy"],
+  };
+  const hvIpadProState = hvPolicy.resolveHomeViewProductPurchaseState(hvIpadProUkUsed);
+  assert.equal(hvIpadProState.mode, "configure", "Multi-storage/colour iPad Pro requires configurator instead of blind Quick Add");
+  assert.equal(hvIpadProState.condition.label, "UK Used · Excellent", "iPad Pro truthfully displays UK Used · Excellent");
+  assert.equal(hvIpadProState.buyRoute, "/shop/buy-ipad/ipad-pro", "iPad Pro maps to canonical iPad buy route");
+
+  const hvIpadAir = {
+    id: "ipad-air-bn",
+    slug: "ipad-air",
+    name: "iPad Air",
+    brand: "Apple",
+    category: "iPads",
+    model: "iPad Air",
+    condition: "Brand New",
+    price: 15000,
+    priceOnRequest: false,
+    stockQuantity: 10,
+    stockStatus: "In Stock",
+    available: true,
+    archived: false,
+    storage: [],
+    colors: [],
+    images: [{ src: "/products/campaigns/ipad-air-blue.webp", alt: "iPad Air" }],
+    variants: [],
+    tags: ["purchase-action:buy"],
+  };
+  const hvIpadAirState = hvPolicy.resolveHomeViewProductPurchaseState(hvIpadAir);
+  assert.equal(hvIpadAirState.mode, "configure", "iPad Air with 4 gallery finishes routes to Choose Options & Buy configurator");
+
+  const hvMacMiniPor = {
+    id: "mac-mini-por",
+    slug: "mac-mini",
+    name: "Mac mini",
+    brand: "Apple",
+    category: "MacBooks",
+    model: "Mac mini",
+    condition: "To Confirm",
+    price: 20000,
+    priceOnRequest: true,
+    stockQuantity: 5,
+    stockStatus: "In Stock",
+    available: true,
+    archived: false,
+    storage: [],
+    colors: [],
+    images: [{ src: "/products/mac-mini.webp", alt: "Mac mini" }],
+    variants: [],
+    tags: ["purchase-action:view-pricing"],
+  };
+  const hvMacMiniState = hvPolicy.resolveHomeViewProductPurchaseState(hvMacMiniPor);
+  assert.equal(hvMacMiniState.mode, "reserve", "Price-on-Request Mac mini uses Reserve mode, never immediate Add to Bag");
+  assert.equal(hvMacMiniState.condition.tone, "confirm", "Unconfirmed condition is never mislabeled as Brand New");
+
+  const hvOutOfStock = {
+    ...hvAirPodsPro3,
+    id: "magsafe-oos",
+    slug: "apple-magsafe-charger",
+    name: "Apple MagSafe Charger",
+    category: "Accessories",
+    condition: "To Confirm",
+    stockQuantity: 0,
+    stockStatus: "Out of Stock",
+  };
+  const hvOosState = hvPolicy.resolveHomeViewProductPurchaseState(hvOutOfStock);
+  assert.equal(hvOosState.mode, "reserve", "Out-of-stock MagSafe Charger cannot be added to bag");
+  assert.equal(hvOosState.inStock, false, "Out-of-stock MagSafe Charger reports inStock=false");
+
+  assert.equal(hvPolicy.isDedicatedSmartHomeProduct({ name: "HomePod (2nd gen)", slug: "homepod-2", category: "Accessories", tags: [] }), true, "HomePod recognized as dedicated smart-home hardware");
+  assert.equal(hvPolicy.isDedicatedSmartHomeProduct({ name: "Apple TV 4K", slug: "apple-tv-4k", category: "Accessories", tags: [] }), true, "Apple TV 4K recognized as dedicated smart-home hardware");
+  assert.equal(hvPolicy.isDedicatedSmartHomeProduct({ name: "iPhone 16 Pro", slug: "iphone-16-pro", category: "iPhones", tags: [] }), false, "iPhone 16 Pro is NOT misclassified as dedicated smart-home hardware");
+
+  const adminShopEditorSrc = await readFile(path.join(projectRoot, "src/components/admin/AdminShopExperienceEditor.tsx"), "utf8");
+  assert.ok(adminShopEditorSrc.includes("home-view-move-up-"), "Admin Home View CMS supports moving products up");
+  assert.ok(adminShopEditorSrc.includes("home-view-move-down-"), "Admin Home View CMS supports moving products down");
+  assert.ok(adminShopEditorSrc.includes("home-view-toggle-dedicated"), "Admin Home View CMS supports toggling Dedicated section visibility");
+  assert.ok(adminShopEditorSrc.includes("getPublicOrigin()"), "Admin Home View CMS uses public origin for storefront preview links");
+
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
   await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);

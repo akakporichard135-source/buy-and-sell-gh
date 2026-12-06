@@ -1336,6 +1336,21 @@ export function resolveVerifiedStaticColorFamily(slug: string, screenSize?: stri
 }
 
 /**
+ * Returns the verified Brand New studio colour keys available for a product slug.
+ * Used by purchase-policy checks to detect multi-finish devices without pulling Brand New
+ * studio finishes onto UK Used listings.
+ */
+export function getVerifiedGalleryColorKeys(
+  slug?: string | null,
+  screenSize?: string | null
+): string[] {
+  if (!slug) return [];
+  const family = resolveVerifiedStaticColorFamily(slug, screenSize || undefined);
+  if (!family || !VERIFIED_COLOR_GALLERIES[family]) return [];
+  return Object.keys(VERIFIED_COLOR_GALLERIES[family]);
+}
+
+/**
  * Returns every verified static studio colour gallery asset and Watch band asset
  * so Admin Media Library can register them and prevent accidental deletion.
  */

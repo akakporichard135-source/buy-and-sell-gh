@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { createProductSlug } from "../../catalog/productCatalog";
+import { resolveHomeViewProductPurchaseState } from "../../catalog/homeViewPurchasePolicy";
+import { getPublicOrigin } from "../../config/adminHost";
 import {
   buildShopFamilyGroups,
   getEffectiveCondition,
@@ -1746,9 +1748,123 @@ export function AdminShopExperienceEditor({
             [field]: exists ? current.filter((s) => s !== slug) : [...current, slug],
           });
         };
+        const moveSlugInList = (
+          field: "dedicatedProductSlugs" | "ecosystemProductSlugs",
+          index: number,
+          direction: -1 | 1
+        ) => {
+          const current = [...(hv[field] || [])];
+          const targetIdx = index + direction;
+          if (targetIdx < 0 || targetIdx >= current.length) return;
+          const [moved] = current.splice(index, 1);
+          current.splice(targetIdx, 0, moved);
+          patchHomeView({ [field]: current });
+        };
         const nonArchived = products
           .filter((p) => !p.archived)
           .sort((a, b) => a.name.localeCompare(b.name));
+        const publicOrigin = getPublicOrigin();
+
+        const renderAssignedProductRow = (
+          field: "dedicatedProductSlugs" | "ecosystemProductSlugs",
+          slug: string,
+          idx: number,
+          total: number
+        ) => {
+          const match = products.find((p) => p.slug === slug);
+          const state = match ? resolveHomeViewProductPurchaseState(match) : null;
+          const modeLabel = !state
+            ? "Missing from catalogue"
+            : state.mode === "quick-add"
+            ? "Direct Add to Bag + Buy Page"
+            : state.mode === "configure"
+            ? "Choose Options & Buy (Configurator)"
+            : "Reservation / Pre-Order Only";
+          const modeClass = !state
+            ? "bg-rose-50 text-rose-700 border-rose-200"
+            : state.mode === "quick-add"
+            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+            : state.mode === "configure"
+            ? "bg-sky-50 text-sky-800 border-sky-200"
+            : "bg-amber-50 text-amber-800 border-amber-200";
+
+          return (
+            <div
+              key={`${field}-${slug}`}
+              data-testid={`home-view-admin-item-${field}-${slug}`}
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5"
+            >
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">
+                  {idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-bold text-slate-900 truncate">
+                      {match ? match.name : slug}
+                    </span>
+                    {state && (
+                      <>
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
+                          {state.condition.label}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-900">
+                          {state.priceLabel}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-semibold text-slate-600">
+                          {state.stockLabel}
+                        </span>
+                      </>
+                    )}
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${modeClass}`}>
+                      {modeLabel}
+                    </span>
+                  </div>
+                  {state && (
+                    <div className="text-[10.5px] text-slate-500 font-mono mt-0.5">
+                      Purchase route: {state.buyRoute}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-testid={`home-view-move-up-${field}-${slug}`}
+                  disabled={idx === 0}
+                  onClick={() => moveSlugInList(field, idx, -1)}
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-35"
+                  aria-label={`Move ${match ? match.name : slug} up`}
+                  title="Move up"
+                >
+                  <ArrowUp size={12} />
+                </button>
+                <button
+                  type="button"
+                  data-testid={`home-view-move-down-${field}-${slug}`}
+                  disabled={idx === total - 1}
+                  onClick={() => moveSlugInList(field, idx, 1)}
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-35"
+                  aria-label={`Move ${match ? match.name : slug} down`}
+                  title="Move down"
+                >
+                  <ArrowDown size={12} />
+                </button>
+                <button
+                  type="button"
+                  data-testid={`home-view-remove-${field}-${slug}`}
+                  onClick={() => toggleSlugInList(field, slug)}
+                  className="p-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600"
+                  aria-label={`Remove ${match ? match.name : slug}`}
+                  title="Remove from shelf"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            </div>
+          );
+        };
 
         return (
           <div className="space-y-5" data-testid="admin-home-view-cms-editor">
@@ -1758,12 +1874,12 @@ export function AdminShopExperienceEditor({
                   Apple Home View Buy Page CMS (<code className="text-xs">/shop/buy-home-view</code>)
                 </h4>
                 <p className="text-xs text-slate-600">
-                  Manage the Apple Home View shopping experience, hero photography, availability notice, and product assignments. Use Save Draft or Publish Live above to apply changes.
+                  Manage promotional content, visibility, product assignments, and display order directly from the live Buy &amp; Sell GH catalogue. Use Save Draft or Publish Live above to apply changes.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href="/shop/buy-home-view"
+                  href={`${publicOrigin}/shop/buy-home-view`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1.5"
@@ -1772,7 +1888,7 @@ export function AdminShopExperienceEditor({
                   <span>Open /shop/buy-home-view</span>
                 </a>
                 <a
-                  href="/learn-more/apple-home-view"
+                  href={`${publicOrigin}/learn-more/apple-home-view`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
@@ -1782,10 +1898,81 @@ export function AdminShopExperienceEditor({
               </div>
             </div>
 
+            {/* Promotional Banner & Section Visibility Controls */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Promotional Banner &amp; Section Visibility
+                </h5>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      data-testid="home-view-toggle-dedicated"
+                      checked={hv.showDedicatedSection !== false}
+                      onChange={(e) => patchHomeView({ showDedicatedSection: e.target.checked })}
+                      className="rounded"
+                    />
+                    <span>Show Dedicated Smart Home</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      data-testid="home-view-toggle-ecosystem"
+                      checked={hv.showEcosystemSection}
+                      onChange={(e) => patchHomeView({ showEcosystemSection: e.target.checked })}
+                      className="rounded"
+                    />
+                    <span>Show Complementary Ecosystem</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      data-testid="home-view-toggle-ways"
+                      checked={hv.showWaysToBuySection}
+                      onChange={(e) => patchHomeView({ showWaysToBuySection: e.target.checked })}
+                      className="rounded"
+                    />
+                    <span>Show Ways to Buy</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="md:col-span-3">
+                  <label className="block font-bold text-slate-700 mb-1">Top Promotional Ribbon Text</label>
+                  <input
+                    type="text"
+                    value={hv.promoRibbonText}
+                    onChange={(e) => patchHomeView({ promoRibbonText: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Ribbon Link Label</label>
+                  <input
+                    type="text"
+                    value={hv.promoRibbonLinkLabel}
+                    onChange={(e) => patchHomeView({ promoRibbonLinkLabel: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">Ribbon Link Destination</label>
+                  <input
+                    type="text"
+                    value={hv.promoRibbonLinkTo}
+                    onChange={(e) => patchHomeView({ promoRibbonLinkTo: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Hero Copy & Image */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
               <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Hero Presentation &amp; CTAs
+                Hero Presentation, Reservation &amp; Learn More Destinations
               </h5>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div>
@@ -1816,6 +2003,15 @@ export function AdminShopExperienceEditor({
                   />
                 </div>
                 <div>
+                  <label className="block font-bold text-slate-700 mb-1">Learn More Label</label>
+                  <input
+                    type="text"
+                    value={hv.learnMoreLabel}
+                    onChange={(e) => patchHomeView({ learnMoreLabel: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
                   <label className="block font-bold text-slate-700 mb-1">Learn More Destination</label>
                   <input
                     type="text"
@@ -1825,7 +2021,16 @@ export function AdminShopExperienceEditor({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Reserve / Pre-Order Destination</label>
+                  <label className="block font-bold text-slate-700 mb-1">Reservation Action Label (Pre-Order)</label>
+                  <input
+                    type="text"
+                    value={hv.reserveLabel}
+                    onChange={(e) => patchHomeView({ reserveLabel: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Reservation / Pre-Order Destination</label>
                   <input
                     type="text"
                     value={hv.reserveTo}
@@ -1873,14 +2078,15 @@ export function AdminShopExperienceEditor({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h5 className="font-bold text-slate-900">
-                    1. Dedicated Apple Home View &amp; Smart Home Products ({hv.dedicatedProductSlugs.length} assigned)
+                    1. Dedicated Apple Home View &amp; Smart Home Hardware ({hv.dedicatedProductSlugs.length} assigned)
                   </h5>
                   <p className="text-[11px] text-slate-500">
-                    Assign Apple HomeView, HomePod, Apple TV, or any smart-home product from your live catalogue. Products tagged <code>home-view-shop</code> also appear here automatically.
+                    Assign dedicated smart-home SKUs (Apple HomeView, HomePod, Apple TV) from your live catalogue. Products tagged <code>home-view-shop</code> also appear here automatically.
                   </p>
                 </div>
                 <select
                   aria-label="Assign product to Dedicated Smart Home shelf"
+                  data-testid="home-view-add-dedicated-select"
                   value=""
                   onChange={(e) => {
                     if (e.target.value) toggleSlugInList("dedicatedProductSlugs", e.target.value);
@@ -1892,43 +2098,50 @@ export function AdminShopExperienceEditor({
                     .filter((p) => !hv.dedicatedProductSlugs.includes(p.slug))
                     .map((p) => (
                       <option key={p.id} value={p.slug}>
-                        {p.name} ({p.available ? `Live · ${formatGhs(p.price)}` : "Draft"})
+                        {p.name} ({p.available ? `Live · ${p.priceOnRequest ? "Price on Request" : formatGhs(p.price)}` : "Draft"})
                       </option>
                     ))}
                 </select>
               </div>
 
               {hv.dedicatedProductSlugs.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {hv.dedicatedProductSlugs.map((slug) => {
-                    const match = products.find((p) => p.slug === slug);
-                    return (
-                      <span
-                        key={slug}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-950"
-                      >
-                        <span>{match ? match.name : slug}</span>
-                        <button
-                          type="button"
-                          onClick={() => toggleSlugInList("dedicatedProductSlugs", slug)}
-                          className="text-amber-700 hover:text-rose-700"
-                          aria-label={`Remove ${match ? match.name : slug}`}
-                        >
-                          <X size={12} />
-                        </button>
-                      </span>
-                    );
-                  })}
+                <div className="space-y-2" data-testid="home-view-dedicated-admin-list">
+                  {hv.dedicatedProductSlugs.map((slug, idx) =>
+                    renderAssignedProductRow(
+                      "dedicatedProductSlugs",
+                      slug,
+                      idx,
+                      hv.dedicatedProductSlugs.length
+                    )
+                  )}
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500 italic">
-                  No dedicated smart-home SKUs assigned yet — the page shows the honest Availability &amp; Reservation card until you publish and assign smart-home hardware.
+                  No dedicated HomePod, Apple TV, or HomeView SKUs assigned yet — the page shows the Reservation / Pre-Order notice card clearly separated from immediate purchases.
                 </p>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Availability Notice Title</label>
+                  <label className="block font-bold text-slate-700 mb-1">Dedicated Section Heading</label>
+                  <input
+                    type="text"
+                    value={hv.dedicatedSectionTitle}
+                    onChange={(e) => patchHomeView({ dedicatedSectionTitle: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Dedicated Section Subtitle</label>
+                  <input
+                    type="text"
+                    value={hv.dedicatedSectionSubtitle}
+                    onChange={(e) => patchHomeView({ dedicatedSectionSubtitle: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Reservation Notice Title</label>
                   <input
                     type="text"
                     value={hv.availabilityNoticeTitle}
@@ -1937,7 +2150,7 @@ export function AdminShopExperienceEditor({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Availability Notice Copy</label>
+                  <label className="block font-bold text-slate-700 mb-1">Reservation Notice Copy</label>
                   <input
                     type="text"
                     value={hv.availabilityNoticeBody}
@@ -1948,67 +2161,67 @@ export function AdminShopExperienceEditor({
               </div>
             </div>
 
-            {/* Ready-to-Buy Compatible Ecosystem Products */}
+            {/* Complementary Compatible Apple Home Ecosystem Products */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h5 className="font-bold text-slate-900">
-                    2. Ready-to-Buy Apple Home Ecosystem Products ({hv.ecosystemProductSlugs.length} assigned)
+                    2. Complementary Apple Home Ecosystem Products ({hv.ecosystemProductSlugs.length} assigned)
                   </h5>
                   <p className="text-[11px] text-slate-500">
-                    Live in-stock Apple devices (Mac mini, iPad, AirPods, MagSafe chargers) customers can immediately configure or add to bag on <code>/shop/buy-home-view</code>.
+                    Displayed in a clearly separated complementary section on <code>/shop/buy-home-view</code>. Single-option in-stock items get direct <strong>Add to Bag</strong>; multi-option devices open their configurator via <strong>Choose Options &amp; Buy</strong>.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={hv.showEcosystemSection}
-                      onChange={(e) => patchHomeView({ showEcosystemSection: e.target.checked })}
-                      className="rounded"
-                    />
-                    <span>Show section</span>
-                  </label>
-                  <select
-                    aria-label="Assign product to Apple Home Ecosystem shelf"
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value) toggleSlugInList("ecosystemProductSlugs", e.target.value);
-                    }}
-                    className="p-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold max-w-xs"
-                  >
-                    <option value="">+ Add ecosystem product...</option>
-                    {nonArchived
-                      .filter((p) => !hv.ecosystemProductSlugs.includes(p.slug))
-                      .map((p) => (
-                        <option key={p.id} value={p.slug}>
-                          {p.name} ({formatGhs(p.price)})
-                        </option>
-                      ))}
-                  </select>
+                <select
+                  aria-label="Assign product to Apple Home Ecosystem shelf"
+                  data-testid="home-view-add-ecosystem-select"
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) toggleSlugInList("ecosystemProductSlugs", e.target.value);
+                  }}
+                  className="p-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold max-w-xs"
+                >
+                  <option value="">+ Add ecosystem product...</option>
+                  {nonArchived
+                    .filter((p) => !hv.ecosystemProductSlugs.includes(p.slug))
+                    .map((p) => (
+                      <option key={p.id} value={p.slug}>
+                        {p.name} ({p.priceOnRequest ? "Price on Request" : formatGhs(p.price)})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Ecosystem Section Heading</label>
+                  <input
+                    type="text"
+                    value={hv.ecosystemSectionTitle}
+                    onChange={(e) => patchHomeView({ ecosystemSectionTitle: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Ecosystem Section Subtitle</label>
+                  <input
+                    type="text"
+                    value={hv.ecosystemSectionSubtitle}
+                    onChange={(e) => patchHomeView({ ecosystemSectionSubtitle: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white"
+                  />
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {hv.ecosystemProductSlugs.map((slug) => {
-                  const match = products.find((p) => p.slug === slug);
-                  return (
-                    <span
-                      key={slug}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-800"
-                    >
-                      <span>{match ? match.name : slug}</span>
-                      <button
-                        type="button"
-                        onClick={() => toggleSlugInList("ecosystemProductSlugs", slug)}
-                        className="text-slate-400 hover:text-rose-600"
-                        aria-label={`Remove ${match ? match.name : slug}`}
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  );
-                })}
+              <div className="space-y-2" data-testid="home-view-ecosystem-admin-list">
+                {hv.ecosystemProductSlugs.map((slug, idx) =>
+                  renderAssignedProductRow(
+                    "ecosystemProductSlugs",
+                    slug,
+                    idx,
+                    hv.ecosystemProductSlugs.length
+                  )
+                )}
               </div>
             </div>
           </div>
