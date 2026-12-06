@@ -20,6 +20,7 @@ import {
   isValidHomepageDestinationUrl,
   normalizeHomepageDestinationUrl,
 } from "../../cms/homepageBuilderUtils";
+import { getPublicOrigin } from "../../config/adminHost";
 import type { Product } from "../../types/product";
 
 export interface ActionButtonConfig {
@@ -88,24 +89,55 @@ export function buildProductBuyDestinations(products: Product[]): DestinationOpt
   return list;
 }
 
+const CANONICAL_DESTINATION_ALIASES: Record<string, string> = {
+  "/buy-home-view": "/shop/buy-home-view",
+  "/shop/home-view": "/shop/buy-home-view",
+  "/apple-home-view": "/learn-more/apple-home-view",
+  "/macbook-neo": "/mac/macbook-neo",
+  "/gifts": "/learn-more/gifts-they-will-love",
+};
+
+export function canonicalizeDestinationForMatching(raw?: string): string {
+  let clean = String(raw || "").trim();
+  if (!clean) return "";
+  // Strip Buy & Sell GH production/preview origin if an absolute site URL was pasted
+  clean = clean.replace(/^https?:\/\/(?:www\.|admin\.)?buyandsellgh\.com(?=\/|$)/i, "");
+  // Drop query string and fragment when matching canonical structured routes
+  const withoutHash = clean.split("#")[0];
+  const pathOnly = withoutHash.split("?")[0].trim();
+  if (!pathOnly) return "";
+  const withLeadingSlash = pathOnly.startsWith("/") ? pathOnly : `/${pathOnly}`;
+  const withoutTrailingSlash =
+    withLeadingSlash.length > 1 ? withLeadingSlash.replace(/\/+$/, "") : withLeadingSlash;
+  const lower = withoutTrailingSlash.toLowerCase();
+  return CANONICAL_DESTINATION_ALIASES[lower] || lower;
+}
+
 export function resolveMatchingDropdownValue(
   currentTo: string | undefined,
   options: Array<{ value: string }>
 ): string {
-  const clean = String(currentTo || "").trim();
-  if (!clean) return "";
-  const normalized = clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
-  const lower = normalized.toLowerCase();
+  const canonicalTarget = canonicalizeDestinationForMatching(currentTo);
+  if (!canonicalTarget) return "";
   const matched = options.find((opt) => {
-    const optClean = opt.value.length > 1 ? opt.value.replace(/\/+$/, "") : opt.value;
-    return optClean.toLowerCase() === lower;
+    const optCanonical = canonicalizeDestinationForMatching(opt.value);
+    return optCanonical === canonicalTarget;
   });
   return matched ? matched.value : "";
 }
 
+function buildPublicTestHref(raw?: string): string {
+  const clean = String(raw || "").trim();
+  if (!clean) return getPublicOrigin();
+  if (/^https?:\/\//i.test(clean) || clean.startsWith("mailto:") || clean.startsWith("tel:")) {
+    return clean;
+  }
+  const normalizedPath = clean.startsWith("/") ? clean : `/${clean}`;
+  return `${getPublicOrigin()}${normalizedPath}`;
+}
+
 const SHOP_DESTINATIONS: Array<{ label: string; to: string }> = [
   { label: "Buy & Sell GH Store (/store)", to: "/store" },
-  { label: "Shop Apple Home View (/shop/buy-home-view)", to: "/shop/buy-home-view" },
   { label: "Shop Mac (/shop/buy-mac)", to: "/shop/buy-mac" },
   { label: "Shop iPad (/shop/buy-ipad)", to: "/shop/buy-ipad" },
   { label: "Shop iPhone (/shop/buy-iphone)", to: "/shop/buy-iphone" },
@@ -212,8 +244,11 @@ export function AdminActionButtonsConfigurator({
     [safePrimary.to, productBuyOptions]
   );
   const selectedPrimaryShopRoute = useMemo(
-    () => resolveMatchingDropdownValue(safePrimary.to, shopDestinationOptions),
-    [safePrimary.to, shopDestinationOptions]
+    () =>
+      selectedPrimaryProductBuy || selectedPrimaryLearnMore
+        ? ""
+        : resolveMatchingDropdownValue(safePrimary.to, shopDestinationOptions),
+    [safePrimary.to, shopDestinationOptions, selectedPrimaryProductBuy, selectedPrimaryLearnMore]
   );
 
   const selectedSecondaryProductBuy = useMemo(
@@ -225,8 +260,16 @@ export function AdminActionButtonsConfigurator({
     [secondary?.to, learnMoreOptions]
   );
   const selectedSecondaryShopRoute = useMemo(
-    () => resolveMatchingDropdownValue(secondary?.to, shopDestinationOptions),
-    [secondary?.to, shopDestinationOptions]
+    () =>
+      selectedSecondaryProductBuy || selectedSecondaryLearnMore
+        ? ""
+        : resolveMatchingDropdownValue(secondary?.to, shopDestinationOptions),
+    [
+      secondary?.to,
+      shopDestinationOptions,
+      selectedSecondaryProductBuy,
+      selectedSecondaryLearnMore,
+    ]
   );
 
   const linkedProduct = useMemo(() => {
@@ -379,10 +422,21 @@ export function AdminActionButtonsConfigurator({
           {/* Primary Button Editor */}
           <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                <Link2 size={12} className="text-[#c59618]" />
-                Primary Button
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <Link2 size={12} className="text-[#c59618]" />
+                  Primary Button
+                </span>
+                {(selectedPrimaryLearnMore || selectedPrimaryProductBuy || selectedPrimaryShopRoute) && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#fbf8ef] border border-[#d4af37]/60 text-[10px] font-bold text-[#8c6411]">
+                    {selectedPrimaryProductBuy
+                      ? "Product Buy Page"
+                      : selectedPrimaryLearnMore
+                      ? "Learn More Page"
+                      : "Store / Shop Route"}
+                  </span>
+                )}
+              </div>
               {secondary?.label ? (
                 <button
                   type="button"
@@ -431,6 +485,7 @@ export function AdminActionButtonsConfigurator({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
               <select
                 aria-label="Pick Learn More page for primary button"
+                data-testid={primaryToTestId ? `${primaryToTestId}-learn-more-select` : undefined}
                 value={selectedPrimaryLearnMore}
                 onChange={(e) => {
                   const nextTo = e.target.value;
@@ -459,6 +514,7 @@ export function AdminActionButtonsConfigurator({
 
               <select
                 aria-label="Pick Product Buy page for primary button"
+                data-testid={primaryToTestId ? `${primaryToTestId}-product-buy-select` : undefined}
                 value={selectedPrimaryProductBuy}
                 onChange={(e) => {
                   const nextTo = e.target.value;
@@ -487,6 +543,7 @@ export function AdminActionButtonsConfigurator({
 
               <select
                 aria-label="Pick Store or Category destination for primary button"
+                data-testid={primaryToTestId ? `${primaryToTestId}-shop-route-select` : undefined}
                 value={selectedPrimaryShopRoute}
                 onChange={(e) => {
                   const nextTo = e.target.value;
@@ -545,10 +602,21 @@ export function AdminActionButtonsConfigurator({
           {/* Secondary Button Editor (when mode === "both") */}
           {mode === "both" && (
             <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
-              <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                <ShoppingBag size={12} className="text-[#c59618]" />
-                Secondary Button
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <ShoppingBag size={12} className="text-[#c59618]" />
+                  Secondary Button
+                </span>
+                {(selectedSecondaryProductBuy || selectedSecondaryLearnMore || selectedSecondaryShopRoute) && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#fbf8ef] border border-[#d4af37]/60 text-[10px] font-bold text-[#8c6411]">
+                    {selectedSecondaryProductBuy
+                      ? "Product Buy Page"
+                      : selectedSecondaryLearnMore
+                      ? "Learn More Page"
+                      : "Store / Shop Route"}
+                  </span>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
@@ -590,6 +658,7 @@ export function AdminActionButtonsConfigurator({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
                 <select
                   aria-label="Pick Product Buy page for secondary button"
+                  data-testid={secondaryToTestId ? `${secondaryToTestId}-product-buy-select` : undefined}
                   value={selectedSecondaryProductBuy}
                   onChange={(e) => {
                     const nextTo = e.target.value;
@@ -618,6 +687,7 @@ export function AdminActionButtonsConfigurator({
 
                 <select
                   aria-label="Pick Learn More page for secondary button"
+                  data-testid={secondaryToTestId ? `${secondaryToTestId}-learn-more-select` : undefined}
                   value={selectedSecondaryLearnMore}
                   onChange={(e) => {
                     const nextTo = e.target.value;
@@ -646,6 +716,7 @@ export function AdminActionButtonsConfigurator({
 
                 <select
                   aria-label="Pick Store or Shop route for secondary button"
+                  data-testid={secondaryToTestId ? `${secondaryToTestId}-shop-route-select` : undefined}
                   value={selectedSecondaryShopRoute}
                   onChange={(e) => {
                     const nextTo = e.target.value;
@@ -728,12 +799,23 @@ export function AdminActionButtonsConfigurator({
               )}
               {isValidDestinationUrl(safePrimary.to) && (
                 <a
-                  href={safePrimary.to}
+                  href={buildPublicTestHref(safePrimary.to)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 font-semibold"
                 >
                   <span>Test Primary</span>
+                  <ExternalLink size={11} />
+                </a>
+              )}
+              {secondary?.label && isValidDestinationUrl(secondary.to) && (
+                <a
+                  href={buildPublicTestHref(secondary.to)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 font-semibold"
+                >
+                  <span>Test Secondary</span>
                   <ExternalLink size={11} />
                 </a>
               )}

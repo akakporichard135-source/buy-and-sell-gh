@@ -1220,6 +1220,61 @@ try {
     assert.ok(rSrc.includes("resolveImagePresentationStyle"), `${rendererFile} applies resolveImagePresentationStyle`);
   }
 
+  // Homepage Preview (iframe-free, CSP-safe) & Campaign Destination Selection verification
+  const btnCfgMod = await bundle(
+    path.join(projectRoot, "src/components/admin/AdminActionButtonsConfigurator.tsx"),
+    path.join(outdir, "btnCfgMod.mjs")
+  );
+  const buyOpts = btnCfgMod.buildProductBuyDestinations([]);
+  assert.ok(
+    buyOpts.some((o) => o.value === "/shop/buy-home-view"),
+    "Product Buy Page destinations register Apple Home View (/shop/buy-home-view)"
+  );
+  for (const variant of [
+    "/shop/buy-home-view",
+    "/shop/buy-home-view/",
+    "/SHOP/BUY-HOME-VIEW",
+    "/shop/buy-home-view?from=homepage",
+    "/buy-home-view",
+    "/shop/home-view",
+    "https://buyandsellgh.com/shop/buy-home-view",
+  ]) {
+    assert.equal(
+      btnCfgMod.resolveMatchingDropdownValue(variant, buyOpts),
+      "/shop/buy-home-view",
+      `resolveMatchingDropdownValue matches Apple Home View variant: ${variant}`
+    );
+  }
+  const btnCfgSrc = await readFile(
+    path.join(projectRoot, "src/components/admin/AdminActionButtonsConfigurator.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    !btnCfgSrc.includes('to: "/shop/buy-home-view"'),
+    "SHOP_DESTINATIONS does not duplicate /shop/buy-home-view so Product Buy Page is the sole selected dropdown"
+  );
+  assert.ok(
+    btnCfgSrc.includes("buildPublicTestHref") && btnCfgSrc.includes("Test Secondary"),
+    "AdminActionButtonsConfigurator exposes public-origin Test Primary and Test Secondary links"
+  );
+
+  const hpMgrSrc = await readFile(path.join(projectRoot, "src/pages/admin/AdminHomepageManager.tsx"), "utf8");
+  const hpPreviewPageSrc = await readFile(path.join(projectRoot, "src/pages/admin/AdminHomepagePreviewPage.tsx"), "utf8");
+  const hpPreviewStorageSrc = await readFile(path.join(projectRoot, "src/cms/homepagePreviewStorage.ts"), "utf8");
+  const hpPreviewFrameSrc = await readFile(path.join(projectRoot, "src/components/admin/HomepagePreviewFrame.tsx"), "utf8");
+  assert.ok(!hpMgrSrc.includes("<iframe"), "AdminHomepageManager renders HomepagePreviewFrame directly without CSP-blocked <iframe>");
+  assert.ok(!hpPreviewPageSrc.includes("<iframe"), "AdminHomepagePreviewPage renders HomepagePreviewFrame directly without CSP-blocked <iframe>");
+  assert.ok(hpMgrSrc.includes("<HomepagePreviewFrame"), "AdminHomepageManager uses HomepagePreviewFrame for live unsaved preview");
+  assert.ok(
+    hpPreviewStorageSrc.includes("window.sessionStorage.setItem") &&
+      hpPreviewStorageSrc.includes("window.localStorage.setItem"),
+    "homepagePreviewStorage persists preview snapshot across both sessionStorage and localStorage for Open Full Tab"
+  );
+  assert.ok(
+    hpPreviewFrameSrc.includes("getPublicOrigin") && hpPreviewFrameSrc.includes("PreviewErrorBoundary"),
+    "HomepagePreviewFrame isolates Admin preview links to public origin and wraps preview in an ErrorBoundary"
+  );
+
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
   await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);

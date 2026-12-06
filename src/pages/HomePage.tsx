@@ -19,6 +19,7 @@ import { SEO } from "../components/SEO";
 import { HomepageSectionRenderer } from "../components/homepage/HomepageSectionRenderer";
 import { PromotionalAnnouncementBar } from "../components/promotions/PromotionalAnnouncementBar";
 import { HomepagePromotionalCarousel } from "../components/promotions/HomepagePromotionalCarousel";
+import { getPublicOrigin, isAdminHostname } from "../config/adminHost";
 import { whatsappUrl } from "../utils/whatsapp";
 import type {
   CustomHomepageSection,
@@ -160,9 +161,14 @@ const serviceFlyers: ServiceFlyer[] = defaultHomepageContent.serviceFlyers;
 export interface HomePageProps {
   overrideContent?: HomepageContent;
   isAdminDraftPreview?: boolean;
+  previewViewportWidth?: number;
 }
 
-export function HomePage({ overrideContent, isAdminDraftPreview = false }: HomePageProps = {}) {
+export function HomePage({
+  overrideContent,
+  isAdminDraftPreview = false,
+  previewViewportWidth,
+}: HomePageProps = {}) {
   const { homepage, homepageDraft, loading, hasVerifiedHomepage } = useCms();
   const { products } = useProductCatalog();
   const location = useLocation();
@@ -216,10 +222,12 @@ export function HomePage({ overrideContent, isAdminDraftPreview = false }: HomeP
 
     return (
       <>
-        <SEO
-          title="Premium Tech Store in Accra | Buy & Sell GH"
-          description="Shop original devices and get trusted trade-in, repair, installment and customer support from Buy & Sell GH in Accra."
-        />
+        {!isAdminDraftPreview && (
+          <SEO
+            title="Premium Tech Store in Accra | Buy & Sell GH"
+            description="Shop original devices and get trusted trade-in, repair, installment and customer support from Buy & Sell GH in Accra."
+          />
+        )}
         <main className="storefront-home">
           <HomepageSectionRenderer content={modularContent} />
           {isLocalPreviewModular && (
@@ -311,6 +319,7 @@ export function HomePage({ overrideContent, isAdminDraftPreview = false }: HomeP
     effectiveSource?.customSections || []
   )
     .filter((cs) => cs.enabled !== false)
+    .map((cs) => repairHomepageCampaignActions(cs))
     .slice()
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
@@ -339,73 +348,156 @@ export function HomePage({ overrideContent, isAdminDraftPreview = false }: HomeP
       ? effectiveSource.serviceFlyers.filter((f) => f.enabled)
       : serviceFlyers;
 
+  const openLinksExternallyInPreview = isAdminDraftPreview && isAdminHostname();
+
   return (
     <>
-      <SEO
-        title="Premium Tech Store in Accra | Buy & Sell GH"
-        description="Shop original devices and get trusted trade-in, repair, installment and customer support from Buy & Sell GH in Accra."
-      />
+      {!isAdminDraftPreview && (
+        <SEO
+          title="Premium Tech Store in Accra | Buy & Sell GH"
+          description="Shop original devices and get trusted trade-in, repair, installment and customer support from Buy & Sell GH in Accra."
+        />
+      )}
       <main className="storefront-home home-reference" data-admin-draft-preview={isAdminDraftPreview ? "true" : undefined}>
         {isAdminDraftPreview && effectiveSource?.announcement?.enabled ? (
           <div className="home-ref-announcement" role="region" aria-label="Announcement">
             <span>{effectiveSource.announcement.text}</span>
             {effectiveSource.announcement.linkText ? (
-              <Link to={effectiveSource.announcement.linkTo || "/store"}>
-                {effectiveSource.announcement.linkText} &rsaquo;
-              </Link>
+              openLinksExternallyInPreview ? (
+                <a
+                  href={`${getPublicOrigin()}${
+                    (effectiveSource.announcement.linkTo || "/store").startsWith("/")
+                      ? effectiveSource.announcement.linkTo || "/store"
+                      : `/${effectiveSource.announcement.linkTo}`
+                  }`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {effectiveSource.announcement.linkText} &rsaquo;
+                </a>
+              ) : (
+                <Link to={effectiveSource.announcement.linkTo || "/store"}>
+                  {effectiveSource.announcement.linkText} &rsaquo;
+                </Link>
+              )
             ) : null}
           </div>
         ) : (
           <PromotionalAnnouncementBar />
         )}
         {customBeforeHeroes.map((section, idx) => (
-          <CustomHomepageSectionView section={section} key={`${section.id}-bh-${idx}`} />
+          <CustomHomepageSectionView
+            section={section}
+            previewViewportWidth={previewViewportWidth}
+            externalLinks={openLinksExternallyInPreview}
+            key={`${section.id}-bh-${idx}`}
+          />
         ))}
         {activeHeroes.map((campaign, index) => (
           <Fragment key={`${campaign.id}-${index}`}>
-            <ProductHero campaign={campaign} priority={index < 2} />
+            <ProductHero
+              campaign={campaign}
+              priority={index < 2}
+              previewViewportWidth={previewViewportWidth}
+              externalLinks={openLinksExternallyInPreview}
+            />
             {index === 0 &&
               customAfterHero1.map((section, cIdx) => (
-                <CustomHomepageSectionView section={section} key={`${section.id}-ah1-${cIdx}`} />
+                <CustomHomepageSectionView
+                  section={section}
+                  previewViewportWidth={previewViewportWidth}
+                  externalLinks={openLinksExternallyInPreview}
+                  key={`${section.id}-ah1-${cIdx}`}
+                />
               ))}
           </Fragment>
         ))}
         {customAfterHeroes.map((section, idx) => (
-          <CustomHomepageSectionView section={section} key={`${section.id}-ah-${idx}`} />
+          <CustomHomepageSectionView
+            section={section}
+            previewViewportWidth={previewViewportWidth}
+            externalLinks={openLinksExternallyInPreview}
+            key={`${section.id}-ah-${idx}`}
+          />
         ))}
         <div className="home-ref-grid">
           {tileGridRows.map((row, rowIdx) => (
             <div className="home-ref-row" key={`${row[0].id}-${rowIdx}`}>
               {row.map((campaign, tileIdx) => (
-                <ProductTile campaign={campaign} key={`${campaign.id}-${tileIdx}`} />
+                <ProductTile
+                  campaign={campaign}
+                  previewViewportWidth={previewViewportWidth}
+                  externalLinks={openLinksExternallyInPreview}
+                  key={`${campaign.id}-${tileIdx}`}
+                />
               ))}
             </div>
           ))}
         </div>
         {customAfterTiles.map((section, idx) => (
-          <CustomHomepageSectionView section={section} key={`${section.id}-at-${idx}`} />
+          <CustomHomepageSectionView
+            section={section}
+            previewViewportWidth={previewViewportWidth}
+            externalLinks={openLinksExternallyInPreview}
+            key={`${section.id}-at-${idx}`}
+          />
         ))}
         <HomepagePromotionalCarousel />
         {customBeforeServices.map((section, idx) => (
-          <CustomHomepageSectionView section={section} key={`${section.id}-bs-${idx}`} />
+          <CustomHomepageSectionView
+            section={section}
+            previewViewportWidth={previewViewportWidth}
+            externalLinks={openLinksExternallyInPreview}
+            key={`${section.id}-bs-${idx}`}
+          />
         ))}
-        <ServiceFlyerCarousel flyers={activeFlyers} />
+        <ServiceFlyerCarousel
+          flyers={activeFlyers}
+          previewViewportWidth={previewViewportWidth}
+          externalLinks={openLinksExternallyInPreview}
+        />
         {customAfterServices.map((section, idx) => (
-          <CustomHomepageSectionView section={section} key={`${section.id}-as-${idx}`} />
+          <CustomHomepageSectionView
+            section={section}
+            previewViewportWidth={previewViewportWidth}
+            externalLinks={openLinksExternallyInPreview}
+            key={`${section.id}-as-${idx}`}
+          />
         ))}
       </main>
     </>
   );
 }
 
-function renderActionButton(action: Action, styleClass: string, key?: string) {
+function renderActionButton(
+  action: Action,
+  styleClass: string,
+  key?: string,
+  externalLinks = false
+) {
   if (!action?.label) return null;
-  if (action.to.startsWith("https://wa.me/") || action.to.startsWith("http")) {
+  const targetTo = action.to || "/store";
+  if (targetTo.startsWith("https://wa.me/") || targetTo.startsWith("http")) {
     return (
       <a
         key={key}
         className={`home-ref-button ${styleClass}`}
-        href={action.to}
+        href={targetTo}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {action.label}
+      </a>
+    );
+  }
+  if (externalLinks) {
+    const normalizedPath = targetTo.startsWith("/") ? targetTo : `/${targetTo}`;
+    return (
+      <a
+        key={key}
+        className={`home-ref-button ${styleClass}`}
+        href={`${getPublicOrigin()}${normalizedPath}`}
+        data-preview-to={normalizedPath}
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -414,7 +506,7 @@ function renderActionButton(action: Action, styleClass: string, key?: string) {
     );
   }
   return (
-    <Link key={key} className={`home-ref-button ${styleClass}`} to={action.to || "/store"}>
+    <Link key={key} className={`home-ref-button ${styleClass}`} to={targetTo}>
       {action.label}
     </Link>
   );
@@ -424,37 +516,42 @@ function CampaignActions({
   primary,
   secondary,
   extraActions,
+  externalLinks = false,
 }: {
   primary: Action;
   secondary?: Action;
   extraActions?: Action[];
+  externalLinks?: boolean;
 }) {
   return (
     <div className="home-ref-actions">
-      {renderActionButton(primary, "home-ref-button-primary", "primary")}
+      {renderActionButton(primary, "home-ref-button-primary", "primary", externalLinks)}
       {secondary?.label
-        ? renderActionButton(secondary, "home-ref-button-secondary", "secondary")
+        ? renderActionButton(secondary, "home-ref-button-secondary", "secondary", externalLinks)
         : null}
       {(extraActions || []).map((act, idx) =>
         act.label
-          ? renderActionButton(act, "home-ref-button-secondary", `extra-${idx}`)
+          ? renderActionButton(act, "home-ref-button-secondary", `extra-${idx}`, externalLinks)
           : null
       )}
     </div>
   );
 }
 
-function useResponsiveMobileFlag(breakpoint = 768): boolean {
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
+function useResponsiveMobileFlag(breakpoint = 768, overrideWidth?: number): boolean {
+  const [windowIsMobile, setWindowIsMobile] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= breakpoint : false
   );
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onResize = () => setIsMobile(window.innerWidth <= breakpoint);
+    if (typeof window === "undefined" || typeof overrideWidth === "number") return;
+    const onResize = () => setWindowIsMobile(window.innerWidth <= breakpoint);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [breakpoint]);
-  return isMobile;
+  }, [breakpoint, overrideWidth]);
+  if (typeof overrideWidth === "number") {
+    return overrideWidth <= breakpoint;
+  }
+  return windowIsMobile;
 }
 
 function buildSectionBackgroundImage(
@@ -698,7 +795,17 @@ function CampaignVideo({
   return videoEl;
 }
 
-function ProductHero({ campaign, priority }: { campaign: Campaign; priority: boolean }) {
+function ProductHero({
+  campaign,
+  priority,
+  previewViewportWidth,
+  externalLinks = false,
+}: {
+  campaign: Campaign;
+  priority: boolean;
+  previewViewportWidth?: number;
+  externalLinks?: boolean;
+}) {
   const { resolvedUrl: resolvedDesktop } = useResolvedMediaUrl(campaign.image);
   const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(campaign.mobileImage);
   const { resolvedUrl: resolvedVideo } = useResolvedMediaUrl(campaign.videoUrl);
@@ -706,7 +813,7 @@ function ProductHero({ campaign, priority }: { campaign: Campaign; priority: boo
   const { resolvedUrl: resolvedPoster } = useResolvedMediaUrl(campaign.posterUrl);
   const { resolvedUrl: resolvedMobilePoster } = useResolvedMediaUrl(campaign.mobilePosterUrl);
   const { resolvedUrl: resolvedBgImage } = useResolvedMediaUrl(campaign.backgroundImage);
-  const isMobile = useResponsiveMobileFlag(768);
+  const isMobile = useResponsiveMobileFlag(768, previewViewportWidth);
 
   const mobileImg = resolvedMobile || undefined;
   const hasMobileArt = Boolean(mobileImg && mobileImg !== resolvedDesktop);
@@ -818,7 +925,11 @@ function ProductHero({ campaign, priority }: { campaign: Campaign; priority: boo
         {campaign.promoText ? (
           <p className="home-ref-promo-text">{campaign.promoText}</p>
         ) : null}
-        <CampaignActions primary={campaign.primary} secondary={campaign.secondary} />
+        <CampaignActions
+          primary={campaign.primary}
+          secondary={campaign.secondary}
+          externalLinks={externalLinks}
+        />
       </div>
       {hasAnyVideo ? (
         <CampaignVideo
@@ -843,7 +954,15 @@ function ProductHero({ campaign, priority }: { campaign: Campaign; priority: boo
   );
 }
 
-function ProductTile({ campaign }: { campaign: Campaign }) {
+function ProductTile({
+  campaign,
+  previewViewportWidth,
+  externalLinks = false,
+}: {
+  campaign: Campaign;
+  previewViewportWidth?: number;
+  externalLinks?: boolean;
+}) {
   const { resolvedUrl: resolvedDesktop } = useResolvedMediaUrl(campaign.image);
   const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(campaign.mobileImage);
   const { resolvedUrl: resolvedVideo } = useResolvedMediaUrl(campaign.videoUrl);
@@ -851,7 +970,7 @@ function ProductTile({ campaign }: { campaign: Campaign }) {
   const { resolvedUrl: resolvedPoster } = useResolvedMediaUrl(campaign.posterUrl);
   const { resolvedUrl: resolvedMobilePoster } = useResolvedMediaUrl(campaign.mobilePosterUrl);
   const { resolvedUrl: resolvedBgImage } = useResolvedMediaUrl(campaign.backgroundImage);
-  const isMobile = useResponsiveMobileFlag(768);
+  const isMobile = useResponsiveMobileFlag(768, previewViewportWidth);
 
   const tone = campaign.tone || "light";
   const backgroundColor = resolveLegacyBackgroundColor(tone, campaign.backgroundColor);
@@ -949,7 +1068,11 @@ function ProductTile({ campaign }: { campaign: Campaign }) {
         {campaign.promoText ? (
           <p className="home-ref-promo-text">{campaign.promoText}</p>
         ) : null}
-        <CampaignActions primary={campaign.primary} secondary={campaign.secondary} />
+        <CampaignActions
+          primary={campaign.primary}
+          secondary={campaign.secondary}
+          externalLinks={externalLinks}
+        />
       </div>
       {hasAnyVideo ? (
         <CampaignVideo
@@ -1015,7 +1138,15 @@ function CustomGalleryCard({
   );
 }
 
-function CustomHomepageSectionView({ section }: { section: CustomHomepageSection }) {
+function CustomHomepageSectionView({
+  section,
+  previewViewportWidth,
+  externalLinks = false,
+}: {
+  section: CustomHomepageSection;
+  previewViewportWidth?: number;
+  externalLinks?: boolean;
+}) {
   const { resolvedUrl: resolvedDesktop } = useResolvedMediaUrl(section.image);
   const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(section.mobileImage);
   const { resolvedUrl: resolvedVideo } = useResolvedMediaUrl(section.videoUrl);
@@ -1023,7 +1154,7 @@ function CustomHomepageSectionView({ section }: { section: CustomHomepageSection
   const { resolvedUrl: resolvedPoster } = useResolvedMediaUrl(section.posterUrl);
   const { resolvedUrl: resolvedMobilePoster } = useResolvedMediaUrl(section.mobilePosterUrl);
   const { resolvedUrl: resolvedBgImage } = useResolvedMediaUrl(section.backgroundImage);
-  const isMobile = useResponsiveMobileFlag(768);
+  const isMobile = useResponsiveMobileFlag(768, previewViewportWidth);
 
   const tone = section.tone || "light";
   const backgroundColor = resolveLegacyBackgroundColor(tone, section.backgroundColor);
@@ -1158,6 +1289,7 @@ function CustomHomepageSectionView({ section }: { section: CustomHomepageSection
           primary={section.primary}
           secondary={section.secondary}
           extraActions={section.extraActions}
+          externalLinks={externalLinks}
         />
       </div>
       {isGalleryLayout ? (
@@ -1188,9 +1320,17 @@ function CustomHomepageSectionView({ section }: { section: CustomHomepageSection
   );
 }
 
-function ServiceFlyerCard({ flyer }: { flyer: Pick<ServiceFlyer, "title" | "image" | "alt" | "to" | "backgroundColor" | "imagePresentation"> }) {
+function ServiceFlyerCard({
+  flyer,
+  previewViewportWidth,
+  externalLinks = false,
+}: {
+  flyer: Pick<ServiceFlyer, "title" | "image" | "alt" | "to" | "backgroundColor" | "imagePresentation">;
+  previewViewportWidth?: number;
+  externalLinks?: boolean;
+}) {
   const { resolvedUrl } = useResolvedMediaUrl(flyer.image);
-  const isMobile = useResponsiveMobileFlag(768);
+  const isMobile = useResponsiveMobileFlag(768, previewViewportWidth);
   const src = resolvedUrl || flyer.image;
   const isLocalPublicPng = !src.startsWith("blob:") && src.endsWith(".png") && !src.startsWith("http");
   const webpSrc = isLocalPublicPng ? src.replace(/\.png$/, ".webp") : src;
@@ -1198,6 +1338,27 @@ function ServiceFlyerCard({ flyer }: { flyer: Pick<ServiceFlyer, "title" | "imag
     isMobile,
     defaultFit: "cover",
   });
+  const inner = (
+    <picture>
+      {webpSrc !== src ? <source type="image/webp" srcSet={webpSrc} /> : null}
+      <img src={src} alt={flyer.alt} style={flyerStyle} width={1024} height={1536} loading="eager" decoding="async" />
+    </picture>
+  );
+  if (externalLinks) {
+    const targetPath = (flyer.to || "/store").startsWith("/") ? flyer.to || "/store" : `/${flyer.to}`;
+    return (
+      <a
+        className="home-ref-service-card"
+        href={`${getPublicOrigin()}${targetPath}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={flyer.title}
+        style={flyer.backgroundColor ? { backgroundColor: flyer.backgroundColor } : undefined}
+      >
+        {inner}
+      </a>
+    );
+  }
   return (
     <Link
       className="home-ref-service-card"
@@ -1205,15 +1366,20 @@ function ServiceFlyerCard({ flyer }: { flyer: Pick<ServiceFlyer, "title" | "imag
       aria-label={flyer.title}
       style={flyer.backgroundColor ? { backgroundColor: flyer.backgroundColor } : undefined}
     >
-      <picture>
-        {webpSrc !== src ? <source type="image/webp" srcSet={webpSrc} /> : null}
-        <img src={src} alt={flyer.alt} style={flyerStyle} width={1024} height={1536} loading="eager" decoding="async" />
-      </picture>
+      {inner}
     </Link>
   );
 }
 
-function ServiceFlyerCarousel({ flyers }: { flyers?: ServiceFlyer[] }) {
+function ServiceFlyerCarousel({
+  flyers,
+  previewViewportWidth,
+  externalLinks = false,
+}: {
+  flyers?: ServiceFlyer[];
+  previewViewportWidth?: number;
+  externalLinks?: boolean;
+}) {
   const { homepage } = useCms();
   const activeFlyers =
     flyers && flyers.length > 0
@@ -1268,7 +1434,12 @@ function ServiceFlyerCarousel({ flyers }: { flyers?: ServiceFlyer[] }) {
       </div>
       <div className="home-ref-service-track" ref={trackRef} role="region" aria-label="Buy & Sell GH service flyers" tabIndex={0}>
         {activeFlyers.map((flyer, index) => (
-          <ServiceFlyerCard flyer={flyer} key={`${flyer.id || flyer.title}-${index}`} />
+          <ServiceFlyerCard
+            flyer={flyer}
+            previewViewportWidth={previewViewportWidth}
+            externalLinks={externalLinks}
+            key={`${flyer.id || flyer.title}-${index}`}
+          />
         ))}
       </div>
     </section>

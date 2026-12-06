@@ -831,3 +831,67 @@ body:has(.home-reference) .store-footer {
     transition: none;
   }
 }
+
+/* Direct (iframe-free, CSP-safe) Admin responsive viewport preview fidelity */
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-row {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-grid {
+  gap: 8px;
+  padding: 8px 8px 0;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-hero {
+  height: clamp(500px, 76svh, 580px);
+  min-height: 460px;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-tile {
+  height: clamp(460px, 68svh, 535px);
+  min-height: 440px;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-copy,
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-tile .home-ref-copy {
+  padding: 24px 16px 0;
+  max-width: 100%;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-hero .home-ref-copy h1,
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-hero .home-ref-copy .home-ref-custom-heading {
+  font-size: 2.15rem;
+  line-height: 1.08;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-tile .home-ref-copy h2 {
+  font-size: 1.85rem;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-hero-image,
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-tile-image {
+  max-width: 90%;
+  max-height: 310px;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .desktop-nav,
+.admin-homepage-preview-frame.is-admin-preview-mobile .global-header-links,
+.admin-homepage-preview-frame.is-admin-preview-mobile .global-header-nav,
+.admin-homepage-preview-frame[data-preview-width="834"] .global-header-nav {
+  display: none !important;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .global-header-menu-btn,
+.admin-homepage-preview-frame[data-preview-width="834"] .global-header-menu-btn {
+  display: inline-flex !important;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-mobile .home-ref-service-card {
+  flex-basis: 84%;
+}
+
+.admin-homepage-preview-frame.is-admin-preview-tablet .home-ref-tile {
+  min-height: 440px;
+  height: 480px;
+}

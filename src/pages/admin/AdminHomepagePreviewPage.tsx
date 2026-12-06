@@ -3,34 +3,21 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
 import { defaultHomepageSections } from "../../cms/defaultCmsData";
-import { normalizeHomepageContent } from "../../cms/supabaseCmsRepository";
+import {
+  HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY,
+  HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR,
+  readHomepagePreviewSnapshot,
+} from "../../cms/homepagePreviewStorage";
 import type { HomepageContent } from "../../cms/types";
-import { BagDrawer } from "../../components/BagReview";
-import { Footer } from "../../components/Footer";
-import { Header } from "../../components/Header";
-import { BuyJourneyProvider } from "../../context/BuyJourneyContext";
-import { HomePage } from "../HomePage";
+import {
+  HomepagePreviewFrame,
+  type HomepagePreviewViewport,
+} from "../../components/admin/HomepagePreviewFrame";
 
-export const HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY =
-  "buyandsell_cms_homepage_preview_session_legacy_v1";
-export const HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR =
-  "buyandsell_cms_homepage_preview_session_modular_v1";
-
-function readSessionPreview(key: string, layoutMode: "legacy" | "modular"): HomepageContent | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<HomepageContent>;
-    return normalizeHomepageContent({
-      ...parsed,
-      layoutMode,
-      hasDraft: true,
-    });
-  } catch {
-    return null;
-  }
-}
+export {
+  HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY,
+  HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR,
+};
 
 export function AdminHomepagePreviewPage() {
   const [searchParams] = useSearchParams();
@@ -40,26 +27,21 @@ export function AdminHomepagePreviewPage() {
   const isEmbedded = searchParams.get("embedded") === "1";
 
   const [sessionSnapshot, setSessionSnapshot] = useState<HomepageContent | null>(() =>
-    readSessionPreview(
-      requestedMode === "modular"
-        ? HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR
-        : HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY,
-      requestedMode
-    )
+    readHomepagePreviewSnapshot(requestedMode)
   );
-  const [viewportWidth, setViewportWidth] = useState<"full" | 1440 | 1024 | 834 | 430 | 390 | 375>("full");
+  const [viewportWidth, setViewportWidth] = useState<HomepagePreviewViewport>("full");
 
   useEffect(() => {
-    const key =
-      requestedMode === "modular"
-        ? HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR
-        : HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY;
     const syncFromStorage = () => {
-      setSessionSnapshot(readSessionPreview(key, requestedMode));
+      setSessionSnapshot(readHomepagePreviewSnapshot(requestedMode));
     };
     syncFromStorage();
     window.addEventListener("storage", syncFromStorage);
-    return () => window.removeEventListener("storage", syncFromStorage);
+    window.addEventListener("focus", syncFromStorage);
+    return () => {
+      window.removeEventListener("storage", syncFromStorage);
+      window.removeEventListener("focus", syncFromStorage);
+    };
   }, [requestedMode]);
 
   const savedDraft = requestedMode === "modular" ? homepageDraft : homepageLegacyDraft;
@@ -80,21 +62,20 @@ export function AdminHomepagePreviewPage() {
           layoutMode: "legacy",
         });
 
-  const storefrontTree = (
-    <BuyJourneyProvider>
-      <div className="public-shell min-h-screen bg-page text-ink">
-        <Header />
-        <BagDrawer />
-        <main className="public-main">
-          <HomePage overrideContent={previewContent} isAdminDraftPreview />
-        </main>
-        <Footer />
-      </div>
-    </BuyJourneyProvider>
-  );
+  const previewSourceLabel = sessionSnapshot
+    ? `Live ${requestedMode === "modular" ? "Modular" : "Homepage"} Draft Preview (Unsaved & Saved Edits)`
+    : savedDraft
+    ? `Saved ${requestedMode === "modular" ? "Modular" : "Homepage"} Draft Preview`
+    : `Published ${requestedMode === "modular" ? "Modular" : "Homepage"} Layout Preview`;
 
   if (isEmbedded) {
-    return storefrontTree;
+    return (
+      <HomepagePreviewFrame
+        content={previewContent}
+        viewportWidth="full"
+        testId="admin-homepage-preview-embedded"
+      />
+    );
   }
 
   return (
@@ -111,10 +92,11 @@ export function AdminHomepagePreviewPage() {
             <ArrowLeft size={14} />
             <span>Back to Editor</span>
           </Link>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#d4af37]/20 text-[#f0cf78] border border-[#d4af37]/40">
-            {savedDraft
-              ? `Saved ${requestedMode === "modular" ? "Modular" : "Legacy"} Draft Preview`
-              : `${requestedMode === "modular" ? "Modular" : "Legacy"} Layout Preview`}
+          <span
+            data-testid="admin-homepage-preview-source-badge"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#d4af37]/20 text-[#f0cf78] border border-[#d4af37]/40"
+          >
+            {previewSourceLabel}
           </span>
           <span className="text-xs text-slate-300 hidden sm:inline">
             Public live storefront remains unchanged until published.
@@ -136,6 +118,7 @@ export function AdminHomepagePreviewPage() {
             <button
               key={String(id)}
               type="button"
+              data-testid={`full-preview-vp-${String(id)}`}
               onClick={() => setViewportWidth(id)}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
                 viewportWidth === id
@@ -150,24 +133,17 @@ export function AdminHomepagePreviewPage() {
         </div>
       </div>
 
-      {viewportWidth === "full" ? (
-        <div className="flex-1 bg-white">{storefrontTree}</div>
-      ) : (
-        <div className="flex-1 overflow-auto p-4 sm:p-6 flex justify-center bg-slate-900">
-          <iframe
-            title="Buy & Sell GH Responsive Draft Preview"
-            src={`/admin/homepage-preview?mode=${requestedMode}&embedded=1${
-              typeof window !== "undefined" &&
-              (window.location.hostname === "localhost" ||
-                window.location.hostname === "127.0.0.1")
-                ? "&admin_preview=1"
-                : ""
-            }`}
-            style={{ width: `${viewportWidth}px`, maxWidth: "100%", height: "calc(100vh - 88px)" }}
-            className="bg-white rounded-xl border border-slate-700 shadow-2xl"
-          />
-        </div>
-      )}
+      <div
+        className={`flex-1 overflow-auto flex justify-center ${
+          viewportWidth === "full" ? "bg-white" : "p-4 sm:p-6 bg-slate-900"
+        }`}
+      >
+        <HomepagePreviewFrame
+          content={previewContent}
+          viewportWidth={viewportWidth}
+          testId="admin-homepage-full-preview-canvas"
+        />
+      </div>
     </div>
   );
 }

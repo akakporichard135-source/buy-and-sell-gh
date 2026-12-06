@@ -81,6 +81,12 @@ import {
   AdminActionButtonsConfigurator,
   isValidDestinationUrl,
 } from "../../components/admin/AdminActionButtonsConfigurator";
+import { HomepagePreviewFrame } from "../../components/admin/HomepagePreviewFrame";
+import {
+  HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY,
+  HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR,
+  writeHomepagePreviewSnapshot,
+} from "../../cms/homepagePreviewStorage";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
 import "../../styles/admin-homepage.css";
 
@@ -91,22 +97,14 @@ import "../../styles/admin-homepage.css";
  */
 export const MODULAR_LIVE_PUBLISH_LOCKED = true;
 
-export const HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY =
-  "buyandsell_cms_homepage_preview_session_legacy_v1";
-export const HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR =
-  "buyandsell_cms_homepage_preview_session_modular_v1";
+export {
+  HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY,
+  HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR,
+};
 
 function writePreviewSessionSnapshot(key: string, payload: HomepageContent | null) {
-  if (typeof window === "undefined") return;
-  try {
-    if (!payload) {
-      sessionStorage.removeItem(key);
-    } else {
-      sessionStorage.setItem(key, JSON.stringify(payload));
-    }
-  } catch {
-    // Non-blocking in restricted storage environments
-  }
+  const mode = key === HOMEPAGE_PREVIEW_SESSION_KEY_MODULAR ? "modular" : "legacy";
+  writeHomepagePreviewSnapshot(mode, payload);
 }
 
 export async function executeGuardedModularPublish({
@@ -680,7 +678,12 @@ export function AdminHomepageManager() {
 
   const legacyPreviewHref =
     typeof window !== "undefined" && isAdminHostname()
-      ? "/admin/homepage-preview?mode=legacy"
+      ? `/admin/homepage-preview?mode=legacy${
+          window.location.hostname === "localhost" ||
+          window.location.hostname === "127.0.0.1"
+            ? "&admin_preview=1"
+            : ""
+        }`
       : "/?admin_preview=1";
 
   const customSectionsList = content.customSections || [];
@@ -2831,6 +2834,13 @@ export function AdminHomepageManager() {
                   href={legacyPreviewHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-testid="legacy-preview-open-full-tab"
+                  onClick={() =>
+                    writePreviewSessionSnapshot(HOMEPAGE_PREVIEW_SESSION_KEY_LEGACY, {
+                      ...content,
+                      layoutMode: "legacy",
+                    })
+                  }
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-700 text-white hover:bg-slate-600 ml-1"
                 >
                   <ExternalLink size={12} />
@@ -2848,17 +2858,13 @@ export function AdminHomepageManager() {
             </div>
 
             <div className="flex-1 overflow-auto bg-slate-950 p-3 flex justify-center">
-              <iframe
-                title="Actual Homepage Draft Preview"
-                src={`/admin/homepage-preview?mode=legacy&embedded=1${
-                  typeof window !== "undefined" &&
-                  (window.location.hostname === "localhost" ||
-                    window.location.hostname === "127.0.0.1")
-                    ? "&admin_preview=1"
-                    : ""
-                }`}
-                style={{ width: `${previewViewport}px`, maxWidth: "100%", height: "100%" }}
-                className="bg-white rounded-xl border border-slate-600 shadow-2xl"
+              <HomepagePreviewFrame
+                content={{
+                  ...content,
+                  layoutMode: "legacy",
+                }}
+                viewportWidth={previewViewport}
+                testId="legacy-website-preview-canvas"
               />
             </div>
           </div>
