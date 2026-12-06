@@ -2041,8 +2041,9 @@ export interface HomeViewShopConfig {
   dedicatedProductSlugs: string[];
   ecosystemSectionTitle: string;
   ecosystemSectionSubtitle: string;
-  /** Live in-stock Apple Home ecosystem product slugs (Mac mini, iPad, AirPods, MagSafe, Power) */
+  /** Live in-stock Apple Home ecosystem product slugs (iPad, AirPods, Power, Cables, etc.) */
   ecosystemProductSlugs: string[];
+  showDedicatedSection?: boolean;
   showEcosystemSection: boolean;
   showWaysToBuySection: boolean;
   waysToBuyCards: ShopWaysToBuyCard[];
