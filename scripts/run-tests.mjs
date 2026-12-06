@@ -1064,6 +1064,162 @@ try {
   assert.equal(actionCfgMod.resolveMatchingDropdownValue("/shop/buy-watch/apple-watch-ultra-4", buyDests), "/shop/buy-watch/apple-watch-ultra-4", "Watch buy destination matches cleanly");
   assert.ok(!buyDests.some((d) => d.id === "p-arch"), "Archived products are excluded from Product Buy dropdown");
 
+  // Critical Admin-to-Storefront Publishing, Image Presentation & Cross-Origin Sync Regression Tests
+  const cmsRepoMod = await bundle(path.join(projectRoot, "src/cms/supabaseCmsRepository.ts"), path.join(outdir, "cmsRepo.mjs"));
+  const testSupaImg = "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/test-publish-verify.webp";
+  const testSupaImg2 = "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/test-publish-mobile.webp";
+
+  const normSec = cmsRepoMod.normalizeStorePageSection(
+    {
+      id: "section-custom-banner-1",
+      type: "promotional-image",
+      heading: "Accra Flagship Promo",
+      desktopImage: testSupaImg,
+      mobileImage: testSupaImg2,
+      imagePresentation: { desktopScale: 120, mobileScale: 90, objectFit: "cover", desktopOffsetY: -10 },
+      visible: true,
+      order: 3,
+    },
+    3
+  );
+  assert.equal(normSec.desktopImage, testSupaImg, "normalizeStorePageSection preserves desktopImage");
+  assert.equal(normSec.mobileImage, testSupaImg2, "normalizeStorePageSection preserves mobileImage");
+  assert.deepEqual(
+    normSec.imagePresentation,
+    { desktopScale: 120, mobileScale: 90, objectFit: "cover", desktopOffsetY: -10 },
+    "normalizeStorePageSection preserves imagePresentation (no longer strips scale/fit/position)"
+  );
+
+  const mergedStore = cmsRepoMod.mergeMainStoreWithDefaults({
+    storeDesignVersion: 3,
+    heroConfig: {
+      titleLead: "Store",
+      tagline: "Original Apple & curated tech across Ghana.",
+      emblemImage: testSupaImg,
+      emblemAlt: "Custom Store Emblem",
+      emblemPresentation: { desktopScale: 115, objectFit: "contain" },
+      supportLabel: "Chat on WhatsApp",
+      supportUrl: "/contact",
+      showroomLabel: "Visit Dome Pillar 2",
+      showroomUrl: "/contact",
+    },
+    productFamilies: [
+      {
+        id: "iphone",
+        name: "iPhone",
+        image: testSupaImg,
+        alt: "Custom iPhone Family",
+        imagePresentation: { desktopScale: 110 },
+        path: "/iphone",
+      },
+    ],
+    latestCards: [
+      {
+        id: "iphone-duo",
+        productSlug: "iphone-duo",
+        eyebrow: "NEW",
+        name: "iPhone Duo",
+        statement: "Foldable flagship.",
+        image: testSupaImg,
+        alt: "Custom iPhone Duo",
+        imagePresentation: { desktopScale: 112, objectFit: "cover" },
+        learnMorePath: "/iphone/iphone-duo",
+        actionPath: "/shop/buy-iphone/iphone-duo",
+      },
+    ],
+    differenceItems: [
+      {
+        id: "diff-1",
+        kind: "tall",
+        title: "Trade In",
+        image: testSupaImg,
+        alt: "Trade In Banner",
+        imagePresentation: { desktopScale: 108, objectFit: "cover" },
+        destination: "/sell-or-trade",
+      },
+    ],
+    sections: [normSec],
+  });
+  assert.equal(mergedStore.heroConfig?.emblemImage, testSupaImg, "mergeMainStoreWithDefaults preserves published hero emblem URL");
+  assert.equal(mergedStore.productFamilies[0]?.image, testSupaImg, "mergeMainStoreWithDefaults preserves published productFamilies image");
+  assert.equal(mergedStore.latestCards[0]?.image, testSupaImg, "mergeMainStoreWithDefaults preserves published latestCards image");
+  assert.equal(mergedStore.differenceItems?.[0]?.imagePresentation?.desktopScale, 108, "mergeMainStoreWithDefaults preserves differenceItems imagePresentation");
+  assert.equal(
+    mergedStore.sections?.find((s) => s.id === "section-custom-banner-1")?.imagePresentation?.desktopScale,
+    120,
+    "mergeMainStoreWithDefaults preserves section imagePresentation"
+  );
+
+  // Media Library in-use protection across Main Store + Category Pages + Homepage Custom Sections
+  const storeUsages = cmsRepoMod.getMediaAssetUsages(
+    {
+      id: "media-test-1",
+      title: "Test Storefront Asset",
+      filename: "test-publish-verify.webp",
+      url: testSupaImg,
+      mimeType: "image/webp",
+      category: "storefront",
+      alt: "Test",
+      createdAt: "",
+      updatedAt: "",
+    },
+    { heroes: [], tiles: [], serviceFlyers: [], customSections: [{ id: "cs-1", title: "Home Promo", image: testSupaImg }] },
+    {},
+    null,
+    {
+      mainStore: mergedStore,
+      iphonePage: cmsRepoMod.mergeIphonePageWithDefaults({
+        iphoneDesignVersion: 1,
+        heroGallery: { autoplayMs: 6500, slides: [{ id: "s1", title: "iPhone Slide", image: testSupaImg, alt: "Slide", visible: true, order: 0 }] },
+      }),
+    }
+  );
+  assert.ok(storeUsages.some((u) => u.location.includes("Main Store (/store)")), "In-use protection detects Main Store (/store) images");
+  assert.ok(storeUsages.some((u) => u.location.includes("iPhone Page (/iphone)")), "In-use protection detects Category Page images");
+  assert.ok(storeUsages.some((u) => u.location.includes("Homepage Custom Section")), "In-use protection detects Homepage Custom Section images");
+
+  // Source-level architecture invariants for Storefront & CMS publishing reliability
+  const storefrontMgrSrc = await readFile(path.join(projectRoot, "src/pages/admin/AdminStorefrontManager.tsx"), "utf8");
+  for (const updater of [
+    "updateStorefront(departments)",
+    "updateMainStore(mainStoreConfig)",
+    "updateMacPage(macPageConfig)",
+    "updateIpadPage(ipadPageConfig)",
+    "updateIphonePage(iphonePageConfig)",
+    "updateWatchPage(watchPageConfig)",
+    "updateAirpodsPage(airpodsPageConfig)",
+    "updateAccessoriesPage(accessoriesPageConfig)",
+    "updateShopExperience(shopExperienceConfig)",
+  ]) {
+    assert.ok(storefrontMgrSrc.includes(updater), `AdminStorefrontManager handleSaveStorefront includes ${updater}`);
+  }
+  assert.ok(storefrontMgrSrc.includes('data-testid="main-store-subtab-publish-live-btn"'), "Main Store sub-tabs expose dedicated Publish Live button");
+  assert.ok(storefrontMgrSrc.includes('data-testid="main-store-subtab-save-draft-btn"'), "Main Store sub-tabs expose dedicated Save Draft button");
+
+  const secBuilderSrc = await readFile(path.join(projectRoot, "src/components/admin/StorePageSectionBuilder.tsx"), "utf8");
+  assert.ok(secBuilderSrc.includes('targetBuiltIn === "store-intro"'), "StorePageSectionBuilder syncs store-intro edits to heroConfig");
+  assert.ok(secBuilderSrc.includes("builtin-shelf-images-guide-"), "StorePageSectionBuilder replaces dead image fields on built-in shelves with live card overview");
+
+  const supaLibSrc = await readFile(path.join(projectRoot, "src/lib/supabase.ts"), "utf8");
+  assert.ok(supaLibSrc.includes('cache: "no-store"'), "Supabase client disables stale HTTP cache on /rest/v1/ reads");
+  const cmsCtxSrc = await readFile(path.join(projectRoot, "src/cms/CmsContext.tsx"), "utf8");
+  assert.ok(cmsCtxSrc.includes("fetchAllPublicStorefrontSlices"), "CmsProvider batches all 9 storefront_content keys into one Supabase query");
+  assert.ok(cmsCtxSrc.includes("visibilitychange"), "CmsProvider revalidates published CMS on tab visibility change across origins");
+  assert.ok(cmsCtxSrc.includes("postgres_changes"), "CmsProvider subscribes to Supabase Realtime published CMS changes");
+
+  for (const rendererFile of [
+    "src/components/store/StoreHeroIntro.tsx",
+    "src/components/store/StoreProductFamilyStrip.tsx",
+    "src/components/store/StoreLatestCarousel.tsx",
+    "src/components/store/StoreEditorialAndProductTiles.tsx",
+    "src/components/store/StoreDifferenceCards.tsx",
+    "src/components/store/StoreHelpCards.tsx",
+    "src/components/store/StoreCategoryCards.tsx",
+  ]) {
+    const rSrc = await readFile(path.join(projectRoot, rendererFile), "utf8");
+    assert.ok(rSrc.includes("resolveImagePresentationStyle"), `${rendererFile} applies resolveImagePresentationStyle`);
+  }
+
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
   await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);

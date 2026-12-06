@@ -51,6 +51,14 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
     media,
     homepage,
     departments,
+    mainStore,
+    macPage,
+    ipadPage,
+    iphonePage,
+    watchPage,
+    airpodsPage,
+    accessoriesPage,
+    shopExperience,
     settings,
     uploadMedia,
     updateMedia,
@@ -106,12 +114,35 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
 
   // Precompute usage counts once per CMS state change so cards & sorting stay fast
   const usageMap = useMemo(() => {
+    const extraSlices = {
+      mainStore,
+      macPage,
+      ipadPage,
+      iphonePage,
+      watchPage,
+      airpodsPage,
+      accessoriesPage,
+      shopExperience,
+    };
     const map = new Map<string, ReturnType<typeof getMediaAssetUsages>>();
     for (const item of media) {
-      map.set(item.id, getMediaAssetUsages(item, homepage, departments, settings));
+      map.set(item.id, getMediaAssetUsages(item, homepage, departments, settings, extraSlices));
     }
     return map;
-  }, [media, homepage, departments, settings]);
+  }, [
+    media,
+    homepage,
+    departments,
+    mainStore,
+    macPage,
+    ipadPage,
+    iphonePage,
+    watchPage,
+    airpodsPage,
+    accessoriesPage,
+    shopExperience,
+    settings,
+  ]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: media.length };

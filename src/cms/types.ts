@@ -656,6 +656,7 @@ export interface MainStoreDifferenceBentoItem {
   subtitle?: string;
   image?: string;
   alt?: string;
+  imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   theme?: "light" | "dark";
   destination?: string;

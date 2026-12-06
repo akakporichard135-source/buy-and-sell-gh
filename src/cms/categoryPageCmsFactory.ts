@@ -33,15 +33,27 @@ const writeLocalJson = <T,>(key: string, data: T): void => {
   }
 };
 
+const assertNoTransientMediaUrls = (payload: unknown, label: string): void => {
+  try {
+    const serialized = JSON.stringify(payload);
+    if (serialized.includes('"blob:') || serialized.includes('"local-media://')) {
+      throw new Error(
+        `Publish blocked for ${label}: temporary browser blob or unstaged local-media URLs were detected. Re-upload the image before publishing.`
+      );
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Publish blocked")) {
+      throw err;
+    }
+  }
+};
+
 export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updatedAt?: string }>(
   opts: CategoryPageCmsStoreOptions<T>
 ) {
   const getInitial = (): T => {
     try {
-      if (
-        typeof window !== "undefined" &&
-        (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
-      ) {
+      if (typeof window !== "undefined" && isLocalAdminActive()) {
         const localPubRaw = localStorage.getItem(opts.storageLocalPubKey);
         if (localPubRaw && localPubRaw.startsWith("{")) {
           return opts.mergeWithDefaults(JSON.parse(localPubRaw) as Partial<T>);
@@ -63,13 +75,19 @@ export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updat
     }
   };
 
+  const applyRemoteConfig = (rawConfig?: Partial<T> | null): T => {
+    const merged = opts.mergeWithDefaults(rawConfig ?? undefined);
+    writeLocalJson(opts.storageKey, merged);
+    return merged;
+  };
+
   const fetchContent = async (): Promise<T> => {
     const mergedLocal = getInitial();
     try {
       if (
         typeof window !== "undefined" &&
         Boolean(localStorage.getItem(opts.storageLocalPubKey)) &&
-        (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
+        isLocalAdminActive()
       ) {
         return mergedLocal;
       }
@@ -86,9 +104,7 @@ export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updat
         .maybeSingle();
 
       if (!error && data?.config) {
-        const merged = opts.mergeWithDefaults(data.config as Partial<T>);
-        writeLocalJson(opts.storageKey, merged);
-        return merged;
+        return applyRemoteConfig(data.config as Partial<T>);
       }
     } catch {
       // Non-blocking fallback
@@ -186,6 +202,7 @@ export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updat
       hasDraft: false,
       updatedAt: new Date().toISOString(),
     });
+    assertNoTransientMediaUrls(normalized, opts.label);
 
     if (isLocalAdminActive()) {
       writeLocalJson(opts.storageKey, normalized);
@@ -246,6 +263,7 @@ export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updat
   return {
     getInitial,
     getInitialDraft,
+    applyRemoteConfig,
     fetchContent,
     fetchDraft,
     saveDraft,

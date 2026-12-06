@@ -10,6 +10,7 @@ import {
   repairHomepageCampaignActions,
 } from "./homepageBuilderUtils";
 import { sanitizeHeroImageTransformForStorage } from "./heroImageTransform";
+import { sanitizeImagePresentationForStorage } from "./imagePresentation";
 import {
   getLocalStagedMediaRecord,
   isLocalMediaUri,
@@ -1387,11 +1388,23 @@ export interface MediaAssetUsage {
   identifier: string;
 }
 
+export interface ExtraCmsUsageSlices {
+  mainStore?: MainStoreConfig | null;
+  macPage?: MacPageConfig | null;
+  ipadPage?: IpadPageConfig | null;
+  iphonePage?: IphonePageConfig | null;
+  watchPage?: WatchPageConfig | null;
+  airpodsPage?: AirpodsPageConfig | null;
+  accessoriesPage?: AccessoriesPageConfig | null;
+  shopExperience?: ShopExperienceConfig | null;
+}
+
 export const getMediaAssetUsages = (
   item: MediaItem,
   homepage?: HomepageContent | null,
   storefront?: Record<string, CategoryDepartmentConfig> | null,
-  settings?: SiteSettings | null
+  settings?: SiteSettings | null,
+  extraSlices?: ExtraCmsUsageSlices | null
 ): MediaAssetUsage[] => {
   const usages: MediaAssetUsage[] = [];
   if (!item) return usages;
@@ -1479,7 +1492,29 @@ export const getMediaAssetUsages = (
     }
   }
 
-  // 4. Storefront Featured Cards
+  // 3b. Homepage Custom Sections & Modular Sections
+  if (homepage?.customSections) {
+    for (const cs of homepage.customSections) {
+      if (urlMatches(cs.image) || urlMatches(cs.mobileImage) || urlMatches(cs.backgroundImage) || urlMatches(cs.posterUrl)) {
+        usages.push({
+          location: `Homepage Custom Section: "${cs.title || cs.internalName || cs.id}"`,
+          type: "hero",
+          identifier: `custom-${cs.id}`,
+        });
+      }
+      (cs.galleryImages || []).forEach((gi, giIdx) => {
+        if (urlMatches(gi.src)) {
+          usages.push({
+            location: `Homepage Section Gallery: "${cs.title || cs.id}"`,
+            type: "hero",
+            identifier: `custom-gal-${cs.id}-${giIdx}`,
+          });
+        }
+      });
+    }
+  }
+
+  // 4. Storefront Featured Cards & Accessories Overrides
   if (storefront) {
     for (const [deptKey, dept] of Object.entries(storefront)) {
       if (dept?.featuredCards) {
@@ -1497,8 +1532,118 @@ export const getMediaAssetUsages = (
           }
         }
       }
+      if (dept?.accessoryOverrides) {
+        for (const [slug, ov] of Object.entries(dept.accessoryOverrides)) {
+          if (urlMatches(ov?.image)) {
+            usages.push({
+              location: `Storefront [${dept.label || deptKey}] Accessory Override: "${ov.name || slug}"`,
+              type: "storefront",
+              identifier: `acc-ov-${deptKey}-${slug}`,
+            });
+          }
+        }
+      }
     }
   }
+
+  // 4b. Main Store Page (/store) & All 6 Category Pages + Shop/UK Used CMS Slices
+  const ms = extraSlices?.mainStore;
+  if (ms) {
+    const pushMainStore = (label: string, id: string) =>
+      usages.push({ location: `Main Store (/store) — ${label}`, type: "storefront", identifier: `ms-${id}` });
+    if (urlMatches(ms.heroConfig?.emblemImage)) {
+      pushMainStore("Hero Center Emblem", "hero-emblem");
+    }
+    for (const sec of ms.sections || []) {
+      if (urlMatches(sec.desktopImage) || urlMatches(sec.mobileImage)) {
+        pushMainStore(`Section "${sec.heading || sec.id}"`, `sec-${sec.id}`);
+      }
+    }
+    for (const fam of ms.productFamilies || []) {
+      if (urlMatches(fam.image)) pushMainStore(`Family Strip "${fam.name}"`, `fam-${fam.id}`);
+    }
+    for (const c of ms.latestCards || []) {
+      if (urlMatches(c.image)) pushMainStore(`The Latest "${c.name}"`, `latest-${c.id}`);
+    }
+    for (const c of ms.categoryCards || []) {
+      if (urlMatches(c.image)) pushMainStore(`Category Card "${c.title}"`, `cat-${c.id}`);
+    }
+    for (const c of [
+      ...(ms.featuredEditorialCards || []),
+      ...(ms.accessoriesEditorialCards || []),
+      ...(ms.audioEditorialCards || []),
+      ...(ms.colorfulEditorialCards || []),
+    ]) {
+      if (urlMatches(c.image)) pushMainStore(`Editorial Tile "${c.title}"`, `ed-${c.id}`);
+    }
+    for (const c of [
+      ...(ms.featuredProductItems || []),
+      ...(ms.accessories || []),
+      ...(ms.audioItems || []),
+      ...(ms.colorfulItems || []),
+    ]) {
+      if (urlMatches(c.image)) pushMainStore(`Shelf Product "${c.name || c.id}"`, `shelf-${c.id}`);
+    }
+    for (const d of ms.differenceItems || []) {
+      if (urlMatches(d.image)) pushMainStore(`Difference Card "${d.title || d.id}"`, `diff-${d.id}`);
+    }
+    for (const h of ms.helpCards || []) {
+      if (urlMatches(h.image)) pushMainStore(`Support Card "${h.title}"`, `help-${h.id}`);
+    }
+  }
+
+  const scanCategoryPageImages = (pageLabel: string, pageObj: unknown) => {
+    if (!pageObj || typeof pageObj !== "object") return;
+    const seenKeys = new Set<string>();
+    const walk = (node: unknown, pathLabel: string) => {
+      if (!node) return;
+      if (Array.isArray(node)) {
+        node.forEach((entry, i) => walk(entry, `${pathLabel}[${i}]`));
+        return;
+      }
+      if (typeof node === "object") {
+        const rec = node as Record<string, unknown>;
+        const title =
+          typeof rec.title === "string" && rec.title.trim()
+            ? rec.title.trim()
+            : typeof rec.heading === "string" && rec.heading.trim()
+            ? rec.heading.trim()
+            : typeof rec.label === "string" && rec.label.trim()
+            ? rec.label.trim()
+            : typeof rec.headline === "string" && rec.headline.trim()
+            ? rec.headline.trim()
+            : "";
+        for (const field of ["image", "desktopImage", "mobileImage", "src"]) {
+          const val = rec[field];
+          if (typeof val === "string" && urlMatches(val)) {
+            const uid = `${pageLabel}-${pathLabel}-${field}`;
+            if (!seenKeys.has(uid)) {
+              seenKeys.add(uid);
+              usages.push({
+                location: `${pageLabel}${title ? ` — "${title}"` : ""}`,
+                type: "storefront",
+                identifier: uid,
+              });
+            }
+          }
+        }
+        for (const [k, v] of Object.entries(rec)) {
+          if (v && typeof v === "object") {
+            walk(v, pathLabel ? `${pathLabel}.${k}` : k);
+          }
+        }
+      }
+    };
+    walk(pageObj, "");
+  };
+
+  if (extraSlices?.macPage) scanCategoryPageImages("Mac Page (/mac)", extraSlices.macPage);
+  if (extraSlices?.ipadPage) scanCategoryPageImages("iPad Page (/ipad)", extraSlices.ipadPage);
+  if (extraSlices?.iphonePage) scanCategoryPageImages("iPhone Page (/iphone)", extraSlices.iphonePage);
+  if (extraSlices?.watchPage) scanCategoryPageImages("Apple Watch Page (/watch)", extraSlices.watchPage);
+  if (extraSlices?.airpodsPage) scanCategoryPageImages("AirPods Page (/airpods)", extraSlices.airpodsPage);
+  if (extraSlices?.accessoriesPage) scanCategoryPageImages("Accessories Page (/accessories)", extraSlices.accessoriesPage);
+  if (extraSlices?.shopExperience) scanCategoryPageImages("Shop & UK Used CMS", extraSlices.shopExperience);
 
   // 5. Brand Identity Assets
   if (
@@ -1960,14 +2105,29 @@ export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
     throw new Error(`Media asset with ID "${id}" was not found.`);
   }
 
-  // Safety Check: In-Use Protection
-  const [homepage, storefront, settings] = await Promise.all([
+  // Safety Check: In-Use Protection across ALL published CMS slices
+  const [homepage, storefrontSlices, settings] = await Promise.all([
     fetchHomepageContent(),
-    fetchStorefrontContent(),
+    fetchAllPublicStorefrontSlices(),
     fetchSiteSettings(),
   ]);
 
-  const usages = getMediaAssetUsages(target, homepage, storefront, settings);
+  const usages = getMediaAssetUsages(
+    target,
+    homepage,
+    storefrontSlices.departments,
+    settings,
+    {
+      mainStore: storefrontSlices.mainStore,
+      macPage: storefrontSlices.macPage,
+      ipadPage: storefrontSlices.ipadPage,
+      iphonePage: storefrontSlices.iphonePage,
+      watchPage: storefrontSlices.watchPage,
+      airpodsPage: storefrontSlices.airpodsPage,
+      accessoriesPage: storefrontSlices.accessoriesPage,
+      shopExperience: storefrontSlices.shopExperience,
+    }
+  );
   if (usages.length > 0) {
     const locationsSummary = usages.map((u) => u.location).join(", ");
     throw new Error(
@@ -2216,11 +2376,6 @@ export const updateMediaAsset = async (
       .from(productImagesBucket)
       .getPublicUrl(storagePath);
 
-    // If there was an old Supabase storage object, remove it
-    if (existing.storagePath && existing.storagePath.startsWith("media/")) {
-      await client.storage.from(productImagesBucket).remove([existing.storagePath]).catch(() => {});
-    }
-
     finalUrl = urlData.publicUrl;
     finalStoragePath = storagePath;
     finalFileSize = replacementFile.size;
@@ -2268,6 +2423,14 @@ export const updateMediaAsset = async (
 
   if (finalUrl !== existing.url) {
     await cascadeMediaUrlUpdate(existing, updatedItem, updates);
+
+    // Only remove the old managed storage object AFTER cascade succeeds and ONLY if no other asset shares it
+    if (existing.storagePath && existing.storagePath.startsWith("media/")) {
+      const isShared = currentList.some((m) => m.id !== id && m.storagePath === existing.storagePath);
+      if (!isShared) {
+        await client.storage.from(productImagesBucket).remove([existing.storagePath]).catch(() => {});
+      }
+    }
   }
 
   return updatedItem;
@@ -2453,8 +2616,23 @@ export const saveStorefrontContent = async (
   return departments;
 };
 
+const assertNoTransientStorefrontUrls = (payload: unknown, label: string): void => {
+  try {
+    const serialized = JSON.stringify(payload);
+    if (serialized.includes('"blob:') || serialized.includes('"local-media://')) {
+      throw new Error(
+        `Publish blocked for ${label}: temporary browser blob or unstaged local-media URLs were detected. Re-upload the image before publishing.`
+      );
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Publish blocked")) {
+      throw err;
+    }
+  }
+};
+
 // 7. MAIN STORE PAGE CONTENT (Store Landing Page & Section Builder)
-const normalizeStorePageSection = (section: Partial<StorePageSection>, idx: number): StorePageSection => {
+export const normalizeStorePageSection = (section: Partial<StorePageSection>, idx: number): StorePageSection => {
   const def = section.builtInKey
     ? defaultStorePageSections.find((d) => d.builtInKey === section.builtInKey)
     : defaultStorePageSections.find((d) => d.id === section.id);
@@ -2470,6 +2648,9 @@ const normalizeStorePageSection = (section: Partial<StorePageSection>, idx: numb
     desktopImage: section.desktopImage !== undefined ? section.desktopImage : (def?.desktopImage || ""),
     mobileImage: section.mobileImage !== undefined ? section.mobileImage : (def?.mobileImage || ""),
     imageAlt: section.imageAlt !== undefined ? section.imageAlt : (def?.imageAlt || section.heading || "Store section image"),
+    imagePresentation: sanitizeImagePresentationForStorage(
+      section.imagePresentation !== undefined ? section.imagePresentation : def?.imagePresentation
+    ),
     backgroundColor: section.backgroundColor || def?.backgroundColor || "#ffffff",
     textAlignment: section.textAlignment || def?.textAlignment || "left",
     productIds: Array.isArray(section.productIds) ? section.productIds : (def?.productIds || []),
@@ -2492,7 +2673,7 @@ function sanitizeStoreImageUrl(url?: string): string {
   return url.trim() === BROKEN_MAC_MINI_LEGACY_PATH ? SAFE_MAC_MINI_PUBLIC_PATH : url;
 }
 
-const mergeMainStoreWithDefaults = (source?: Partial<MainStoreConfig> | null): MainStoreConfig => {
+export const mergeMainStoreWithDefaults = (source?: Partial<MainStoreConfig> | null): MainStoreConfig => {
   if (!source) return defaultMainStoreConfig;
 
   const isLegacyPreV3 = (source.storeDesignVersion ?? 0) < CURRENT_STORE_DESIGN_VERSION;
@@ -2706,10 +2887,7 @@ const mergeMainStoreWithDefaults = (source?: Partial<MainStoreConfig> | null): M
 
 export const getInitialMainStoreContent = (): MainStoreConfig => {
   try {
-    if (
-      typeof window !== "undefined" &&
-      (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
-    ) {
+    if (typeof window !== "undefined" && isLocalAdminActive()) {
       const localPubRaw = localStorage.getItem(CMS_STORAGE_KEY_MAIN_STORE_LOCAL_PUB);
       if (localPubRaw && localPubRaw.startsWith("{")) {
         return mergeMainStoreWithDefaults(JSON.parse(localPubRaw) as Partial<MainStoreConfig>);
@@ -2738,7 +2916,7 @@ export const fetchMainStoreContent = async (): Promise<MainStoreConfig> => {
     if (
       typeof window !== "undefined" &&
       Boolean(localStorage.getItem(CMS_STORAGE_KEY_MAIN_STORE_LOCAL_PUB)) &&
-      (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
+      isLocalAdminActive()
     ) {
       return mergedLocal;
     }
@@ -2758,7 +2936,7 @@ export const fetchMainStoreContent = async (): Promise<MainStoreConfig> => {
       if (
         typeof window !== "undefined" &&
         Boolean(localStorage.getItem(CMS_STORAGE_KEY_MAIN_STORE_LOCAL_PUB)) &&
-        (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
+        isLocalAdminActive()
       ) {
         return getInitialMainStoreContent();
       }
@@ -2873,6 +3051,7 @@ export const saveMainStoreContent = async (
     hasDraft: false,
     updatedAt: new Date().toISOString(),
   });
+  assertNoTransientStorefrontUrls(normalized, "Main Store Page");
 
   if (isLocalAdminActive()) {
     writeLocal(CMS_STORAGE_KEY_MAIN_STORE, normalized);
@@ -3055,10 +3234,7 @@ export const mergeMacPageWithDefaults = (
 
 export const getInitialMacPageContent = (): MacPageConfig => {
   try {
-    if (
-      typeof window !== "undefined" &&
-      (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
-    ) {
+    if (typeof window !== "undefined" && isLocalAdminActive()) {
       const localPubRaw = localStorage.getItem(CMS_STORAGE_KEY_MAC_PAGE_LOCAL_PUB);
       if (localPubRaw && localPubRaw.startsWith("{")) {
         return mergeMacPageWithDefaults(JSON.parse(localPubRaw) as Partial<MacPageConfig>);
@@ -3087,7 +3263,7 @@ export const fetchMacPageContent = async (): Promise<MacPageConfig> => {
     if (
       typeof window !== "undefined" &&
       Boolean(localStorage.getItem(CMS_STORAGE_KEY_MAC_PAGE_LOCAL_PUB)) &&
-      (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
+      isLocalAdminActive()
     ) {
       return mergedLocal;
     }
@@ -3209,6 +3385,7 @@ export const saveMacPageContent = async (config: MacPageConfig): Promise<MacPage
     hasDraft: false,
     updatedAt: new Date().toISOString(),
   });
+  assertNoTransientStorefrontUrls(normalized, "Mac Page");
 
   if (isLocalAdminActive()) {
     writeLocal(CMS_STORAGE_KEY_MAC_PAGE, normalized);
@@ -3387,10 +3564,7 @@ export const mergeIpadPageWithDefaults = (
 
 export const getInitialIpadPageContent = (): IpadPageConfig => {
   try {
-    if (
-      typeof window !== "undefined" &&
-      (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
-    ) {
+    if (typeof window !== "undefined" && isLocalAdminActive()) {
       const localPubRaw = localStorage.getItem(CMS_STORAGE_KEY_IPAD_PAGE_LOCAL_PUB);
       if (localPubRaw && localPubRaw.startsWith("{")) {
         return mergeIpadPageWithDefaults(JSON.parse(localPubRaw) as Partial<IpadPageConfig>);
@@ -3419,7 +3593,7 @@ export const fetchIpadPageContent = async (): Promise<IpadPageConfig> => {
     if (
       typeof window !== "undefined" &&
       Boolean(localStorage.getItem(CMS_STORAGE_KEY_IPAD_PAGE_LOCAL_PUB)) &&
-      (isLocalAdminActive() || localStorage.getItem("admin_preview_active") === "1")
+      isLocalAdminActive()
     ) {
       return mergedLocal;
     }
@@ -3541,6 +3715,7 @@ export const saveIpadPageContent = async (config: IpadPageConfig): Promise<IpadP
     hasDraft: false,
     updatedAt: new Date().toISOString(),
   });
+  assertNoTransientStorefrontUrls(normalized, "iPad Page");
 
   if (isLocalAdminActive()) {
     writeLocal(CMS_STORAGE_KEY_IPAD_PAGE, normalized);
@@ -3600,7 +3775,7 @@ export const saveIpadPageContent = async (config: IpadPageConfig): Promise<IpadP
 // ============================================================================
 // IPHONE PAGE CMS REPOSITORY
 // ============================================================================
-const mergeIphonePageWithDefaults = (incoming?: Partial<IphonePageConfig> | null): IphonePageConfig => {
+export const mergeIphonePageWithDefaults = (incoming?: Partial<IphonePageConfig> | null): IphonePageConfig => {
   if (!incoming || (incoming.iphoneDesignVersion || 0) < CURRENT_IPHONE_DESIGN_VERSION) {
     return { ...defaultIphonePageConfig, updatedAt: incoming?.updatedAt };
   }
@@ -3698,7 +3873,7 @@ export const saveIphonePageContent = iphonePageStore.saveContent;
 // ============================================================================
 // APPLE WATCH PAGE CMS REPOSITORY
 // ============================================================================
-const mergeWatchPageWithDefaults = (incoming?: Partial<WatchPageConfig> | null): WatchPageConfig => {
+export const mergeWatchPageWithDefaults = (incoming?: Partial<WatchPageConfig> | null): WatchPageConfig => {
   if (!incoming || (incoming.watchDesignVersion || 0) < CURRENT_WATCH_DESIGN_VERSION) {
     return { ...defaultWatchPageConfig, updatedAt: incoming?.updatedAt };
   }
@@ -3784,7 +3959,7 @@ export const saveWatchPageContent = watchPageStore.saveContent;
 // ============================================================================
 // AIRPODS PAGE CMS REPOSITORY
 // ============================================================================
-const mergeAirpodsPageWithDefaults = (incoming?: Partial<AirpodsPageConfig> | null): AirpodsPageConfig => {
+export const mergeAirpodsPageWithDefaults = (incoming?: Partial<AirpodsPageConfig> | null): AirpodsPageConfig => {
   if (!incoming || (incoming.airpodsDesignVersion || 0) < CURRENT_AIRPODS_DESIGN_VERSION) {
     return { ...defaultAirpodsPageConfig, updatedAt: incoming?.updatedAt };
   }
@@ -3866,7 +4041,7 @@ export const saveAirpodsPageContent = airpodsPageStore.saveContent;
 // ============================================================================
 // ACCESSORIES PAGE CMS REPOSITORY
 // ============================================================================
-const mergeAccessoriesPageWithDefaults = (
+export const mergeAccessoriesPageWithDefaults = (
   incoming?: Partial<AccessoriesPageConfig> | null
 ): AccessoriesPageConfig => {
   if (!incoming || (incoming.accessoriesDesignVersion || 0) < CURRENT_ACCESSORIES_DESIGN_VERSION) {
@@ -3950,7 +4125,7 @@ export const saveAccessoriesPageContent = accessoriesPageStore.saveContent;
 // APPLE-STYLE SHOP EXPERIENCE & INDEPENDENT UK USED CMS PERSISTENCE
 // ============================================================================
 
-const mergeShopExperienceWithDefaults = (
+export const mergeShopExperienceWithDefaults = (
   incoming?: Partial<ShopExperienceConfig> | null
 ): ShopExperienceConfig => {
   const src = incoming || {};
@@ -4027,6 +4202,150 @@ export const fetchShopExperienceDraft = shopExperienceStore.fetchDraft;
 export const saveShopExperienceDraft = shopExperienceStore.saveDraft;
 export const discardShopExperienceDraft = shopExperienceStore.discardDraft;
 export const saveShopExperienceContent = shopExperienceStore.saveContent;
+
+export interface PublicStorefrontSlices {
+  departments: Record<string, CategoryDepartmentConfig>;
+  mainStore: MainStoreConfig;
+  macPage: MacPageConfig;
+  ipadPage: IpadPageConfig;
+  iphonePage: IphonePageConfig;
+  watchPage: WatchPageConfig;
+  airpodsPage: AirpodsPageConfig;
+  accessoriesPage: AccessoriesPageConfig;
+  shopExperience: ShopExperienceConfig;
+}
+
+const PUBLIC_STOREFRONT_KEYS = [
+  "departments",
+  "main_store",
+  "mac_page",
+  "ipad_page",
+  "iphone_page",
+  "watch_page",
+  "airpods_page",
+  "accessories_page",
+  "shop_experience",
+] as const;
+
+export const getInitialPublicStorefrontSlices = (): PublicStorefrontSlices => ({
+  departments: getInitialStorefrontContent(),
+  mainStore: getInitialMainStoreContent(),
+  macPage: getInitialMacPageContent(),
+  ipadPage: getInitialIpadPageContent(),
+  iphonePage: getInitialIphonePageContent(),
+  watchPage: getInitialWatchPageContent(),
+  airpodsPage: getInitialAirpodsPageContent(),
+  accessoriesPage: getInitialAccessoriesPageContent(),
+  shopExperience: getInitialShopExperienceContent(),
+});
+
+/**
+ * Fetches ALL 9 published storefront_content rows in ONE single Supabase query
+ * instead of 9 concurrent requests (cutting HTTP/CORS roundtrips by ~9x and
+ * preventing timeout fallbacks to stale localStorage).
+ */
+export const fetchAllPublicStorefrontSlices = async (): Promise<PublicStorefrontSlices> => {
+  const initial = getInitialPublicStorefrontSlices();
+  if (!supabase || isLocalAdminActive()) {
+    return initial;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("storefront_content")
+      .select("key, config")
+      .in("key", [...PUBLIC_STOREFRONT_KEYS]);
+
+    if (error || !Array.isArray(data)) {
+      return initial;
+    }
+
+    const byKey = new Map<string, unknown>();
+    for (const row of data) {
+      if (row && typeof row.key === "string" && row.config) {
+        byKey.set(row.key, row.config);
+      }
+    }
+
+    const departments = byKey.has("departments")
+      ? (() => {
+          const merged = mergeStorefrontWithDefaults(
+            byKey.get("departments") as Record<string, CategoryDepartmentConfig>
+          );
+          writeLocal(CMS_STORAGE_KEY_STOREFRONT, merged);
+          return merged;
+        })()
+      : initial.departments;
+
+    const mainStore = byKey.has("main_store")
+      ? (() => {
+          const merged = mergeMainStoreWithDefaults(
+            byKey.get("main_store") as Partial<MainStoreConfig>
+          );
+          writeLocal(CMS_STORAGE_KEY_MAIN_STORE, merged);
+          return merged;
+        })()
+      : initial.mainStore;
+
+    const macPage = byKey.has("mac_page")
+      ? (() => {
+          const merged = mergeMacPageWithDefaults(
+            byKey.get("mac_page") as Partial<MacPageConfig>
+          );
+          writeLocal(CMS_STORAGE_KEY_MAC_PAGE, merged);
+          return merged;
+        })()
+      : initial.macPage;
+
+    const ipadPage = byKey.has("ipad_page")
+      ? (() => {
+          const merged = mergeIpadPageWithDefaults(
+            byKey.get("ipad_page") as Partial<IpadPageConfig>
+          );
+          writeLocal(CMS_STORAGE_KEY_IPAD_PAGE, merged);
+          return merged;
+        })()
+      : initial.ipadPage;
+
+    const iphonePage = byKey.has("iphone_page")
+      ? iphonePageStore.applyRemoteConfig(byKey.get("iphone_page") as Partial<IphonePageConfig>)
+      : initial.iphonePage;
+
+    const watchPage = byKey.has("watch_page")
+      ? watchPageStore.applyRemoteConfig(byKey.get("watch_page") as Partial<WatchPageConfig>)
+      : initial.watchPage;
+
+    const airpodsPage = byKey.has("airpods_page")
+      ? airpodsPageStore.applyRemoteConfig(byKey.get("airpods_page") as Partial<AirpodsPageConfig>)
+      : initial.airpodsPage;
+
+    const accessoriesPage = byKey.has("accessories_page")
+      ? accessoriesPageStore.applyRemoteConfig(
+          byKey.get("accessories_page") as Partial<AccessoriesPageConfig>
+        )
+      : initial.accessoriesPage;
+
+    const shopExperience = byKey.has("shop_experience")
+      ? shopExperienceStore.applyRemoteConfig(
+          byKey.get("shop_experience") as Partial<ShopExperienceConfig>
+        )
+      : initial.shopExperience;
+
+    return {
+      departments,
+      mainStore,
+      macPage,
+      ipadPage,
+      iphonePage,
+      watchPage,
+      airpodsPage,
+      accessoriesPage,
+      shopExperience,
+    };
+  } catch {
+    return initial;
+  }
+};
 
 // Cascades replaced media URLs to homepage content and storefront departments
 async function cascadeMediaUrlUpdate(
@@ -4108,11 +4427,31 @@ async function cascadeMediaUrlUpdate(
       return flyer;
     });
 
+    const updatedCustomSections = (currentHomepage.customSections || []).map((cs) => {
+      let csChanged = false;
+      const image = cs.image === oldItem.url ? ((csChanged = true), newItem.url) : cs.image;
+      const mobileImage = cs.mobileImage === oldItem.url ? ((csChanged = true), newItem.url) : cs.mobileImage;
+      const backgroundImage = cs.backgroundImage === oldItem.url ? ((csChanged = true), newItem.url) : cs.backgroundImage;
+      const galleryImages = cs.galleryImages?.map((gi) => {
+        if (gi.src === oldItem.url) {
+          csChanged = true;
+          return { ...gi, src: newItem.url, alt: updates.alt !== undefined ? updates.alt.trim() : gi.alt };
+        }
+        return gi;
+      });
+      if (csChanged) {
+        homepageChanged = true;
+        return { ...cs, image, mobileImage, backgroundImage, galleryImages };
+      }
+      return cs;
+    });
+
     if (homepageChanged) {
       await saveHomepageContent({
         ...currentHomepage,
         heroes: updatedHeroes,
         tiles: updatedTiles,
+        customSections: updatedCustomSections,
         serviceFlyers: updatedFlyers,
       });
     }
@@ -4342,6 +4681,68 @@ async function cascadeMediaUrlUpdate(
           ecosystemSection: { ...currentIpadPage.ecosystemSection, items: nextEcoItems },
         });
       }
+    } catch {
+      // Non-blocking cascade
+    }
+
+    // 2e. Deep URL cascade for iPhone, Watch, AirPods, Accessories, and Shop Experience pages
+    const replaceDeepUrl = <T,>(node: T): { value: T; changed: boolean } => {
+      let changed = false;
+      const walk = (curr: unknown): unknown => {
+        if (typeof curr === "string") {
+          if (curr === oldItem.url) {
+            changed = true;
+            return newItem.url;
+          }
+          return curr;
+        }
+        if (Array.isArray(curr)) {
+          return curr.map(walk);
+        }
+        if (curr && typeof curr === "object") {
+          const out: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(curr as Record<string, unknown>)) {
+            out[k] = walk(v);
+          }
+          return out;
+        }
+        return curr;
+      };
+      return { value: walk(node) as T, changed };
+    };
+
+    try {
+      const cur = await fetchIphonePageContent();
+      const res = replaceDeepUrl(cur);
+      if (res.changed) await saveIphonePageContent(res.value);
+    } catch {
+      // Non-blocking cascade
+    }
+    try {
+      const cur = await fetchWatchPageContent();
+      const res = replaceDeepUrl(cur);
+      if (res.changed) await saveWatchPageContent(res.value);
+    } catch {
+      // Non-blocking cascade
+    }
+    try {
+      const cur = await fetchAirpodsPageContent();
+      const res = replaceDeepUrl(cur);
+      if (res.changed) await saveAirpodsPageContent(res.value);
+    } catch {
+      // Non-blocking cascade
+    }
+    try {
+      const cur = await fetchAccessoriesPageContent();
+      const res = replaceDeepUrl(cur);
+      if (res.changed) await saveAccessoriesPageContent(res.value);
+    } catch {
+      // Non-blocking cascade
+    }
+    try {
+      const cur = await fetchShopExperienceContent();
+      const res = replaceDeepUrl(cur);
+      if (res.changed) await saveShopExperienceContent(res.value);
     } catch {
       // Non-blocking cascade
     }

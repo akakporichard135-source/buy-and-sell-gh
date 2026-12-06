@@ -166,10 +166,24 @@ export function ProductStoryPage({
       }
     });
 
+    let lastVisibleRefresh = Date.now();
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible" || previewActive) return;
+      if (Date.now() - lastVisibleRefresh < 3000) return;
+      lastVisibleRefresh = Date.now();
+      fetchLatest(true);
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+
     return () => {
       active = false;
       if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
       unsubscribe();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, [slug, resolvedSlug, previewActive]);
 

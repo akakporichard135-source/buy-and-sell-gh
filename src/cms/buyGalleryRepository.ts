@@ -70,16 +70,15 @@ function writeStorage<T>(key: string, data: T): void {
   }
 }
 
-function isPreviewEnvironment(): boolean {
+function isOfflineLocalGalleryMode(): boolean {
   if (typeof window === "undefined") return false;
-  const host = window.location.hostname;
-  return (
-    host.includes("vercel.app") ||
-    host.includes("localhost") ||
-    host === "127.0.0.1" ||
-    isLocalAdminActive() ||
-    isPreviewMode()
-  );
+  if (!isSupabaseConfigured()) return true;
+  // Only bypass live Supabase writes when running an explicit offline local-admin session
+  return isLocalAdminActive();
+}
+
+function isPreviewEnvironment(): boolean {
+  return isOfflineLocalGalleryMode() || isPreviewMode();
 }
 
 /**
@@ -388,7 +387,7 @@ export async function saveDraftBuyGallery(
   const drafts = { ...readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {}) };
   drafts[slug] = updatedDraft;
 
-  if (supabase && isSupabaseConfigured() && !isPreviewEnvironment()) {
+  if (supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode()) {
     const { data, error: readError } = await supabase.from("storefront_content")
       .select("config").eq("key", "buy_galleries_drafts").maybeSingle();
     if (readError) throw new Error(`Could not load gallery drafts: ${readError.message}`);
@@ -470,7 +469,7 @@ export async function publishBuyGallery(
     }
   }
 
-  const remoteWrite = Boolean(supabase && isSupabaseConfigured() && !isPreviewEnvironment());
+  const remoteWrite = Boolean(supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode());
   const currentPublished = remoteWrite
     ? await fetchAllPublishedBuyGalleries(true)
     : readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_PUBLISHED, {});
@@ -543,7 +542,7 @@ export async function publishBuyGallery(
     }
 
     // Try direct DB update on products table if available
-    if (supabase && isSupabaseConfigured() && !isPreviewEnvironment()) {
+    if (supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode()) {
       try {
         await supabase
           .from("products")
@@ -570,7 +569,7 @@ export async function publishBuyGallery(
  * Discard draft and revert to published
  */
 export async function discardDraftBuyGallery(slug: string): Promise<void> {
-  if (supabase && isSupabaseConfigured() && !isPreviewEnvironment()) {
+  if (supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode()) {
     const { data, error: readError } = await supabase.from("storefront_content")
       .select("config").eq("key", "buy_galleries_drafts").maybeSingle();
     if (readError) throw new Error(`Could not load gallery drafts: ${readError.message}`);
@@ -633,9 +632,22 @@ export function useBuyGallery(
         refresh();
       }
     });
+    let lastVisibleRefresh = Date.now();
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastVisibleRefresh < 3000) return;
+      lastVisibleRefresh = Date.now();
+      refresh();
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
     return () => {
       mounted = false;
       unsubscribe();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, [slug]);
 

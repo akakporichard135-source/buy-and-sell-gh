@@ -252,13 +252,46 @@ export function StorePageSectionBuilder({
         prev.sections && prev.sections.length > 0
           ? prev.sections
           : defaultStorePageSections;
-      const next = currentList.map((sec, index) =>
-        sec.id === sectionId
-          ? { ...sec, ...partial, order: index }
-          : { ...sec, order: index }
-      );
+      let targetBuiltIn: StorePageSection["builtInKey"];
+      const next = currentList.map((sec, index) => {
+        if (sec.id === sectionId) {
+          targetBuiltIn = sec.builtInKey;
+          return { ...sec, ...partial, order: index };
+        }
+        return { ...sec, order: index };
+      });
+
+      // Keep built-in Store Intro section synchronized with heroConfig (single source of truth for /store hero emblem)
+      let nextHeroConfig = prev.heroConfig;
+      if (targetBuiltIn === "store-intro") {
+        const baseHero = {
+          ...(defaultMainStoreConfig.heroConfig!),
+          ...(prev.heroConfig || {}),
+        };
+        const heroPatch: Partial<typeof baseHero> = {};
+        if ("desktopImage" in partial) {
+          heroPatch.emblemImage = partial.desktopImage || "";
+        }
+        if ("imageAlt" in partial && partial.imageAlt !== undefined) {
+          heroPatch.emblemAlt = partial.imageAlt;
+        }
+        if ("imagePresentation" in partial) {
+          heroPatch.emblemPresentation = partial.imagePresentation;
+        }
+        if ("heading" in partial && partial.heading !== undefined) {
+          heroPatch.titleLead = partial.heading;
+        }
+        if ("subtitle" in partial && partial.subtitle !== undefined) {
+          heroPatch.tagline = partial.subtitle;
+        }
+        if (Object.keys(heroPatch).length > 0) {
+          nextHeroConfig = { ...baseHero, ...heroPatch };
+        }
+      }
+
       return {
         ...prev,
+        heroConfig: nextHeroConfig,
         sections: next,
       };
     });
@@ -836,7 +869,10 @@ export function StorePageSectionBuilder({
           <div className="space-y-2.5" data-testid="store-sections-list">
             {sections.map((sec, idx) => {
               const isEditing = sec.id === editingSectionId;
-              const previewImg = sec.desktopImage || sec.mobileImage;
+              const previewImg =
+                sec.builtInKey === "store-intro"
+                  ? mainStoreConfig.heroConfig?.emblemImage || sec.desktopImage || sec.mobileImage
+                  : sec.desktopImage || sec.mobileImage;
 
               return (
                 <div
@@ -1044,6 +1080,20 @@ export function StorePageSectionBuilder({
                   onUploadFile={handleFamilyFileUpload}
                   onOpenMediaLibrary={(idx) => setMediaPickerFamilyIndex(idx)}
                   onResetToDefault={handleResetFamilyImage}
+                  onUpdatePresentation={(idx, nextPres) => {
+                    const currentFamilies = [
+                      ...(mainStoreConfig.productFamilies || defaultMainStoreConfig.productFamilies),
+                    ];
+                    currentFamilies[idx] = {
+                      ...currentFamilies[idx],
+                      imagePresentation: nextPres,
+                    };
+                    setMainStoreConfig((prev) => ({
+                      ...prev,
+                      productFamilies: currentFamilies,
+                    }));
+                    setHasUnsavedEdits(true);
+                  }}
                 />
               </div>
             ) : (
@@ -1338,15 +1388,34 @@ export function StorePageSectionBuilder({
               </div>
             </div>
 
-            {/* 3. Desktop & Mobile Images (Upload from PC or Select from Media Library) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
+            {/* 3. Section Imagery: Only show Desktop/Mobile image fields on sections that actually render them
+                (Custom Sections & Built-In Store Intro synced to Hero Emblem). For built-in multi-card shelves,
+                display their live card thumbnails and direct jump into the card image editor so no admin upload is ever ignored. */}
+            {(!editingSection.builtInKey || editingSection.builtInKey === "store-intro") ? (
+            <div className="space-y-3 pt-4 border-t border-slate-100">
+              {editingSection.builtInKey === "store-intro" && (
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900">
+                  <strong>Store Intro Center Emblem:</strong> Replacing the Desktop Image below updates the live Store Hero Emblem on <code>/store</code> (synced directly with <strong>Hero &amp; Ribbon</strong>).
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Desktop Image */}
+              {(() => {
+                const effectiveDesktopImage =
+                  editingSection.builtInKey === "store-intro"
+                    ? mainStoreConfig.heroConfig?.emblemImage || editingSection.desktopImage || ""
+                    : editingSection.desktopImage || "";
+                const effectivePresentation =
+                  editingSection.builtInKey === "store-intro"
+                    ? mainStoreConfig.heroConfig?.emblemPresentation || editingSection.imagePresentation
+                    : editingSection.imagePresentation;
+                return (
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800">
-                    Desktop Image
+                    {editingSection.builtInKey === "store-intro" ? "Store Emblem / Desktop Image" : "Desktop Image"}
                   </span>
-                  {editingSection.desktopImage && (
+                  {effectiveDesktopImage && (
                     <button
                       type="button"
                       onClick={() =>
@@ -1360,9 +1429,9 @@ export function StorePageSectionBuilder({
                 </div>
 
                 <div className="aspect-[16/9] rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden p-2">
-                  {editingSection.desktopImage ? (
+                  {effectiveDesktopImage ? (
                     <img
-                      src={editingSection.desktopImage}
+                      src={effectiveDesktopImage}
                       alt={editingSection.imageAlt || editingSection.heading}
                       className="max-h-full max-w-full object-contain"
                     />
@@ -1404,7 +1473,7 @@ export function StorePageSectionBuilder({
                 <input
                   type="text"
                   data-testid="section-desktop-image-url-input"
-                  value={editingSection.desktopImage || ""}
+                  value={effectiveDesktopImage}
                   onChange={(e) =>
                     updateSingleSection(editingSection.id, {
                       desktopImage: e.target.value,
@@ -1415,9 +1484,9 @@ export function StorePageSectionBuilder({
                 />
                 <AdminImagePresentationControls
                   slotId={`store-section-${editingSection.id}`}
-                  imageUrl={editingSection.desktopImage || editingSection.mobileImage}
-                  value={editingSection.imagePresentation}
-                  preset="banner"
+                  imageUrl={effectiveDesktopImage || editingSection.mobileImage}
+                  value={effectivePresentation}
+                  preset={editingSection.builtInKey === "store-intro" ? "product" : "banner"}
                   defaultFit={editingSection.layoutStyle === "full-bleed" ? "cover" : "contain"}
                   label="Banner Image Scale, Size & Fit"
                   onChange={(nextPres) =>
@@ -1425,6 +1494,8 @@ export function StorePageSectionBuilder({
                   }
                 />
               </div>
+                );
+              })()}
 
               {/* Mobile Image */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
@@ -1502,7 +1573,117 @@ export function StorePageSectionBuilder({
                   className="admin-input w-full text-xs font-mono"
                 />
               </div>
+              </div>
             </div>
+            ) : (() => {
+              // Multi-card built-in shelves render individual card images, not a single section banner
+              type ShelfMeta = { tab: MainStoreSubTabKey; label: string; cards: Array<{ title: string; image?: string }> };
+              const shelfMap: Partial<Record<NonNullable<StorePageSection["builtInKey"]>, ShelfMeta>> = {
+                "latest-carousel": {
+                  tab: "latest",
+                  label: "Edit “The Latest” Card Images",
+                  cards: (mainStoreConfig.latestCards || defaultMainStoreConfig.latestCards).map((c) => ({ title: c.name, image: c.image })),
+                },
+                "more-to-love": {
+                  tab: "moreToLove",
+                  label: "Edit “Featured Picks” Card Images",
+                  cards: [
+                    ...(mainStoreConfig.featuredEditorialCards || defaultMainStoreConfig.featuredEditorialCards || []).map((c) => ({ title: c.title, image: c.image })),
+                    ...(mainStoreConfig.featuredProductItems || defaultMainStoreConfig.featuredProductItems || []).map((c) => ({ title: c.name || c.id, image: c.image })),
+                  ],
+                },
+                "accessories-carousel": {
+                  tab: "accessories",
+                  label: "Edit Accessories Shelf Images",
+                  cards: [
+                    ...(mainStoreConfig.accessoriesEditorialCards || defaultMainStoreConfig.accessoriesEditorialCards || []).map((c) => ({ title: c.title, image: c.image })),
+                    ...(mainStoreConfig.accessories || defaultMainStoreConfig.accessories || []).map((c) => ({ title: c.name || c.id, image: c.image })),
+                  ],
+                },
+                "difference-cards": {
+                  tab: "difference",
+                  label: "Edit Difference Bento Card Images",
+                  cards: (mainStoreConfig.differenceItems || defaultMainStoreConfig.differenceItems || [])
+                    .filter((d) => d.kind === "tall")
+                    .map((d) => ({ title: d.title || d.id, image: d.image })),
+                },
+                "audio-showcase": {
+                  tab: "audio",
+                  label: "Edit Audio & Sound Card Images",
+                  cards: [
+                    ...(mainStoreConfig.audioEditorialCards || defaultMainStoreConfig.audioEditorialCards || []).map((c) => ({ title: c.title, image: c.image })),
+                    ...(mainStoreConfig.audioItems || defaultMainStoreConfig.audioItems || []).map((c) => ({ title: c.name || c.id, image: c.image })),
+                  ],
+                },
+                "colorful-accessories": {
+                  tab: "colorful",
+                  label: "Edit Power & Style Card Images",
+                  cards: [
+                    ...(mainStoreConfig.colorfulEditorialCards || defaultMainStoreConfig.colorfulEditorialCards || []).map((c) => ({ title: c.title, image: c.image })),
+                    ...(mainStoreConfig.colorfulItems || defaultMainStoreConfig.colorfulItems || []).map((c) => ({ title: c.name || c.id, image: c.image })),
+                  ],
+                },
+                "help-cards": {
+                  tab: "help",
+                  label: "Edit Ways to Save & Support Images",
+                  cards: (mainStoreConfig.helpCards || defaultMainStoreConfig.helpCards || []).map((c) => ({ title: c.title, image: c.image })),
+                },
+                "category-cards": {
+                  tab: "categories",
+                  label: "Edit Category Card Images",
+                  cards: (mainStoreConfig.categoryCards || defaultMainStoreConfig.categoryCards || []).map((c) => ({ title: c.title, image: c.image })),
+                },
+              };
+              const shelfInfo = editingSection.builtInKey ? shelfMap[editingSection.builtInKey] : undefined;
+              if (!shelfInfo) return null;
+              return (
+                <div
+                  data-testid={`builtin-shelf-images-guide-${editingSection.builtInKey}`}
+                  className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-extrabold text-amber-950">
+                        Card Images for This Section ({shelfInfo.cards.length} Cards)
+                      </p>
+                      <p className="text-[0.7rem] text-amber-900">
+                        This built-in shelf renders individual card images below. Replace or scale any card photo in its dedicated card editor.
+                      </p>
+                    </div>
+                    {onSwitchSubTab && (
+                      <button
+                        type="button"
+                        data-testid={`jump-to-shelf-images-${shelfInfo.tab}`}
+                        onClick={() => onSwitchSubTab(shelfInfo.tab)}
+                        className="px-3.5 py-2 rounded-xl bg-[#d8a72d] hover:bg-[#c69520] text-[#111111] text-xs font-extrabold shadow-sm transition"
+                      >
+                        {shelfInfo.label} →
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {shelfInfo.cards.slice(0, 8).map((c, ci) => (
+                      <div
+                        key={ci}
+                        className="w-16 rounded-lg bg-white border border-amber-200/80 p-1 flex flex-col items-center gap-1"
+                        title={c.title}
+                      >
+                        <div className="w-14 h-12 rounded bg-slate-50 flex items-center justify-center overflow-hidden">
+                          {c.image ? (
+                            <img src={c.image} alt={c.title} className="w-full h-full object-cover" />
+                          ) : (
+                            <ImageIcon size={14} className="text-slate-300" />
+                          )}
+                        </div>
+                        <span className="text-[9px] font-semibold text-slate-600 truncate w-full text-center">
+                          {c.title}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 4. Button Label & Button Destination */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100">

@@ -17,6 +17,7 @@ export function StoreHeroIntro({
   const { mainStore } = useCms();
   const isMobile = useIsMobileViewport();
   const activeConfig = configOverride || mainStore;
+  const defaultEmblem = defaultMainStoreConfig.heroConfig?.emblemImage || "/products/store-redesign/hero-store-emblem.webp";
   const hero = {
     ...(defaultMainStoreConfig.heroConfig!),
     ...(activeConfig?.heroConfig || {}),
@@ -24,11 +25,21 @@ export function StoreHeroIntro({
 
   const titleLead = hero.titleLead?.trim() || section?.heading?.trim() || "Store";
   const tagline = hero.tagline?.trim() || section?.subtitle?.trim() || "Original Apple & curated tech across Ghana.";
-  const emblemSrc =
-    hero.emblemImage?.trim() ||
-    section?.desktopImage?.trim() ||
-    "/products/store-redesign/hero-store-emblem.webp";
+
+  const rawHeroEmblem = activeConfig?.heroConfig?.emblemImage?.trim() || "";
+  const sectionDesktop = section?.desktopImage?.trim() || "";
+  const sectionMobile = section?.mobileImage?.trim() || "";
+  const isHeroCustomized = Boolean(rawHeroEmblem && rawHeroEmblem !== defaultEmblem);
+  const isSectionCustomized = Boolean(sectionDesktop && sectionDesktop !== defaultEmblem);
+
+  const desktopEmblem = isHeroCustomized
+    ? rawHeroEmblem
+    : isSectionCustomized
+    ? sectionDesktop
+    : rawHeroEmblem || sectionDesktop || defaultEmblem;
+  const emblemSrc = isMobile && sectionMobile ? sectionMobile : desktopEmblem;
   const emblemAlt = hero.emblemAlt || section?.imageAlt || "Buy & Sell GH Store emblem";
+  const effectivePresentation = hero.emblemPresentation || section?.imagePresentation;
 
   const supportLabel = hero.supportLabel?.trim() || section?.buttonLabel?.trim() || "Chat on WhatsApp";
   const supportUrl = hero.supportUrl?.trim() || intentWhatsAppUrl("general");
@@ -64,7 +75,7 @@ export function StoreHeroIntro({
               decoding="async"
               fetchPriority="high"
               className="store-intro-emblem-img"
-              style={resolveImagePresentationStyle(hero.emblemPresentation, {
+              style={resolveImagePresentationStyle(effectivePresentation, {
                 isMobile,
                 defaultFit: "contain",
               })}

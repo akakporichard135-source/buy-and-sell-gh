@@ -1,6 +1,7 @@
 import { Image as ImageIcon, RotateCcw, Upload } from "lucide-react";
 import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
-import type { MainStoreFamilyItem } from "../../cms/types";
+import type { ImagePresentationConfig, MainStoreFamilyItem } from "../../cms/types";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export interface ProductFamilyStripEditorProps {
   productFamilies?: MainStoreFamilyItem[];
@@ -8,6 +9,7 @@ export interface ProductFamilyStripEditorProps {
   onUploadFile: (index: number, file: File, label: string) => void;
   onOpenMediaLibrary: (index: number) => void;
   onResetToDefault: (index: number) => void;
+  onUpdatePresentation?: (index: number, next?: ImagePresentationConfig) => void;
 }
 
 export function ProductFamilyStripEditor({
@@ -16,6 +18,7 @@ export function ProductFamilyStripEditor({
   onUploadFile,
   onOpenMediaLibrary,
   onResetToDefault,
+  onUpdatePresentation,
 }: ProductFamilyStripEditorProps) {
   const families =
     productFamilies && productFamilies.length > 0
@@ -47,8 +50,9 @@ export function ProductFamilyStripEditor({
             <div
               key={fam.id || idx}
               data-testid={`family-category-row-${fam.id || idx}`}
-              className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition hover:border-slate-300"
+              className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 transition hover:border-slate-300"
             >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               {/* Category Identity & Current Image Thumbnail */}
               <div className="flex items-center gap-3.5 min-w-0">
                 <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-200 p-1.5 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xs">
@@ -141,6 +145,19 @@ export function ProductFamilyStripEditor({
                   </button>
                 )}
               </div>
+              </div>
+
+              {onUpdatePresentation && (
+                <AdminImagePresentationControls
+                  slotId={`store-family-${fam.id || idx}`}
+                  imageUrl={fam.image}
+                  value={fam.imagePresentation}
+                  preset="product"
+                  defaultFit="contain"
+                  label={`${fam.name} Icon Scale & Position`}
+                  onChange={(nextPres) => onUpdatePresentation(idx, nextPres)}
+                />
+              )}
             </div>
           );
         })}
