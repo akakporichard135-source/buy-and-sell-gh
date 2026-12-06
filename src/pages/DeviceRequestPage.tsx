@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { useCms } from "../cms/CmsContext";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
 import { defaultPageContent } from "../cms/defaultCmsData";
 import { FormField } from "../components/FormField";
 import { SEO } from "../components/SEO";
@@ -15,6 +16,7 @@ export function DeviceRequestPage() {
   const requestedColor = searchParams.get("color")?.trim() ?? "";
 
   const { pages } = useCms();
+  const isMobile = useIsMobileViewport();
   const preOrder = pages?.preOrder || defaultPageContent.preOrder;
 
   const title = preOrder?.title || "Pre-Order an Apple Device";
@@ -51,12 +53,20 @@ export function DeviceRequestPage() {
           <h1>{heading}</h1>
           <p>{subtitle}</p>
         </div>
-        <img
-          src={image}
-          alt={heading}
-          loading="eager"
-          decoding="async"
-        />
+        {(() => {
+          const frameStyle = resolveImageFrameStyle(preOrder?.imagePresentation, { isMobile });
+          const imgStyle = resolveImagePresentationStyle(preOrder?.imagePresentation, {
+            isMobile,
+            defaultFit: "cover",
+          });
+          return frameStyle ? (
+            <div className="overflow-hidden rounded-2xl" data-image-frame-bg="custom" style={frameStyle}>
+              <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+            </div>
+          ) : (
+            <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+          );
+        })()}
       </section>
       <section className="service-request-layout">
         <SuccessForm serviceType="pre-order" buttonLabel="Submit Pre-Order">

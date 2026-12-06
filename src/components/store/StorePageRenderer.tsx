@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
 import { defaultStorePageSections } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { whatsappUrl } from "../../utils/whatsapp";
@@ -326,7 +326,10 @@ function StoreCustomSection({
           </div>
 
           {hasMedia && (
-            <div className="store-custom-media-wrap">
+            <div
+              className="store-custom-media-wrap"
+              style={resolveImageFrameStyle(section.imagePresentation, { isMobile })}
+            >
               <picture>
                 {mobileSrc && mobileSrc !== desktopSrc && (
                   <source media="(max-width: 768px)" srcSet={mobileSrc} />

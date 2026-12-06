@@ -34,6 +34,7 @@ import type {
 } from "../../cms/types";
 import { AdminInquiriesPage } from "./AdminInquiriesPage";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
+import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
 
 type ActiveTab =
   | "inbox"
@@ -942,6 +943,20 @@ export function AdminServicesManager() {
                     <span>Choose</span>
                   </button>
                 </div>
+                <div className="mt-2">
+                  <AdminImagePresentationControls
+                    slotId="service-visa-card-hero"
+                    imageUrl={visaCard.image}
+                    value={visaCard.imagePresentation}
+                    preset="editorial"
+                    defaultFit="cover"
+                    sectionBackground="#f5f5f7"
+                    label="Visa Card Image Framing & Background"
+                    onChange={(nextPres) =>
+                      setVisaCard((prev) => ({ ...prev, imagePresentation: nextPres }))
+                    }
+                  />
+                </div>
               </div>
 
               <div>
@@ -1046,6 +1061,20 @@ export function AdminServicesManager() {
                     <ImageIcon size={14} />
                     <span>Choose</span>
                   </button>
+                </div>
+                <div className="mt-2">
+                  <AdminImagePresentationControls
+                    slotId="service-pre-order-hero"
+                    imageUrl={preOrder.image}
+                    value={preOrder.imagePresentation}
+                    preset="editorial"
+                    defaultFit="cover"
+                    sectionBackground="#f5f5f7"
+                    label="Pre-Order Image Framing & Background"
+                    onChange={(nextPres) =>
+                      setPreOrder((prev) => ({ ...prev, imagePresentation: nextPres }))
+                    }
+                  />
                 </div>
               </div>
 
@@ -1162,6 +1191,20 @@ export function AdminServicesManager() {
                     <ImageIcon size={14} />
                     <span>Choose</span>
                   </button>
+                </div>
+                <div className="mt-2">
+                  <AdminImagePresentationControls
+                    slotId="service-referral-hero"
+                    imageUrl={referral.image}
+                    value={referral.imagePresentation}
+                    preset="editorial"
+                    defaultFit="cover"
+                    sectionBackground="#f5f5f7"
+                    label="Referral Image Framing & Background"
+                    onChange={(nextPres) =>
+                      setReferral((prev) => ({ ...prev, imagePresentation: nextPres }))
+                    }
+                  />
                 </div>
               </div>
 
@@ -1319,6 +1362,26 @@ export function AdminServicesManager() {
                       <span className="font-mono text-[0.68rem] text-slate-500 truncate block select-all">
                         {flyer.image}
                       </span>
+                    </div>
+                    <div className="pt-1.5">
+                      <AdminImagePresentationControls
+                        slotId={`service-flyer-mgr-${flyer.id}`}
+                        imageUrl={flyer.image}
+                        value={flyer.imagePresentation}
+                        preset="card"
+                        defaultFit="cover"
+                        sectionBackground={flyer.backgroundColor || "#f5f5f7"}
+                        label="Flyer Framing & Background"
+                        onChange={(nextPres) =>
+                          setServiceFlyers((prev) =>
+                            prev.map((item) =>
+                              item.id === flyer.id
+                                ? { ...item, imagePresentation: nextPres }
+                                : item
+                            )
+                          )
+                        }
+                      />
                     </div>
                   </div>
                 </div>

@@ -20,7 +20,7 @@ import {
   Waves,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
 import { defaultAirpodsPageConfig } from "../../../cms/airpodsPageDefaults";
 import type {
   AirpodsCompareModel,
@@ -309,15 +309,36 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                     >
                       {isDark ? (
                         <>
-                          <img
-                            src={card.image}
-                            alt={card.alt}
-                            className="airpods-hero-bg-photo"
-                            style={resolveImagePresentationStyle(card.imagePresentation, {
+                          {(() => {
+                            const darkFrameStyle = resolveImageFrameStyle(card.imagePresentation, {
+                              isMobile: isMobileViewport,
+                            });
+                            const darkImgStyle = resolveImagePresentationStyle(card.imagePresentation, {
                               isMobile: isMobileViewport,
                               defaultFit: "cover",
-                            })}
-                          />
+                            });
+                            return darkFrameStyle ? (
+                              <div
+                                className="airpods-hero-bg-photo overflow-hidden"
+                                data-image-frame-bg="custom"
+                                style={darkFrameStyle}
+                              >
+                                <img
+                                  src={card.image}
+                                  alt={card.alt}
+                                  className="w-full h-full max-w-full max-h-full"
+                                  style={darkImgStyle}
+                                />
+                              </div>
+                            ) : (
+                              <img
+                                src={card.image}
+                                alt={card.alt}
+                                className="airpods-hero-bg-photo"
+                                style={darkImgStyle}
+                              />
+                            );
+                          })()}
                           <div className="airpods-hero-scrim" />
                           {card.showMotionToggle && (
                             <button
@@ -332,7 +353,12 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                           )}
                         </>
                       ) : (
-                        <div className="airpods-hero-studio-stage">
+                        <div
+                          className="airpods-hero-studio-stage"
+                          style={resolveImageFrameStyle(card.imagePresentation, {
+                            isMobile: isMobileViewport,
+                          })}
+                        >
                           {card.variant === "wordmark-light" && (
                             <span className="airpods-hero-wordmark" aria-hidden="true">
                               {card.wordmarkText || card.title}

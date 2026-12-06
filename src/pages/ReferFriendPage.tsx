@@ -1,5 +1,6 @@
 import { Share2 } from "lucide-react";
 import { useCms } from "../cms/CmsContext";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
 import { defaultPageContent } from "../cms/defaultCmsData";
 import { FormField } from "../components/FormField";
 import { SEO } from "../components/SEO";
@@ -9,6 +10,7 @@ import defaultReferralCampaign from "../assets/homepage/owner-refer-friend.jpg";
 
 export function ReferFriendPage() {
   const { pages } = useCms();
+  const isMobile = useIsMobileViewport();
   const referral = pages?.referral || defaultPageContent.referral;
 
   const title = referral?.title || "Refer a Friend";
@@ -40,12 +42,20 @@ export function ReferFriendPage() {
           <h1>{heading}</h1>
           <p>{subtitle}</p>
         </div>
-        <img
-          src={image}
-          alt={heading}
-          loading="eager"
-          decoding="async"
-        />
+        {(() => {
+          const frameStyle = resolveImageFrameStyle(referral?.imagePresentation, { isMobile });
+          const imgStyle = resolveImagePresentationStyle(referral?.imagePresentation, {
+            isMobile,
+            defaultFit: "cover",
+          });
+          return frameStyle ? (
+            <div className="overflow-hidden rounded-2xl" data-image-frame-bg="custom" style={frameStyle}>
+              <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+            </div>
+          ) : (
+            <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+          );
+        })()}
       </section>
       <section className="section service-layout">
         <SuccessForm serviceType="referral" buttonLabel="Submit Referral">

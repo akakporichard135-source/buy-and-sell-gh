@@ -1,7 +1,7 @@
 import { ArrowUpRight, ChevronRight, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { MainStoreAccessoryItem, MainStoreEditorialTile } from "../../cms/types";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 import {
   getProductFamily,
   productBuyPath,
@@ -56,22 +56,42 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
   const isDark = tile.theme === "dark";
   const isExternal = /^https?:\/\//i.test(tile.destination || "");
   const cardStyle = tile.backgroundColor ? { backgroundColor: tile.backgroundColor } : undefined;
+  const imgFrameStyle = resolveImageFrameStyle(tile.imagePresentation, { isMobile });
 
   const inner = (
     <>
-      {tile.image && (
-        <img
-          src={tile.image}
-          alt={tile.alt || tile.title}
-          loading="eager"
-          decoding="async"
-          className="store-editorial-tile-bg"
-          style={resolveImagePresentationStyle(tile.imagePresentation, {
-            isMobile,
-            defaultFit: "cover",
-          })}
-        />
-      )}
+      {tile.image &&
+        (imgFrameStyle ? (
+          <div
+            className="store-editorial-tile-bg overflow-hidden"
+            data-image-frame-bg="custom"
+            style={imgFrameStyle}
+          >
+            <img
+              src={tile.image}
+              alt={tile.alt || tile.title}
+              loading="eager"
+              decoding="async"
+              className="w-full h-full max-w-full max-h-full"
+              style={resolveImagePresentationStyle(tile.imagePresentation, {
+                isMobile,
+                defaultFit: "cover",
+              })}
+            />
+          </div>
+        ) : (
+          <img
+            src={tile.image}
+            alt={tile.alt || tile.title}
+            loading="eager"
+            decoding="async"
+            className="store-editorial-tile-bg"
+            style={resolveImagePresentationStyle(tile.imagePresentation, {
+              isMobile,
+              defaultFit: "cover",
+            })}
+          />
+        ))}
       <div className="store-editorial-tile-copy">
         {tile.eyebrow && <p className="store-editorial-tile-eyebrow">{tile.eyebrow}</p>}
         <h3 className="store-editorial-tile-title">{tile.title}</h3>
@@ -164,7 +184,12 @@ export function StoreWhiteProductTile({
       data-product-id={product.id}
       data-product-slug={product.slug}
     >
-      <Link to={buyPath} className="store-recomm-media" aria-label={`Configure ${displayName}`}>
+      <Link
+        to={buyPath}
+        className="store-recomm-media"
+        aria-label={`Configure ${displayName}`}
+        style={resolveImageFrameStyle(item.imagePresentation, { isMobile })}
+      >
         {imageSrc ? (
           <img
             src={imageSrc}

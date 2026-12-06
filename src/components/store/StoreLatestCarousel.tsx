@@ -20,7 +20,7 @@ import {
   StoreWhiteProductTile,
 } from "./StoreEditorialAndProductTiles";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 function normalizeSlugToken(slug: string): string {
   return slug.replace(/-inch-/g, "-").trim().toLowerCase();
@@ -155,6 +155,7 @@ export function StoreLatestCarousel({
 
           const isExternalAction = Boolean(actionPath && /^https?:\/\//i.test(actionPath));
           const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
+          const imgFrameStyle = resolveImageFrameStyle(card.imagePresentation, { isMobile });
 
           return (
             <article
@@ -163,20 +164,40 @@ export function StoreLatestCarousel({
               style={cardStyle}
               data-product-slug={product?.slug || card.id}
             >
-              {imageSrc && (
-                <img
-                  src={imageSrc}
-                  alt={imageAlt}
-                  loading="eager"
-                  decoding="async"
-                  fetchPriority={index < 3 ? "high" : "auto"}
-                  className="store-vibrant-card-bg"
-                  style={resolveImagePresentationStyle(card.imagePresentation, {
-                    isMobile,
-                    defaultFit: "cover",
-                  })}
-                />
-              )}
+              {imageSrc &&
+                (imgFrameStyle ? (
+                  <div
+                    className="store-vibrant-card-bg overflow-hidden"
+                    data-image-frame-bg="custom"
+                    style={imgFrameStyle}
+                  >
+                    <img
+                      src={imageSrc}
+                      alt={imageAlt}
+                      loading="eager"
+                      decoding="async"
+                      fetchPriority={index < 3 ? "high" : "auto"}
+                      className="w-full h-full max-w-full max-h-full"
+                      style={resolveImagePresentationStyle(card.imagePresentation, {
+                        isMobile,
+                        defaultFit: "cover",
+                      })}
+                    />
+                  </div>
+                ) : (
+                  <img
+                    src={imageSrc}
+                    alt={imageAlt}
+                    loading="eager"
+                    decoding="async"
+                    fetchPriority={index < 3 ? "high" : "auto"}
+                    className="store-vibrant-card-bg"
+                    style={resolveImagePresentationStyle(card.imagePresentation, {
+                      isMobile,
+                      defaultFit: "cover",
+                    })}
+                  />
+                ))}
 
               <Link
                 to={learnMorePath}

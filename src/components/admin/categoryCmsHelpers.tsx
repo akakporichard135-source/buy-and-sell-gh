@@ -213,6 +213,7 @@ interface ImageFieldControlProps {
   presentationSlotId?: string;
   presentationPreset?: ImagePresentationPreset;
   defaultFit?: ImagePresentationFit;
+  sectionBackground?: string;
 }
 
 export function ImageFieldControl({
@@ -228,6 +229,7 @@ export function ImageFieldControl({
   presentationSlotId,
   presentationPreset = "card",
   defaultFit = "contain",
+  sectionBackground,
 }: ImageFieldControlProps) {
   const safeSlotId =
     presentationSlotId ||
@@ -291,6 +293,7 @@ export function ImageFieldControl({
           value={presentation}
           preset={presentationPreset}
           defaultFit={defaultFit}
+          sectionBackground={sectionBackground}
           onChange={onPresentationChange}
         />
       )}

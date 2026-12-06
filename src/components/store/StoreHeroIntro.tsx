@@ -5,7 +5,7 @@ import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { intentWhatsAppUrl } from "../../utils/whatsapp";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 export function StoreHeroIntro({
   section,
@@ -66,7 +66,11 @@ export function StoreHeroIntro({
           </h1>
         </div>
 
-        <div className="store-intro-center" aria-hidden={!emblemSrc}>
+        <div
+          className="store-intro-center"
+          aria-hidden={!emblemSrc}
+          style={resolveImageFrameStyle(effectivePresentation, { isMobile })}
+        >
           {emblemSrc && (
             <img
               src={emblemSrc}

@@ -1,5 +1,6 @@
 import { Gift } from "lucide-react";
 import { useCms } from "../cms/CmsContext";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
 import { defaultPageContent } from "../cms/defaultCmsData";
 import { FormField } from "../components/FormField";
 import { SEO } from "../components/SEO";
@@ -9,6 +10,7 @@ import defaultVisaCardCampaign from "../assets/homepage/homepage-visa-card-singl
 
 export function GiftCardsPage() {
   const { pages } = useCms();
+  const isMobile = useIsMobileViewport();
   const visaCard = pages?.visaCard || defaultPageContent.visaCard;
 
   const title = visaCard?.title || "Visa Card Trading Enquiry";
@@ -40,12 +42,20 @@ export function GiftCardsPage() {
           <h1>{heading}</h1>
           <p>{subtitle}</p>
         </div>
-        <img
-          src={image}
-          alt={heading}
-          loading="eager"
-          decoding="async"
-        />
+        {(() => {
+          const frameStyle = resolveImageFrameStyle(visaCard?.imagePresentation, { isMobile });
+          const imgStyle = resolveImagePresentationStyle(visaCard?.imagePresentation, {
+            isMobile,
+            defaultFit: "cover",
+          });
+          return frameStyle ? (
+            <div className="overflow-hidden rounded-2xl" data-image-frame-bg="custom" style={frameStyle}>
+              <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+            </div>
+          ) : (
+            <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+          );
+        })()}
       </section>
       <section className="section service-layout">
         <SuccessForm serviceType="visa-card" buttonLabel="Submit Visa Card Enquiry">

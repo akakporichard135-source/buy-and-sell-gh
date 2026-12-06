@@ -44,6 +44,34 @@ export type ImagePresentationAspect =
   | "4/5"
   | "21/9";
 
+export type ImageBackgroundMode =
+  | "inherit"
+  | "theme"
+  | "white"
+  | "transparent"
+  | "custom"
+  | "gradient";
+
+export type WebsiteThemeBgKey =
+  | "store-light"
+  | "page-white"
+  | "warm-cream"
+  | "soft-ivory"
+  | "dark-obsidian"
+  | "charcoal-ink"
+  | "midnight-slate";
+
+export type ImageFramePosition =
+  | "center"
+  | "top"
+  | "bottom"
+  | "left"
+  | "right"
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
+
 export interface ResponsiveImageTransform {
   /** Uniform proportional desktop scale percentage (50–180, default 100) */
   desktopScale?: number;
@@ -72,6 +100,30 @@ export interface ImagePresentationConfig extends ResponsiveImageTransform {
   objectFit?: ImagePresentationFit;
   /** Optional container/image aspect ratio override (default auto) */
   aspectRatio?: ImagePresentationAspect;
+  /** Desktop image frame background mode (independent from section background; default inherit) */
+  backgroundMode?: ImageBackgroundMode;
+  /** Buy & Sell GH website theme surface key when backgroundMode === "theme" */
+  themeBackground?: WebsiteThemeBgKey;
+  /** Custom HEX colour (#RGB / #RRGGBB) when backgroundMode === "custom" */
+  backgroundColor?: string;
+  /** Optional CSS linear/radial gradient when backgroundMode === "gradient" */
+  backgroundGradient?: string;
+  /** Optional desktop padding around image inside its frame in pixels (0–64) */
+  backgroundPaddingPx?: number;
+  /** Optional desktop image frame alignment (default center) */
+  framePosition?: ImageFramePosition;
+  /** Independent mobile image frame background mode (omitted = inherits desktop mode; explicit "inherit" overrides desktop) */
+  mobileBackgroundMode?: ImageBackgroundMode;
+  /** Independent mobile website theme surface key when mobileBackgroundMode === "theme" */
+  mobileThemeBackground?: WebsiteThemeBgKey;
+  /** Independent mobile custom HEX colour when mobileBackgroundMode === "custom" */
+  mobileBackgroundColor?: string;
+  /** Independent mobile CSS gradient when mobileBackgroundMode === "gradient" */
+  mobileBackgroundGradient?: string;
+  /** Independent mobile padding around image inside its frame in pixels (0–64) */
+  mobileBackgroundPaddingPx?: number;
+  /** Independent mobile image frame alignment */
+  mobileFramePosition?: ImageFramePosition;
 }
 
 export interface HeroCampaign {
@@ -526,6 +578,7 @@ export interface VisaCardPageContent {
   heading: string;
   subtitle: string;
   image: string;
+  imagePresentation?: ImagePresentationConfig;
   sideCardHeading: string;
   sideCardText: string;
   whatsappLabel: string;
@@ -537,6 +590,7 @@ export interface PreOrderPageContent {
   heading: string;
   subtitle: string;
   image: string;
+  imagePresentation?: ImagePresentationConfig;
   howItWorksHeading: string;
   steps: string[];
   whatsappLabel: string;
@@ -548,6 +602,7 @@ export interface ReferralPageContent {
   heading: string;
   subtitle: string;
   image: string;
+  imagePresentation?: ImagePresentationConfig;
   sideCardHeading: string;
   sideCardText: string;
   whatsappLabel: string;
@@ -2043,6 +2098,8 @@ export interface HomeViewShopConfig {
   ecosystemSectionSubtitle: string;
   /** Live in-stock Apple Home ecosystem product slugs (iPad, AirPods, Power, Cables, etc.) */
   ecosystemProductSlugs: string[];
+  /** Optional per-product image presentation & frame background overrides on /shop/buy-home-view */
+  productImagePresentations?: Record<string, ImagePresentationConfig>;
   showDedicatedSection?: boolean;
   showEcosystemSection: boolean;
   showWaysToBuySection: boolean;

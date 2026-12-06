@@ -7,6 +7,7 @@ import ipadKeyboardWhite from "../assets/catalogue-products/apple-magic-keyboard
 import macbookAir13M4Catalogue from "../assets/catalogue-products/macbook-air-13-inch-m4-premium.webp";
 import macbookPro14M4Catalogue from "../assets/catalogue-products/macbook-pro-14-inch-m4-premium.webp";
 import { extendedEditorialStories } from "./extendedEditorialStories";
+import type { ImagePresentationConfig } from "../cms/types";
 
 export type EditorialTone = "light" | "ink" | "blue" | "plum" | "sage";
 
@@ -26,6 +27,7 @@ export type EditorialImage = {
   fit?: "contain" | "cover";
   position?: string;
   cmsAssetOverride?: boolean;
+  imagePresentation?: ImagePresentationConfig;
 };
 
 export type EditorialInfoItem = {

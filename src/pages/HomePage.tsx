@@ -11,7 +11,7 @@ import {
   resolveUnifiedCampaignVideoMedia,
 } from "../cms/homepageBuilderUtils";
 import { resolveHeroImagePresentationStyle } from "../cms/heroImageTransform";
-import { resolveImagePresentationStyle } from "../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle } from "../cms/imagePresentation";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
@@ -864,11 +864,11 @@ function ProductHero({
     "data-hero-transform-active": heroPresentation.isCustomized ? "true" : "false",
   };
 
-  const imageFallback = mobileImg ? (
+  const rawImageFallback = mobileImg ? (
     <picture key={`${campaign.id}-${resolvedDesktop}-${mobileImg}`} className="home-ref-hero-picture">
       <source media="(max-width: 768px)" srcSet={mobileImg} />
       <img
-        className="home-ref-hero-image"
+        className={heroPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
         src={resolvedDesktop || activePosterSrc}
         alt={campaign.alt || headingText}
         style={heroPresentation.style}
@@ -881,7 +881,7 @@ function ProductHero({
   ) : (
     <img
       key={`${campaign.id}-${resolvedDesktop}`}
-      className="home-ref-hero-image"
+      className={heroPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
       src={resolvedDesktop || activePosterSrc}
       alt={campaign.alt || headingText}
       style={heroPresentation.style}
@@ -890,6 +890,18 @@ function ProductHero({
       fetchPriority={priority ? "high" : undefined}
       decoding={priority ? "sync" : "async"}
     />
+  );
+
+  const imageFallback = heroPresentation.frameStyle ? (
+    <div
+      className="home-ref-hero-image overflow-hidden"
+      data-image-frame-bg="custom"
+      style={heroPresentation.frameStyle}
+    >
+      {rawImageFallback}
+    </div>
+  ) : (
+    rawImageFallback
   );
 
   return (
@@ -1011,11 +1023,11 @@ function ProductTile({
     mixBlendMode,
   });
 
-  const imageFallback = resolvedMobile ? (
+  const rawTileFallback = resolvedMobile ? (
     <picture key={`${campaign.id}-${resolvedDesktop}-${resolvedMobile}`} className="home-ref-hero-picture">
       <source media="(max-width: 768px)" srcSet={resolvedMobile} />
       <img
-        className="home-ref-tile-image"
+        className={tilePresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-tile-image"}
         src={resolvedDesktop || activePosterSrc}
         alt={campaign.alt || headingText}
         style={tilePresentation.style}
@@ -1026,13 +1038,25 @@ function ProductTile({
   ) : (
     <img
       key={`${campaign.id}-${resolvedDesktop}`}
-      className="home-ref-tile-image"
+      className={tilePresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-tile-image"}
       src={resolvedDesktop || activePosterSrc}
       alt={campaign.alt || headingText}
       style={tilePresentation.style}
       loading="lazy"
       decoding="async"
     />
+  );
+
+  const imageFallback = tilePresentation.frameStyle ? (
+    <div
+      className="home-ref-tile-image overflow-hidden"
+      data-image-frame-bg="custom"
+      style={tilePresentation.frameStyle}
+    >
+      {rawTileFallback}
+    </div>
+  ) : (
+    rawTileFallback
   );
 
   return (
@@ -1217,11 +1241,11 @@ function CustomHomepageSectionView({
     "data-hero-transform-active": sectionPresentation.isCustomized ? "true" : "false",
   };
 
-  const imageFallback = resolvedMobile ? (
+  const rawSectionFallback = resolvedMobile ? (
     <picture key={`${section.id}-${resolvedDesktop}-${resolvedMobile}`} className="home-ref-hero-picture">
       <source media="(max-width: 768px)" srcSet={resolvedMobile} />
       <img
-        className="home-ref-hero-image"
+        className={sectionPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
         src={resolvedDesktop || activePosterSrc}
         alt={section.alt || headingText}
         style={sectionPresentation.style}
@@ -1233,7 +1257,7 @@ function CustomHomepageSectionView({
   ) : (
     <img
       key={`${section.id}-${resolvedDesktop}`}
-      className="home-ref-hero-image"
+      className={sectionPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
       src={resolvedDesktop || activePosterSrc}
       alt={section.alt || headingText}
       style={sectionPresentation.style}
@@ -1241,6 +1265,18 @@ function CustomHomepageSectionView({
       loading="lazy"
       decoding="async"
     />
+  );
+
+  const imageFallback = sectionPresentation.frameStyle ? (
+    <div
+      className="home-ref-hero-image overflow-hidden"
+      data-image-frame-bg="custom"
+      style={sectionPresentation.frameStyle}
+    >
+      {rawSectionFallback}
+    </div>
+  ) : (
+    rawSectionFallback
   );
 
   return (
@@ -1338,6 +1374,10 @@ function ServiceFlyerCard({
     isMobile,
     defaultFit: "cover",
   });
+  const flyerFrameStyle = resolveImageFrameStyle(flyer.imagePresentation, {
+    isMobile,
+    baseStyle: flyer.backgroundColor ? { backgroundColor: flyer.backgroundColor } : undefined,
+  });
   const inner = (
     <picture>
       {webpSrc !== src ? <source type="image/webp" srcSet={webpSrc} /> : null}
@@ -1353,7 +1393,7 @@ function ServiceFlyerCard({
         target="_blank"
         rel="noopener noreferrer"
         aria-label={flyer.title}
-        style={flyer.backgroundColor ? { backgroundColor: flyer.backgroundColor } : undefined}
+        style={flyerFrameStyle}
       >
         {inner}
       </a>
@@ -1364,7 +1404,7 @@ function ServiceFlyerCard({
       className="home-ref-service-card"
       to={flyer.to}
       aria-label={flyer.title}
-      style={flyer.backgroundColor ? { backgroundColor: flyer.backgroundColor } : undefined}
+      style={flyerFrameStyle}
     >
       {inner}
     </Link>

@@ -1405,6 +1405,80 @@ try {
   assert.ok(adminShopEditorSrc.includes("home-view-toggle-dedicated"), "Admin Home View CMS supports toggling Dedicated section visibility");
   assert.ok(adminShopEditorSrc.includes("getPublicOrigin()"), "Admin Home View CMS uses public origin for storefront preview links");
 
+  // --- Global Admin Image Background & Visual Blending Controls tests ---
+  {
+    const imgBgPres = await bundle(path.join(projectRoot, "src/cms/imagePresentation.ts"), path.join(outdir, "imagePresentationBg.mjs"));
+    const heroBgTransform = await bundle(path.join(projectRoot, "src/cms/heroImageTransform.ts"), path.join(outdir, "heroImageTransformBg.mjs"));
+
+    assert.equal(imgBgPres.normalizeHexColor("#F5F5F7"), "#f5f5f7", "Normalizes 6-digit HEX colours");
+    assert.equal(imgBgPres.normalizeHexColor("fff"), "#ffffff", "Expands 3-digit HEX colours cleanly");
+    assert.equal(imgBgPres.normalizeHexColor("url(evil)"), undefined, "Rejects unsafe non-HEX colour inputs");
+    assert.equal(imgBgPres.sanitizeCssGradient("linear-gradient(180deg, #f5f5f7 0%, #ffffff 100%)"), "linear-gradient(180deg, #f5f5f7 0%, #ffffff 100%)", "Accepts valid CSS linear-gradient");
+    assert.equal(imgBgPres.sanitizeCssGradient("linear-gradient(url(javascript:alert(1)))"), undefined, "Rejects unsafe gradient CSS injection");
+
+    assert.equal(imgBgPres.resolveImageFrameStyle(undefined, { isMobile: false }), undefined, "Untouched images receive undefined frame style (zero visual regression)");
+    assert.equal(imgBgPres.resolveImageFrameStyle({ backgroundMode: "inherit" }, { isMobile: false }), undefined, "Inherit mode emits undefined frame style");
+    assert.equal(imgBgPres.sanitizeImagePresentationForStorage({ desktopScale: 100, backgroundMode: "inherit" }), undefined, "Default-only presentation strips to undefined");
+
+    const themeFrame = imgBgPres.resolveImageFrameStyle({ backgroundMode: "theme", themeBackground: "warm-cream", backgroundPaddingPx: 16, framePosition: "bottom-right" }, { isMobile: false });
+    assert.equal(themeFrame.backgroundColor, "#fbf8ef", "Website Theme mode resolves Buy & Sell GH Warm Gold hex");
+    assert.equal(themeFrame.padding, "16px", "Background padding resolves in px");
+    assert.equal(themeFrame.justifyContent, "flex-end", "Frame position bottom-right aligns horizontally to flex-end");
+    assert.equal(themeFrame.alignItems, "flex-end", "Frame position bottom-right aligns vertically to flex-end");
+
+    const whiteFrame = imgBgPres.resolveImageFrameStyle({ backgroundMode: "white" }, { isMobile: false });
+    assert.equal(whiteFrame.backgroundColor, "#ffffff", "White mode applies #ffffff");
+    const transparentFrame = imgBgPres.resolveImageFrameStyle({ backgroundMode: "transparent" }, { isMobile: false });
+    assert.equal(transparentFrame.backgroundColor, "transparent", "Transparent mode applies transparent frame");
+    const gradientFrame = imgBgPres.resolveImageFrameStyle({ backgroundMode: "gradient", backgroundGradient: "linear-gradient(135deg, #fbf8ef 0%, #f3e7c4 100%)" }, { isMobile: false });
+    assert.equal(gradientFrame.backgroundImage, "linear-gradient(135deg, #fbf8ef 0%, #f3e7c4 100%)", "Gradient mode applies CSS gradient");
+
+    // Independent Desktop vs Mobile background settings (including explicit mobile inherit override!)
+    const splitDesktopMobile = imgBgPres.sanitizeImagePresentationForStorage({
+      backgroundMode: "custom",
+      backgroundColor: "#1d1d1f",
+      backgroundPaddingPx: 20,
+      mobileBackgroundMode: "inherit",
+      mobileBackgroundPaddingPx: 8,
+      mobileFramePosition: "top",
+    });
+    assert.equal(splitDesktopMobile.backgroundMode, "custom", "Desktop custom mode persisted");
+    assert.equal(splitDesktopMobile.mobileBackgroundMode, "inherit", "Explicit mobile inherit override persisted when desktop is custom");
+    const desktopSplitFrame = imgBgPres.resolveImageFrameStyle(splitDesktopMobile, { isMobile: false });
+    const mobileSplitFrame = imgBgPres.resolveImageFrameStyle(splitDesktopMobile, { isMobile: true });
+    assert.equal(desktopSplitFrame.backgroundColor, "#1d1d1f", "Desktop gets custom #1d1d1f frame");
+    assert.equal(desktopSplitFrame.padding, "20px", "Desktop gets 20px padding");
+    assert.equal(mobileSplitFrame.backgroundColor, undefined, "Mobile explicitly inheriting section bg omits custom backgroundColor");
+    assert.equal(mobileSplitFrame.padding, "8px", "Mobile gets independent 8px padding");
+    assert.equal(mobileSplitFrame.alignItems, "flex-start", "Mobile gets independent top alignment");
+
+    // Critical persistence fix check: sanitizeHeroImageTransformForStorage preserves ALL ImagePresentationConfig fields
+    const heroSanitized = heroBgTransform.sanitizeHeroImageTransformForStorage({
+      desktopScale: 100,
+      backgroundMode: "custom",
+      backgroundColor: "#f5f5f7",
+      backgroundPaddingPx: 12,
+      framePosition: "bottom",
+      mobileBackgroundMode: "white",
+    });
+    assert.ok(heroSanitized, "Hero sanitizer preserves background-only customizations even when scale=100%");
+    assert.equal(heroSanitized.backgroundColor, "#f5f5f7", "Hero sanitizer preserves desktop backgroundColor");
+    assert.equal(heroSanitized.mobileBackgroundMode, "white", "Hero sanitizer preserves independent mobileBackgroundMode");
+
+    const resolvedHero = heroBgTransform.resolveHeroImagePresentationStyle({
+      transform: heroSanitized,
+      isMobile: false,
+      mediaFit: "contain",
+    });
+    assert.equal(resolvedHero.hasCustomFrameBackground, true, "resolveHeroImagePresentationStyle flags custom frame background");
+    assert.equal(resolvedHero.frameStyle.backgroundColor, "#f5f5f7", "resolveHeroImagePresentationStyle returns independent frameStyle");
+
+    const copiedHero = heroBgTransform.copyDesktopToMobileHeroTransform(heroSanitized);
+    assert.equal(copiedHero.mobileBackgroundMode, "custom", "Copy Desktop -> Mobile copies backgroundMode");
+    assert.equal(copiedHero.mobileBackgroundColor, "#f5f5f7", "Copy Desktop -> Mobile copies backgroundColor");
+    assert.equal(copiedHero.mobileBackgroundPaddingPx, 12, "Copy Desktop -> Mobile copies backgroundPaddingPx");
+  }
+
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
   await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);

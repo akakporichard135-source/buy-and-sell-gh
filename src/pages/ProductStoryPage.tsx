@@ -25,6 +25,8 @@ import {
 import { SEO } from "../components/SEO";
 import { MinimalEditorialProductStory } from "../components/MinimalEditorialProductStory";
 import { LearnMoreSections } from "../components/LearnMoreSections";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
+import type { ImagePresentationConfig } from "../cms/types";
 import type { Product } from "../types/product";
 import { resolveProductImage } from "../utils/productImages";
 import { useCinematicScrollAnimation } from "../hooks/useCinematicScrollAnimation";
@@ -338,7 +340,11 @@ export function CatalogProductStory({ family, slug, published }: { family: Produ
             )}
           </div>
         </div>
-        <StoryMedia media={story.media} priority />
+        <StoryMedia
+          media={story.media}
+          priority
+          presentation={published?.heroPresentation}
+        />
       </section>
       <LearnMoreSections sections={sectionsAt(sections, "after-hero")} />
 
@@ -516,12 +522,38 @@ function StoryLocalNav({ story }: { story: ProductStoryDefinition }) {
   );
 }
 
-function StoryMedia({ media, priority = false }: { media: ProductStoryDefinition["media"]; priority?: boolean }) {
+function StoryMedia({
+  media,
+  priority = false,
+  presentation,
+}: {
+  media: ProductStoryDefinition["media"];
+  priority?: boolean;
+  presentation?: ImagePresentationConfig;
+}) {
+  const isMobile = useIsMobileViewport();
   if (media.type === "image") {
+    const frameStyle = resolveImageFrameStyle(presentation, { isMobile });
+    const imgStyle = resolveImagePresentationStyle(presentation, {
+      isMobile,
+      defaultFit: media.fit === "cover" ? "cover" : "contain",
+      defaultPosition: media.position,
+      baseStyle: { objectFit: media.fit, objectPosition: media.position },
+    });
     return (
-      <div className="story-hero-media story-hero-image">
-        <img src={media.src} alt={media.alt} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async"
-          style={{ objectFit: media.fit, objectPosition: media.position }} />
+      <div
+        className="story-hero-media story-hero-image"
+        data-image-frame-bg={frameStyle ? "custom" : undefined}
+        style={frameStyle}
+      >
+        <img
+          src={media.src}
+          alt={media.alt}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
+          decoding="async"
+          style={imgStyle}
+        />
       </div>
     );
   }

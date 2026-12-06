@@ -21,7 +21,7 @@ import type {
 } from "../../cms/types";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
 
 const MINI_ICON_MAP = {
   trade: RefreshCw,
@@ -142,22 +142,42 @@ export function StoreDifferenceCards({
           const cardStyle = item.backgroundColor
             ? { backgroundColor: item.backgroundColor }
             : undefined;
+          const imgFrameStyle = resolveImageFrameStyle(item.imagePresentation, { isMobile });
 
           const inner = (
             <>
-              {item.image && (
-                <img
-                  src={item.image}
-                  alt={item.alt || item.title || "Buy & Sell GH highlight"}
-                  loading="eager"
-                  decoding="async"
-                  className="store-editorial-tile-bg"
-                  style={resolveImagePresentationStyle(item.imagePresentation, {
-                    isMobile,
-                    defaultFit: "cover",
-                  })}
-                />
-              )}
+              {item.image &&
+                (imgFrameStyle ? (
+                  <div
+                    className="store-editorial-tile-bg overflow-hidden"
+                    data-image-frame-bg="custom"
+                    style={imgFrameStyle}
+                  >
+                    <img
+                      src={item.image}
+                      alt={item.alt || item.title || "Buy & Sell GH highlight"}
+                      loading="eager"
+                      decoding="async"
+                      className="w-full h-full max-w-full max-h-full"
+                      style={resolveImagePresentationStyle(item.imagePresentation, {
+                        isMobile,
+                        defaultFit: "cover",
+                      })}
+                    />
+                  </div>
+                ) : (
+                  <img
+                    src={item.image}
+                    alt={item.alt || item.title || "Buy & Sell GH highlight"}
+                    loading="eager"
+                    decoding="async"
+                    className="store-editorial-tile-bg"
+                    style={resolveImagePresentationStyle(item.imagePresentation, {
+                      isMobile,
+                      defaultFit: "cover",
+                    })}
+                  />
+                ))}
               <div className="store-editorial-tile-copy">
                 {item.eyebrow && <p className="store-editorial-tile-eyebrow">{item.eyebrow}</p>}
                 {item.title && <h3 className="store-editorial-tile-title">{item.title}</h3>}

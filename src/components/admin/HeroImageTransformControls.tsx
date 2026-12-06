@@ -24,8 +24,12 @@ import {
   normalizeHeroImageTransform,
   resetHeroImageTransformViewport,
   resolveHeroImagePresentationStyle,
-  sanitizeHeroImageTransformForStorage,
 } from "../../cms/heroImageTransform";
+import {
+  hasCustomImageFrameBackground,
+  sanitizeImagePresentationForStorage,
+} from "../../cms/imagePresentation";
+import { ImageFrameBackgroundFields } from "./AdminImagePresentationControls";
 import type {
   HomepageMediaFit,
   ImagePresentationAspect,
@@ -72,6 +76,7 @@ export function HeroImageTransformControls({
   onChange,
 }: HeroImageTransformControlsProps) {
   const [mobilePreviewWidth, setMobilePreviewWidth] = useState<390 | 430>(390);
+  const [bgViewport, setBgViewport] = useState<"desktop" | "mobile">("desktop");
   const current = normalizeHeroImageTransform(transform);
   const ext = (transform || {}) as ImagePresentationConfig;
 
@@ -81,34 +86,26 @@ export function HeroImageTransformControls({
       ext.mobileWidthPct ||
       ext.mobileMaxHeightPx ||
       ext.objectFit ||
-      (ext.aspectRatio && ext.aspectRatio !== "auto")
+      (ext.aspectRatio && ext.aspectRatio !== "auto") ||
+      hasCustomImageFrameBackground(ext, "any")
   );
   const desktopCustomized =
     hasCustomHeroImageTransform(current, "desktop") ||
-    Boolean(ext.desktopWidthPct || ext.desktopMaxHeightPx);
+    Boolean(ext.desktopWidthPct || ext.desktopMaxHeightPx) ||
+    hasCustomImageFrameBackground(ext, "desktop");
   const mobileCustomized =
     hasCustomHeroImageTransform(current, "mobile") ||
-    Boolean(ext.mobileWidthPct || ext.mobileMaxHeightPx);
+    Boolean(ext.mobileWidthPct || ext.mobileMaxHeightPx) ||
+    hasCustomImageFrameBackground(ext, "mobile");
   const anyCustomized = desktopCustomized || mobileCustomized || hasExtraPresentation;
 
   const updateField = (patch: Partial<ImagePresentationConfig>) => {
-    const mergedBase = sanitizeHeroImageTransformForStorage({
+    const next = sanitizeImagePresentationForStorage({
+      ...ext,
       ...current,
       ...patch,
     });
-    const nextExt: ImagePresentationConfig = {
-      ...(mergedBase || {}),
-      desktopWidthPct: "desktopWidthPct" in patch ? patch.desktopWidthPct : ext.desktopWidthPct,
-      desktopMaxHeightPx: "desktopMaxHeightPx" in patch ? patch.desktopMaxHeightPx : ext.desktopMaxHeightPx,
-      mobileWidthPct: "mobileWidthPct" in patch ? patch.mobileWidthPct : ext.mobileWidthPct,
-      mobileMaxHeightPx: "mobileMaxHeightPx" in patch ? patch.mobileMaxHeightPx : ext.mobileMaxHeightPx,
-      objectFit: "objectFit" in patch ? patch.objectFit : ext.objectFit,
-      aspectRatio: "aspectRatio" in patch ? patch.aspectRatio : ext.aspectRatio,
-    };
-    const cleaned = Object.fromEntries(
-      Object.entries(nextExt).filter(([, v]) => v !== undefined && v !== "" && v !== "auto")
-    ) as ImagePresentationConfig;
-    onChange(Object.keys(cleaned).length > 0 ? cleaned : undefined);
+    onChange(next);
   };
 
   const mergedForPreview: ImagePresentationConfig = { ...ext, ...current };
@@ -186,22 +183,22 @@ export function HeroImageTransformControls({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            data-testid={`hero-copy-desktop-to-mobile-${slotKey}`}
-            onClick={() => onChange(copyDesktopToMobileHeroTransform(current))}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition"
-            title="Copy desktop scale and position settings to mobile"
-          >
-            <Copy size={11} />
-            <span>Copy Desktop &rarr; Mobile</span>
-          </button>
+            <button
+              type="button"
+              data-testid={`hero-copy-desktop-to-mobile-${slotKey}`}
+              onClick={() => onChange(copyDesktopToMobileHeroTransform(mergedForPreview))}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition"
+              title="Copy desktop scale, position, dimensions & frame background settings to mobile"
+            >
+              <Copy size={11} />
+              <span>Copy Desktop &rarr; Mobile</span>
+            </button>
 
-          <button
-            type="button"
-            data-testid={`hero-reset-all-${slotKey}`}
-            disabled={!anyCustomized}
-            onClick={() => onChange(resetHeroImageTransformViewport(current, "all"))}
+            <button
+              type="button"
+              data-testid={`hero-reset-all-${slotKey}`}
+              disabled={!anyCustomized}
+              onClick={() => onChange(resetHeroImageTransformViewport(mergedForPreview, "all"))}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-slate-700 text-[11px] font-semibold disabled:opacity-40 disabled:pointer-events-none transition"
           >
             <RotateCcw size={11} />
@@ -250,14 +247,31 @@ export function HeroImageTransformControls({
             </div>
 
             {desktopImageUrl ? (
-              <img
-                data-testid={`hero-live-preview-desktop-img-${slotKey}`}
-                src={desktopImageUrl}
-                alt="Desktop hero live preview"
-                className="hero-live-stage__img"
-                style={desktopPreview.style}
-                draggable={false}
-              />
+              desktopPreview.frameStyle ? (
+                <div
+                  data-testid={`hero-live-preview-desktop-frame-${slotKey}`}
+                  className="hero-live-stage__img flex items-center justify-center overflow-hidden rounded-lg"
+                  style={desktopPreview.frameStyle}
+                >
+                  <img
+                    data-testid={`hero-live-preview-desktop-img-${slotKey}`}
+                    src={desktopImageUrl}
+                    alt="Desktop hero live preview"
+                    className="max-h-full max-w-full"
+                    style={{ width: "100%", height: "100%", ...desktopPreview.style }}
+                    draggable={false}
+                  />
+                </div>
+              ) : (
+                <img
+                  data-testid={`hero-live-preview-desktop-img-${slotKey}`}
+                  src={desktopImageUrl}
+                  alt="Desktop hero live preview"
+                  className="hero-live-stage__img"
+                  style={desktopPreview.style}
+                  draggable={false}
+                />
+              )
             ) : (
               <div className="hero-live-stage__empty">No desktop image selected</div>
             )}
@@ -323,14 +337,31 @@ export function HeroImageTransformControls({
               </div>
 
               {effectiveMobileImg ? (
-                <img
-                  data-testid={`hero-live-preview-mobile-img-${slotKey}`}
-                  src={effectiveMobileImg}
-                  alt="Mobile hero live preview"
-                  className="hero-live-stage__img"
-                  style={mobilePreview.style}
-                  draggable={false}
-                />
+                mobilePreview.frameStyle ? (
+                  <div
+                    data-testid={`hero-live-preview-mobile-frame-${slotKey}`}
+                    className="hero-live-stage__img flex items-center justify-center overflow-hidden rounded-lg"
+                    style={mobilePreview.frameStyle}
+                  >
+                    <img
+                      data-testid={`hero-live-preview-mobile-img-${slotKey}`}
+                      src={effectiveMobileImg}
+                      alt="Mobile hero live preview"
+                      className="max-h-full max-w-full"
+                      style={{ width: "100%", height: "100%", ...mobilePreview.style }}
+                      draggable={false}
+                    />
+                  </div>
+                ) : (
+                  <img
+                    data-testid={`hero-live-preview-mobile-img-${slotKey}`}
+                    src={effectiveMobileImg}
+                    alt="Mobile hero live preview"
+                    className="hero-live-stage__img"
+                    style={mobilePreview.style}
+                    draggable={false}
+                  />
+                )
               ) : (
                 <div className="hero-live-stage__empty">No mobile image selected</div>
               )}
@@ -354,7 +385,7 @@ export function HeroImageTransformControls({
           onChangeScale={(val) => updateField({ desktopScale: val })}
           onChangeX={(val) => updateField({ desktopOffsetX: val })}
           onChangeY={(val) => updateField({ desktopOffsetY: val })}
-          onReset={() => onChange(resetHeroImageTransformViewport(current, "desktop"))}
+          onReset={() => onChange(resetHeroImageTransformViewport(mergedForPreview, "desktop"))}
         />
 
         {/* Mobile Controls Card */}
@@ -370,7 +401,52 @@ export function HeroImageTransformControls({
           onChangeScale={(val) => updateField({ mobileScale: val })}
           onChangeX={(val) => updateField({ mobileOffsetX: val })}
           onChangeY={(val) => updateField({ mobileOffsetY: val })}
-          onReset={() => onChange(resetHeroImageTransformViewport(current, "mobile"))}
+          onReset={() => onChange(resetHeroImageTransformViewport(mergedForPreview, "mobile"))}
+        />
+      </div>
+
+      {/* Independent Image Frame Background & Visual Blending Controls */}
+      <div className="space-y-2 pt-2 border-t border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-slate-700">
+            Independent Image Frame Background (separate from Section Background)
+          </span>
+          <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
+            <button
+              type="button"
+              data-testid={`hero-bg-vp-desktop-${slotKey}`}
+              onClick={() => setBgViewport("desktop")}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+                bgViewport === "desktop"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Monitor size={10} />
+              <span>Desktop Frame</span>
+            </button>
+            <button
+              type="button"
+              data-testid={`hero-bg-vp-mobile-${slotKey}`}
+              onClick={() => setBgViewport("mobile")}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+                bgViewport === "mobile"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Smartphone size={10} />
+              <span>Mobile Frame</span>
+            </button>
+          </div>
+        </div>
+        <ImageFrameBackgroundFields
+          slotId={`hero-${slotKey}`}
+          viewport={bgViewport}
+          value={mergedForPreview}
+          imageUrl={bgViewport === "mobile" ? effectiveMobileImg : desktopImageUrl}
+          sectionBackground={backgroundColor}
+          onCommit={updateField}
         />
       </div>
 

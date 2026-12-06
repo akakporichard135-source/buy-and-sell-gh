@@ -22,7 +22,8 @@ import {
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getEffectiveCondition } from "../catalog/shopClassification";
 import { useCms } from "../cms/CmsContext";
-import { resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
+import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
+import type { ImagePresentationConfig } from "../cms/types";
 import { defaultHomeViewShopConfig } from "../cms/shopExperienceDefaults";
 import { SEO } from "../components/SEO";
 import { useBuyJourney } from "../context/BuyJourneyContext";
@@ -55,9 +56,17 @@ interface HomeViewProductCardProps {
   product: Product;
   onQuickAdd: (product: Product) => void;
   justAddedId: string | null;
+  imagePresentation?: ImagePresentationConfig;
+  isMobile: boolean;
 }
 
-function HomeViewProductCard({ product, onQuickAdd, justAddedId }: HomeViewProductCardProps) {
+function HomeViewProductCard({
+  product,
+  onQuickAdd,
+  justAddedId,
+  imagePresentation,
+  isMobile,
+}: HomeViewProductCardProps) {
   const state = resolveHomeViewProductPurchaseState(product);
   const colorGallery = resolveColorGallery({
     product,
@@ -109,12 +118,17 @@ function HomeViewProductCard({ product, onQuickAdd, justAddedId }: HomeViewProdu
         <Link
           to={state.buyRoute}
           className="block w-full h-52 rounded-2xl bg-[#fbfbfd] border border-slate-100 p-5 flex items-center justify-center overflow-hidden"
+          style={resolveImageFrameStyle(imagePresentation, { isMobile })}
         >
           <img
             src={imageSrc}
             alt={product.name}
             loading="lazy"
             className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+            style={resolveImagePresentationStyle(imagePresentation, {
+              isMobile,
+              defaultFit: "contain",
+            })}
           />
         </Link>
 
@@ -454,7 +468,11 @@ export function AppleHomeViewBuyPage() {
             </div>
 
             <div className="lg:col-span-6 flex items-center justify-center">
-              <div className="w-full max-w-[540px] aspect-[4/3] rounded-2xl bg-[#fbfbfd] border border-slate-100 p-4 flex items-center justify-center overflow-hidden">
+              <div
+                className="w-full max-w-[540px] aspect-[4/3] rounded-2xl bg-[#fbfbfd] border border-slate-100 p-4 flex items-center justify-center overflow-hidden"
+                data-testid="home-view-hero-image-frame"
+                style={resolveImageFrameStyle(config.heroImagePresentation, { isMobile })}
+              >
                 <img
                   src={config.heroImage}
                   alt={config.heroImageAlt}
@@ -507,6 +525,8 @@ export function AppleHomeViewBuyPage() {
                   product={product}
                   onQuickAdd={handleQuickAdd}
                   justAddedId={justAddedId}
+                  imagePresentation={config.productImagePresentations?.[product.slug]}
+                  isMobile={isMobile}
                 />
               ))}
             </div>
@@ -629,6 +649,8 @@ export function AppleHomeViewBuyPage() {
                 product={product}
                 onQuickAdd={handleQuickAdd}
                 justAddedId={justAddedId}
+                imagePresentation={config.productImagePresentations?.[product.slug]}
+                isMobile={isMobile}
               />
             ))}
           </div>
