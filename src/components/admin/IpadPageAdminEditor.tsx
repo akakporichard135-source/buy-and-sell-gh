@@ -18,7 +18,14 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { defaultIpadPageConfig } from "../../cms/ipadPageDefaults";
+import {
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  type ImagePresentationPreset,
+} from "../../cms/imagePresentation";
 import type {
+  ImagePresentationConfig,
+  ImagePresentationFit,
   IpadBenefitCard,
   IpadChapterNavItem,
   IpadDirectoryColumn,
@@ -138,52 +145,107 @@ export function IpadPageAdminEditor({
     key: string,
     currentUrl: string,
     onChangeUrl: (url: string, alt?: string) => void,
-    defaultUrl?: string
-  ) => (
-    <div className="space-y-2">
-      <div className="h-28 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center p-2 overflow-hidden">
-        {currentUrl ? (
-          <img src={currentUrl} alt="Preview" className="max-h-full max-w-full object-contain" />
-        ) : (
-          <span className="text-xs text-slate-400">No image</span>
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <label className="flex-1 py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[0.7rem] flex items-center justify-center gap-1.5 cursor-pointer">
-          <Upload size={13} />
-          <span>{uploadingKey === key ? "Uploading..." : "Upload"}</span>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
-            className="hidden"
-            disabled={uploadingKey !== null}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleUploadImage(key, f, (url, alt) => onChangeUrl(url, alt));
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => onOpenMediaPicker((item) => onChangeUrl(item.url, item.alt || item.title))}
-          className="flex-1 py-1.5 px-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-amber-900 font-bold text-[0.7rem] flex items-center justify-center gap-1.5"
+    defaultUrl?: string,
+    presOpts?: {
+      slotId?: string;
+      presentation?: ImagePresentationConfig;
+      onPresentationChange?: (next: ImagePresentationConfig | undefined) => void;
+      preset?: ImagePresentationPreset;
+      defaultFit?: ImagePresentationFit;
+      sectionBackground?: string;
+      label?: string;
+    }
+  ) => {
+    const slotId = presOpts?.slotId || `ipad-${key}`;
+    const thumbFrame = resolveImageFrameStyle(presOpts?.presentation, { isMobile: false });
+    const thumbImg = resolveImagePresentationStyle(presOpts?.presentation, {
+      isMobile: false,
+      defaultFit: presOpts?.defaultFit || "contain",
+    });
+    return (
+      <div className="space-y-2" data-testid={`cat-img-field-${slotId}`}>
+        <div
+          data-testid={`cat-img-preview-frame-${slotId}`}
+          className="h-28 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center p-2 overflow-hidden"
+          style={thumbFrame}
         >
-          <ImageIcon size={13} />
-          <span>Library</span>
-        </button>
-        {defaultUrl && currentUrl !== defaultUrl && (
+          {currentUrl ? (
+            <img
+              src={currentUrl}
+              alt="Preview"
+              data-testid={`cat-img-preview-${slotId}`}
+              className="max-h-full max-w-full object-contain"
+              style={thumbImg}
+            />
+          ) : (
+            <span className="text-xs text-slate-400">No image</span>
+          )}
+        </div>
+        <input
+          type="text"
+          aria-label={`Image URL for ${slotId}`}
+          data-testid={`cat-img-url-${slotId}`}
+          value={currentUrl}
+          onChange={(e) => onChangeUrl(e.target.value)}
+          placeholder="/products/... or https://..."
+          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] text-slate-800"
+        />
+        <div className="flex items-center gap-2">
+          <label
+            data-testid={`cat-img-upload-label-${slotId}`}
+            className="flex-1 py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[0.7rem] flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Upload size={13} />
+            <span>{uploadingKey === key ? "Uploading..." : "Upload"}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              data-testid={`cat-img-upload-${slotId}`}
+              className="hidden"
+              disabled={uploadingKey !== null}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleUploadImage(key, f, (url, alt) => onChangeUrl(url, alt));
+                e.target.value = "";
+              }}
+            />
+          </label>
           <button
             type="button"
-            onClick={() => onChangeUrl(defaultUrl)}
-            title="Reset to default studio asset"
-            className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
+            data-testid={`cat-img-library-${slotId}`}
+            onClick={() => onOpenMediaPicker((item) => onChangeUrl(item.url, item.alt || item.title))}
+            className="flex-1 py-1.5 px-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-amber-900 font-bold text-[0.7rem] flex items-center justify-center gap-1.5"
           >
-            <RotateCcw size={13} />
+            <ImageIcon size={13} />
+            <span>Library</span>
           </button>
+          {defaultUrl && currentUrl !== defaultUrl && (
+            <button
+              type="button"
+              data-testid={`cat-img-reset-${slotId}`}
+              onClick={() => onChangeUrl(defaultUrl)}
+              title="Reset to default studio asset"
+              className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
+            >
+              <RotateCcw size={13} />
+            </button>
+          )}
+        </div>
+        {presOpts?.onPresentationChange && (
+          <AdminImagePresentationControls
+            slotId={slotId}
+            imageUrl={currentUrl}
+            value={presOpts.presentation}
+            preset={presOpts.preset || "card"}
+            defaultFit={presOpts.defaultFit || "contain"}
+            sectionBackground={presOpts.sectionBackground || "#f5f5f7"}
+            label={presOpts.label || "Image Scale, Framing & Background"}
+            onChange={presOpts.onPresentationChange}
+          />
         )}
       </div>
-    </div>
-  );
+    );
+  };
 
   // ---------------- SECTION BUILDER HANDLERS ----------------
   const sections = [...(config.sections || defaultIpadPageConfig.sections)].sort((a, b) => a.order - b.order);
@@ -583,7 +645,22 @@ export function IpadPageAdminEditor({
                               }
                             : s
                         )
-                      )
+                      ),
+                    undefined,
+                    {
+                      slotId: `ipad-custom-${editingCustomSection.id}`,
+                      presentation: editingCustomSection.imagePresentation,
+                      preset: "banner",
+                      defaultFit: "contain",
+                      sectionBackground: editingCustomSection.backgroundColor || "#ffffff",
+                      label: "Custom Section Image Scale, Framing & Background",
+                      onPresentationChange: (nextPres) =>
+                        updateSections(
+                          sections.map((s) =>
+                            s.id === editingCustomSection.id ? { ...s, imagePresentation: nextPres } : s
+                          )
+                        ),
+                    }
                   )}
                 </div>
                 <div>
@@ -708,7 +785,7 @@ export function IpadPageAdminEditor({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {[...config.chapterNavItems]
                 .sort((a, b) => a.order - b.order)
                 .map((item, idx, arr) => {
@@ -752,7 +829,16 @@ export function IpadPageAdminEditor({
                         `nav-${item.id}`,
                         item.image,
                         (url, alt) => updateNav({ image: url, alt: alt || item.alt }),
-                        defaultIpadPageConfig.chapterNavItems.find((d) => d.id === item.id)?.image
+                        defaultIpadPageConfig.chapterNavItems.find((d) => d.id === item.id)?.image,
+                        {
+                          slotId: `ipad-chapter-${item.id}`,
+                          presentation: item.imagePresentation,
+                          preset: "card",
+                          defaultFit: "contain",
+                          sectionBackground: "#ffffff",
+                          label: "Chapter Icon Scale, Framing & Background",
+                          onPresentationChange: (nextPres) => updateNav({ imagePresentation: nextPres }),
+                        }
                       )}
                       <input
                         type="text"
@@ -882,18 +968,17 @@ export function IpadPageAdminEditor({
                       `lineup-${card.id}`,
                       card.image,
                       (url, alt) => updateCard({ image: url, alt: alt || card.alt }),
-                      defaultIpadPageConfig.lineupSection.cards.find((d) => d.id === card.id)?.image
+                      defaultIpadPageConfig.lineupSection.cards.find((d) => d.id === card.id)?.image,
+                      {
+                        slotId: `ipad-lineup-${card.id}`,
+                        presentation: card.imagePresentation,
+                        preset: "card",
+                        defaultFit: "contain",
+                        sectionBackground: card.tileTone === "dark" ? "#1d1d1f" : "#f5f5f7",
+                        label: "Lineup Image Scale, Framing & Background",
+                        onPresentationChange: (nextPres) => updateCard({ imagePresentation: nextPres }),
+                      }
                     )}
-
-                    <AdminImagePresentationControls
-                      slotId={`ipad-lineup-${card.id}`}
-                      imageUrl={card.image}
-                      value={card.imagePresentation}
-                      preset="card"
-                      defaultFit="contain"
-                      label="Lineup Image Scale & Fit"
-                      onChange={(nextPres) => updateCard({ imagePresentation: nextPres })}
-                    />
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="space-y-1 text-[0.7rem] font-bold text-slate-600">
@@ -1054,7 +1139,16 @@ export function IpadPageAdminEditor({
                       `why-${card.id}`,
                       card.image,
                       (url, alt) => updateCard({ image: url, alt: alt || card.alt }),
-                      defaultIpadPageConfig.whyShopSection.cards.find((d) => d.id === card.id)?.image
+                      defaultIpadPageConfig.whyShopSection.cards.find((d) => d.id === card.id)?.image,
+                      {
+                        slotId: `ipad-why-${card.id}`,
+                        presentation: card.imagePresentation,
+                        preset: "card",
+                        defaultFit: "contain",
+                        sectionBackground: "#ffffff",
+                        label: "Benefit Image Scale, Framing & Background",
+                        onPresentationChange: (nextPres) => updateCard({ imagePresentation: nextPres }),
+                      }
                     )}
                     <input
                       type="text"
@@ -1126,7 +1220,16 @@ export function IpadPageAdminEditor({
                         `ess-${card.id}`,
                         card.image,
                         (url, alt) => updateEss({ image: url, alt: alt || card.alt }),
-                        defaultIpadPageConfig.essentialsSection.cards.find((d) => d.id === card.id)?.image
+                        defaultIpadPageConfig.essentialsSection.cards.find((d) => d.id === card.id)?.image,
+                        {
+                          slotId: `ipad-essential-${card.id}`,
+                          presentation: card.imagePresentation,
+                          preset: "editorial",
+                          defaultFit: "contain",
+                          sectionBackground: "#f5f5f7",
+                          label: "Essential Image Scale, Framing & Background",
+                          onPresentationChange: (nextPres) => updateEss({ imagePresentation: nextPres }),
+                        }
                       )}
                       <input
                         type="text"
@@ -1184,7 +1287,16 @@ export function IpadPageAdminEditor({
                         `eco-${item.id}`,
                         item.image,
                         (url, alt) => updateEco({ image: url, alt: alt || item.alt }),
-                        defaultIpadPageConfig.ecosystemSection.items.find((d) => d.id === item.id)?.image
+                        defaultIpadPageConfig.ecosystemSection.items.find((d) => d.id === item.id)?.image,
+                        {
+                          slotId: `ipad-eco-${item.id}`,
+                          presentation: item.imagePresentation,
+                          preset: "editorial",
+                          defaultFit: "contain",
+                          sectionBackground: "#f5f5f7",
+                          label: "Ecosystem Image Scale, Framing & Background",
+                          onPresentationChange: (nextPres) => updateEco({ imagePresentation: nextPres }),
+                        }
                       )}
                       <input
                         type="text"

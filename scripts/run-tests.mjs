@@ -1479,6 +1479,125 @@ try {
     assert.equal(copiedHero.mobileBackgroundPaddingPx, 12, "Copy Desktop -> Mobile copies backgroundPaddingPx");
   }
 
+  // --- Complete 6-Category Image Editing CMS tests ---
+  {
+    const samplePres = {
+      desktopScale: 112,
+      mobileScale: 96,
+      backgroundMode: "custom",
+      backgroundColor: "#f3e7c4",
+      backgroundPaddingPx: 14,
+      objectFit: "contain",
+    };
+    const supaCatImg = "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/six-cat-verify.webp";
+
+    const macMerged = cmsRepoMod.mergeMacPageWithDefaults({
+      macDesignVersion: 3,
+      chapterNavItems: [{ id: "ch-macbook-air", label: "MacBook Air", image: supaCatImg, alt: "Mac nav", to: "/shop/buy-mac", visible: true, order: 0, imagePresentation: samplePres }],
+      helpMeChoose: { heading: "Help", description: "Desc", ctaLabel: "Start", image: supaCatImg, alt: "Help img", imagePresentation: samplePres },
+    });
+    assert.equal(macMerged.chapterNavItems[0].image, supaCatImg, "Mac merge preserves chapterNavItems custom image");
+    assert.deepEqual(macMerged.chapterNavItems[0].imagePresentation, samplePres, "Mac merge preserves chapterNavItems imagePresentation");
+    assert.deepEqual(macMerged.helpMeChoose.imagePresentation, samplePres, "Mac merge preserves helpMeChoose imagePresentation");
+
+    const ipadMerged = cmsRepoMod.mergeIpadPageWithDefaults({
+      ipadDesignVersion: 1,
+      chapterNavItems: [{ id: "ipad-nav-pro", label: "iPad Pro", image: supaCatImg, alt: "iPad nav", to: "/shop/buy-ipad", visible: true, order: 0, imagePresentation: samplePres }],
+    });
+    assert.equal(ipadMerged.chapterNavItems[0].image, supaCatImg, "iPad merge preserves chapterNavItems custom image");
+    assert.deepEqual(ipadMerged.chapterNavItems[0].imagePresentation, samplePres, "iPad merge preserves chapterNavItems imagePresentation");
+
+    const iphoneMerged = cmsRepoMod.mergeIphonePageWithDefaults({
+      iphoneDesignVersion: 1,
+      chapterNavItems: [{ id: "iph-nav-17", label: "iPhone 17", image: supaCatImg, alt: "iPhone nav", to: "/shop/buy-iphone", visible: true, order: 0, imagePresentation: samplePres }],
+    });
+    assert.equal(iphoneMerged.chapterNavItems[0].image, supaCatImg, "iPhone merge preserves chapterNavItems custom image");
+    assert.deepEqual(iphoneMerged.chapterNavItems[0].imagePresentation, samplePres, "iPhone merge preserves chapterNavItems imagePresentation");
+
+    const watchMerged = cmsRepoMod.mergeWatchPageWithDefaults({
+      watchDesignVersion: 1,
+      essentialsBanner: { heading: "Bands", description: "Desc", ctaLabel: "Shop", ctaTo: "/accessories", image: supaCatImg, alt: "Bands", imagePresentation: samplePres },
+    });
+    assert.equal(watchMerged.essentialsBanner.image, supaCatImg, "Watch merge preserves essentialsBanner custom image");
+    assert.deepEqual(watchMerged.essentialsBanner.imagePresentation, samplePres, "Watch merge preserves essentialsBanner imagePresentation");
+
+    const airpodsMerged = cmsRepoMod.mergeAirpodsPageWithDefaults({
+      airpodsDesignVersion: 1,
+      chapterNavItems: [{ id: "nav-airpods-4", label: "AirPods 4", image: supaCatImg, alt: "AirPods nav", to: "/shop/buy-airpods", visible: true, order: 0, imagePresentation: samplePres }],
+      assuranceBanner: { eyebrow: "Verified", heading: "Original", description: "Desc", ctaLabel: "Shop", ctaTo: "/shop/buy-airpods", image: supaCatImg, alt: "Assurance", imagePresentation: samplePres },
+    });
+    assert.equal(airpodsMerged.chapterNavItems[0].image, supaCatImg, "AirPods merge preserves chapterNavItems custom image");
+    assert.deepEqual(airpodsMerged.chapterNavItems[0].imagePresentation, samplePres, "AirPods merge preserves chapterNavItems imagePresentation");
+    assert.deepEqual(airpodsMerged.assuranceBanner.imagePresentation, samplePres, "AirPods merge preserves assuranceBanner imagePresentation");
+
+    const accMerged = cmsRepoMod.mergeAccessoriesPageWithDefaults({
+      accessoriesDesignVersion: 1,
+      categoryNavItems: [{ id: "cat-iphone", label: "iPhone", image: supaCatImg, alt: "Acc cat", to: "#top-picks-bento", visible: true, order: 0, imagePresentation: samplePres }],
+    });
+    assert.equal(accMerged.categoryNavItems[0].image, supaCatImg, "Accessories merge preserves categoryNavItems custom image");
+    assert.deepEqual(accMerged.categoryNavItems[0].imagePresentation, samplePres, "Accessories merge preserves categoryNavItems imagePresentation");
+
+    // Verify Media Library In-Use protection detects newly editable images in ALL 6 category slices
+    const probeAsset = {
+      id: "media-six-cat-probe",
+      title: "Six Cat Probe",
+      filename: "six-cat-verify.webp",
+      url: supaCatImg,
+      mimeType: "image/webp",
+      category: "storefront",
+      createdAt: "2026-12-07T00:00:00.000Z",
+      updatedAt: "2026-12-07T00:00:00.000Z",
+    };
+    const sixCatUsages = cmsRepoMod.getMediaAssetUsages(probeAsset, null, null, null, {
+      macPage: macMerged,
+      ipadPage: ipadMerged,
+      iphonePage: iphoneMerged,
+      watchPage: watchMerged,
+      airpodsPage: airpodsMerged,
+      accessoriesPage: accMerged,
+    });
+    for (const label of [
+      "Mac Page (/mac)",
+      "iPad Page (/ipad)",
+      "iPhone Page (/iphone)",
+      "Apple Watch Page (/watch)",
+      "AirPods Page (/airpods)",
+      "Accessories Page (/accessories)",
+    ]) {
+      assert.ok(
+        sixCatUsages.some((u) => u.location.includes(label)),
+        `Media Library In-Use protection detects images used in ${label}`
+      );
+    }
+
+    // Architectural completeness guard across all 6 Admin editors & public renderers
+    const sixCatFiles = [
+      ["src/components/admin/MacPageAdminEditor.tsx", "AdminImagePresentationControls", "mac-chapter-"],
+      ["src/components/admin/IpadPageAdminEditor.tsx", "AdminImagePresentationControls", "ipad-chapter-"],
+      ["src/components/admin/IphonePageAdminEditor.tsx", "ImageFieldControl", "iphone-chapter-"],
+      ["src/components/admin/WatchPageAdminEditor.tsx", "ImageFieldControl", "watch-custom-"],
+      ["src/components/admin/AirpodsPageAdminEditor.tsx", "ImageFieldControl", "airpods-chapter-"],
+      ["src/components/admin/AccessoriesPageAdminEditor.tsx", "ImageFieldControl", "acc-cat-"],
+    ];
+    for (const [relPath, controlName, slotPrefix] of sixCatFiles) {
+      const src = await readFile(path.join(projectRoot, relPath), "utf8");
+      assert.ok(src.includes(controlName), `${relPath} uses ${controlName}`);
+      assert.ok(src.includes(slotPrefix), `${relPath} exposes slot prefix ${slotPrefix}`);
+    }
+    for (const rendererPath of [
+      "src/components/store/mac/MacPageRenderer.tsx",
+      "src/components/store/ipad/IpadPageRenderer.tsx",
+      "src/components/store/iphone/IphonePageRenderer.tsx",
+      "src/components/store/watch/WatchPageRenderer.tsx",
+      "src/components/store/airpods/AirpodsPageRenderer.tsx",
+      "src/components/store/accessories/AccessoriesPageRenderer.tsx",
+    ]) {
+      const src = await readFile(path.join(projectRoot, rendererPath), "utf8");
+      assert.ok(src.includes("resolveImageFrameStyle"), `${rendererPath} applies resolveImageFrameStyle`);
+      assert.ok(src.includes("resolveImagePresentationStyle"), `${rendererPath} applies resolveImagePresentationStyle`);
+    }
+  }
+
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
   await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);

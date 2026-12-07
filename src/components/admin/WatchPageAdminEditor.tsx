@@ -200,6 +200,7 @@ export function WatchPageAdminEditor({
                         config.sections.map((s, i) => (i === idx ? { ...s, heading: e.target.value } : s))
                       )
                     }
+                    placeholder="Section Heading"
                     className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
                   />
                   <input
@@ -212,8 +213,44 @@ export function WatchPageAdminEditor({
                         )
                       )
                     }
+                    placeholder="Button Destination (/shop/buy-watch)"
                     className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
                   />
+                  <div className="md:col-span-2">
+                    <ImageFieldControl
+                      label="Section Image"
+                      imageUrl={sec.desktopImage || ""}
+                      altText={sec.imageAlt}
+                      uploading={uploadingKey === sec.id}
+                      presentation={sec.imagePresentation}
+                      onPresentationChange={(next) =>
+                        updateSections(
+                          config.sections.map((s, i) => (i === idx ? { ...s, imagePresentation: next } : s))
+                        )
+                      }
+                      presentationSlotId={`watch-custom-${sec.id}`}
+                      presentationPreset="banner"
+                      defaultFit="cover"
+                      sectionBackground={sec.backgroundColor === "#f5f5f7" ? "#ffffff" : "#f5f5f7"}
+                      onImageChange={(url, alt) =>
+                        updateSections(
+                          config.sections.map((s, i) =>
+                            i === idx ? { ...s, desktopImage: url, imageAlt: alt ?? s.imageAlt } : s
+                          )
+                        )
+                      }
+                      onUploadFile={(f) =>
+                        handleUpload(sec.id, f, sec.heading, (url, alt) =>
+                          updateSections(
+                            config.sections.map((s, i) =>
+                              i === idx ? { ...s, desktopImage: url, imageAlt: alt } : s
+                            )
+                          )
+                        )
+                      }
+                      onPickLibrary={onOpenMediaPicker}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -267,7 +304,14 @@ export function WatchPageAdminEditor({
                     label="Chapter Thumbnail"
                     imageUrl={item.image}
                     altText={item.alt}
+                    defaultUrl={defaultWatchPageConfig.chapterNavItems.find((d) => d.id === item.id)?.image}
                     uploading={uploadingKey === item.id}
+                    presentation={item.imagePresentation}
+                    onPresentationChange={(next) => patch({ imagePresentation: next })}
+                    presentationSlotId={`watch-chapter-${item.id}`}
+                    presentationPreset="card"
+                    defaultFit="contain"
+                    sectionBackground="#ffffff"
                     onImageChange={(url, alt) => patch({ image: url, alt: alt ?? item.alt })}
                     onUploadFile={(f) =>
                       handleUpload(item.id, f, item.label, (url, alt) => patch({ image: url, alt }))
@@ -413,6 +457,7 @@ export function WatchPageAdminEditor({
                   label="Watch Tile Photo"
                   imageUrl={card.image}
                   altText={card.alt}
+                  defaultUrl={defaultWatchPageConfig.lineupSection.cards.find((d) => d.id === card.id)?.image}
                   uploading={uploadingKey === card.id}
                   onImageChange={(url, alt) => patch({ image: url, alt: alt ?? card.alt })}
                   onUploadFile={(f) =>
@@ -424,6 +469,7 @@ export function WatchPageAdminEditor({
                   presentationSlotId={`watch-lineup-${card.id}`}
                   presentationPreset="card"
                   defaultFit="contain"
+                  sectionBackground={card.tileTone === "obsidian" ? "#11131a" : "#f5f5f7"}
                 />
               </div>
             );
@@ -464,7 +510,14 @@ export function WatchPageAdminEditor({
                     label="Card Visual"
                     imageUrl={card.image}
                     altText={card.alt}
+                    defaultUrl={defaultWatchPageConfig.whyShopSection.cards.find((d) => d.id === card.id)?.image}
                     uploading={uploadingKey === card.id}
+                    presentation={card.imagePresentation}
+                    onPresentationChange={(next) => patch({ imagePresentation: next })}
+                    presentationSlotId={`watch-why-${card.id}`}
+                    presentationPreset="card"
+                    defaultFit="contain"
+                    sectionBackground="#ffffff"
                     onImageChange={(url, alt) => patch({ image: url, alt: alt ?? card.alt })}
                     onUploadFile={(f) =>
                       handleUpload(card.id, f, card.title, (url, alt) => patch({ image: url, alt }))
@@ -521,7 +574,19 @@ export function WatchPageAdminEditor({
               label="Vertical Bands Banner Image"
               imageUrl={config.essentialsBanner.image}
               altText={config.essentialsBanner.alt}
+              defaultUrl={defaultWatchPageConfig.essentialsBanner.image}
               uploading={uploadingKey === "watch-bands-banner"}
+              presentation={config.essentialsBanner.imagePresentation}
+              onPresentationChange={(next) =>
+                onChange({
+                  ...config,
+                  essentialsBanner: { ...config.essentialsBanner, imagePresentation: next },
+                })
+              }
+              presentationSlotId="watch-essentials-banner"
+              presentationPreset="banner"
+              defaultFit="cover"
+              sectionBackground="#f5f5f7"
               onImageChange={(url, alt) =>
                 onChange({
                   ...config,
@@ -573,7 +638,14 @@ export function WatchPageAdminEditor({
                     label="Pairing Photo"
                     imageUrl={item.image}
                     altText={item.alt}
+                    defaultUrl={defaultWatchPageConfig.ecosystemSection.items.find((d) => d.id === item.id)?.image}
                     uploading={uploadingKey === item.id}
+                    presentation={item.imagePresentation}
+                    onPresentationChange={(next) => patch({ imagePresentation: next })}
+                    presentationSlotId={`watch-eco-${item.id}`}
+                    presentationPreset="editorial"
+                    defaultFit="contain"
+                    sectionBackground="#f5f5f7"
                     onImageChange={(url, alt) => patch({ image: url, alt: alt ?? item.alt })}
                     onUploadFile={(f) =>
                       handleUpload(item.id, f, item.title, (url, alt) => patch({ image: url, alt }))

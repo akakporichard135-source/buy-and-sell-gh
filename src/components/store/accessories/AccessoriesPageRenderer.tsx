@@ -158,8 +158,18 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                 {visibleCatItems.map((item) => {
                   const inner = (
                     <>
-                      <span className="acc-cat-thumb">
-                        <img src={item.image} alt={item.alt} />
+                      <span
+                        className="acc-cat-thumb"
+                        style={resolveImageFrameStyle(item.imagePresentation, { isMobile: isMobileViewport })}
+                      >
+                        <img
+                          src={item.image}
+                          alt={item.alt}
+                          style={resolveImagePresentationStyle(item.imagePresentation, {
+                            isMobile: isMobileViewport,
+                            defaultFit: "contain",
+                          })}
+                        />
                       </span>
                       <span className="acc-cat-label">{item.label}</span>
                     </>
@@ -325,11 +335,36 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                         className="acc-bento-card span-editorial"
                         data-testid={`acc-bento-item-${item.id}`}
                       >
-                        <img
-                          src={item.image}
-                          alt={item.alt}
-                          className="acc-bento-editorial-img"
-                        />
+                        {(() => {
+                          const editorialFrameStyle = resolveImageFrameStyle(item.imagePresentation, {
+                            isMobile: isMobileViewport,
+                          });
+                          const editorialImgStyle = resolveImagePresentationStyle(item.imagePresentation, {
+                            isMobile: isMobileViewport,
+                            defaultFit: "cover",
+                          });
+                          return editorialFrameStyle ? (
+                            <div
+                              className="acc-bento-editorial-img overflow-hidden"
+                              data-image-frame-bg="custom"
+                              style={editorialFrameStyle}
+                            >
+                              <img
+                                src={item.image}
+                                alt={item.alt}
+                                className="w-full h-full max-w-full max-h-full"
+                                style={editorialImgStyle}
+                              />
+                            </div>
+                          ) : (
+                            <img
+                              src={item.image}
+                              alt={item.alt}
+                              className="acc-bento-editorial-img"
+                              style={editorialImgStyle}
+                            />
+                          );
+                        })()}
                         <div className="acc-bento-editorial-scrim" />
                         <div className="acc-bento-editorial-content">
                           {item.eyebrow && (
@@ -545,6 +580,22 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                     <ShoppingBag size={14} aria-hidden="true" />
                     <span>{section.buttonLabel}</span>
                   </Link>
+                )}
+                {section.desktopImage && (
+                  <div
+                    className="mt-6 rounded-2xl overflow-hidden flex items-center justify-center"
+                    style={resolveImageFrameStyle(section.imagePresentation, { isMobile: isMobileViewport })}
+                  >
+                    <img
+                      src={section.desktopImage}
+                      alt={section.imageAlt || section.heading}
+                      className="w-full max-h-[420px] rounded-2xl"
+                      style={resolveImagePresentationStyle(section.imagePresentation, {
+                        isMobile: isMobileViewport,
+                        defaultFit: "cover",
+                      })}
+                    />
+                  </div>
                 )}
               </div>
             </div>

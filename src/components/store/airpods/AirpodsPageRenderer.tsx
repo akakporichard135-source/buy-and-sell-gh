@@ -120,8 +120,18 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
         const meta = resolvePriceAndAction(m.productSlug, m.fallbackPriceText, m.buyLabel || "Buy");
         return (
           <div key={m.id} className="airpods-compare-header-cell" data-testid={`airpods-compare-col-${m.id}`}>
-            <div className="airpods-compare-img-wrap">
-              <img src={m.image} alt={m.alt} />
+            <div
+              className="airpods-compare-img-wrap"
+              style={resolveImageFrameStyle(m.imagePresentation, { isMobile: isMobileViewport })}
+            >
+              <img
+                src={m.image}
+                alt={m.alt}
+                style={resolveImagePresentationStyle(m.imagePresentation, {
+                  isMobile: isMobileViewport,
+                  defaultFit: "contain",
+                })}
+              />
             </div>
             <div className="airpods-compare-badge">{m.badge || ""}</div>
             <h3 className="airpods-compare-model-name">{m.title}</h3>
@@ -233,8 +243,18 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                 {visibleChapterItems.map((item) => {
                   const content = (
                     <>
-                      <span className="airpods-chapter-thumb">
-                        <img src={item.image} alt={item.alt} />
+                      <span
+                        className="airpods-chapter-thumb"
+                        style={resolveImageFrameStyle(item.imagePresentation, { isMobile: isMobileViewport })}
+                      >
+                        <img
+                          src={item.image}
+                          alt={item.alt}
+                          style={resolveImagePresentationStyle(item.imagePresentation, {
+                            isMobile: isMobileViewport,
+                            defaultFit: "contain",
+                          })}
+                        />
                       </span>
                       <span className="airpods-chapter-label">{item.label}</span>
                       {item.badge && <span className="airpods-chapter-badge">{item.badge}</span>}
@@ -478,7 +498,36 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                       className={`airpods-feature-card theme-${card.theme}`}
                       data-testid={`airpods-feature-card-${card.id}`}
                     >
-                      <img src={card.image} alt={card.alt} className="airpods-feature-bg" />
+                      {(() => {
+                        const featFrameStyle = resolveImageFrameStyle(card.imagePresentation, {
+                          isMobile: isMobileViewport,
+                        });
+                        const featImgStyle = resolveImagePresentationStyle(card.imagePresentation, {
+                          isMobile: isMobileViewport,
+                          defaultFit: card.theme === "dark" ? "cover" : "contain",
+                        });
+                        return featFrameStyle ? (
+                          <div
+                            className="airpods-feature-bg overflow-hidden"
+                            data-image-frame-bg="custom"
+                            style={featFrameStyle}
+                          >
+                            <img
+                              src={card.image}
+                              alt={card.alt}
+                              className="w-full h-full max-w-full max-h-full"
+                              style={featImgStyle}
+                            />
+                          </div>
+                        ) : (
+                          <img
+                            src={card.image}
+                            alt={card.alt}
+                            className="airpods-feature-bg"
+                            style={featImgStyle}
+                          />
+                        );
+                      })()}
 
                       <div className="airpods-feature-top">
                         <p className="airpods-feature-eyebrow">{card.eyebrow}</p>
@@ -574,8 +623,18 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                     )}
                   </div>
                 </div>
-                <div className="airpods-assurance-media">
-                  <img src={b.image} alt={b.alt} />
+                <div
+                  className="airpods-assurance-media"
+                  style={resolveImageFrameStyle(b.imagePresentation, { isMobile: isMobileViewport })}
+                >
+                  <img
+                    src={b.image}
+                    alt={b.alt}
+                    style={resolveImagePresentationStyle(b.imagePresentation, {
+                      isMobile: isMobileViewport,
+                      defaultFit: "contain",
+                    })}
+                  />
                 </div>
               </div>
             </div>
@@ -671,6 +730,22 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                     <ShoppingBag size={14} aria-hidden="true" />
                     <span>{section.buttonLabel}</span>
                   </Link>
+                )}
+                {section.desktopImage && (
+                  <div
+                    className="mt-6 rounded-2xl overflow-hidden flex items-center justify-center"
+                    style={resolveImageFrameStyle(section.imagePresentation, { isMobile: isMobileViewport })}
+                  >
+                    <img
+                      src={section.desktopImage}
+                      alt={section.imageAlt || section.heading}
+                      className="w-full max-h-[420px] rounded-2xl"
+                      style={resolveImagePresentationStyle(section.imagePresentation, {
+                        isMobile: isMobileViewport,
+                        defaultFit: "cover",
+                      })}
+                    />
+                  </div>
                 )}
               </div>
             </div>

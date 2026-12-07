@@ -378,11 +378,20 @@ export function IpadPageRenderer({
     );
 
     const mediaBlock = (
-      <div className="ipad-essential-media">
+      <div
+        className="ipad-essential-media"
+        style={resolveImageFrameStyle(card.imagePresentation, {
+          isMobile: previewDevice === "mobile" || isMobileViewport,
+        })}
+      >
         <img
           src={card.image}
           alt={card.alt || card.title}
           className="ipad-essential-img"
+          style={resolveImagePresentationStyle(card.imagePresentation, {
+            isMobile: previewDevice === "mobile" || isMobileViewport,
+            defaultFit: "contain",
+          })}
           loading="eager"
           decoding="async"
         />
@@ -520,7 +529,12 @@ export function IpadPageRenderer({
                 </div>
               </div>
               {(sec.desktopImage || sec.mobileImage) && (
-                <div className="flex items-center justify-center">
+                <div
+                  className="flex items-center justify-center rounded-2xl overflow-hidden"
+                  style={resolveImageFrameStyle(sec.imagePresentation, {
+                    isMobile: previewDevice === "mobile" || isMobileViewport,
+                  })}
+                >
                   <img
                     src={
                       previewDevice === "mobile"
@@ -529,6 +543,10 @@ export function IpadPageRenderer({
                     }
                     alt={sec.imageAlt || sec.heading}
                     className="max-h-80 w-auto max-w-full object-contain rounded-2xl"
+                    style={resolveImagePresentationStyle(sec.imagePresentation, {
+                      isMobile: previewDevice === "mobile" || isMobileViewport,
+                      defaultFit: "contain",
+                    })}
                     loading="eager"
                   />
                 </div>
@@ -587,11 +605,20 @@ export function IpadPageRenderer({
                       dataTestId={`ipad-chapter-${item.id}`}
                       onClick={(e) => handleChapterItemClick(item, e)}
                     >
-                      <span className="ipad-chapter-img-box">
+                      <span
+                        className="ipad-chapter-img-box"
+                        style={resolveImageFrameStyle(item.imagePresentation, {
+                          isMobile: previewDevice === "mobile" || isMobileViewport,
+                        })}
+                      >
                         <img
                           src={item.image}
                           alt={item.alt || item.label}
                           className="ipad-chapter-img"
+                          style={resolveImagePresentationStyle(item.imagePresentation, {
+                            isMobile: previewDevice === "mobile" || isMobileViewport,
+                            defaultFit: "contain",
+                          })}
                           loading="eager"
                           decoding="async"
                         />
@@ -735,11 +762,20 @@ export function IpadPageRenderer({
                       <h3 className="ipad-why-title">{card.title}</h3>
                       <p className="ipad-why-desc">{card.description}</p>
                     </div>
-                    <div className="ipad-why-media">
+                    <div
+                      className="ipad-why-media"
+                      style={resolveImageFrameStyle(card.imagePresentation, {
+                        isMobile: previewDevice === "mobile" || isMobileViewport,
+                      })}
+                    >
                       <img
                         src={card.image}
                         alt={card.alt || card.title}
                         className="ipad-why-img"
+                        style={resolveImagePresentationStyle(card.imagePresentation, {
+                          isMobile: previewDevice === "mobile" || isMobileViewport,
+                          defaultFit: "contain",
+                        })}
                         loading="eager"
                         decoding="async"
                       />
@@ -899,11 +935,20 @@ export function IpadPageRenderer({
                               </SmartLink>
                             )}
                             {/* Exact Apple mobile behavior: image renders inline beneath expanded text */}
-                            <div className="ipad-eco-inline-media">
+                            <div
+                              className="ipad-eco-inline-media"
+                              style={resolveImageFrameStyle(item.imagePresentation, {
+                                isMobile: true,
+                              })}
+                            >
                               <img
                                 src={item.image}
                                 alt={item.alt || item.title}
                                 className="ipad-eco-inline-img"
+                                style={resolveImagePresentationStyle(item.imagePresentation, {
+                                  isMobile: true,
+                                  defaultFit: "contain",
+                                })}
                                 loading="eager"
                                 decoding="async"
                               />
@@ -916,13 +961,22 @@ export function IpadPageRenderer({
                 </div>
 
                 {/* Desktop crossfading visual stage */}
-                <div className="ipad-eco-desktop-stage">
+                <div
+                  className="ipad-eco-desktop-stage"
+                  style={resolveImageFrameStyle(activeEcoItem?.imagePresentation, {
+                    isMobile: previewDevice === "mobile" || isMobileViewport,
+                  })}
+                >
                   {activeEcoItem && (
                     <img
                       key={activeEcoItem.id}
                       src={activeEcoItem.image}
                       alt={activeEcoItem.alt || activeEcoItem.title}
                       className="ipad-eco-stage-img"
+                      style={resolveImagePresentationStyle(activeEcoItem.imagePresentation, {
+                        isMobile: previewDevice === "mobile" || isMobileViewport,
+                        defaultFit: "contain",
+                      })}
                       data-testid="ipad-eco-desktop-image"
                       loading="eager"
                       decoding="async"
@@ -1046,11 +1100,20 @@ export function IpadPageRenderer({
             <p className="text-[15.5px] leading-relaxed text-[#424245] mb-6">
               {activeBenefitModal.modalDetails || activeBenefitModal.description}
             </p>
-            <div className="rounded-2xl bg-[#f5f5f7] p-5 flex items-center justify-center mb-6">
+            <div
+              className="rounded-2xl bg-[#f5f5f7] p-5 flex items-center justify-center mb-6 overflow-hidden"
+              style={resolveImageFrameStyle(activeBenefitModal.imagePresentation, {
+                isMobile: previewDevice === "mobile" || isMobileViewport,
+              })}
+            >
               <img
                 src={activeBenefitModal.image}
                 alt={activeBenefitModal.alt}
                 className="max-h-52 w-auto object-contain"
+                style={resolveImagePresentationStyle(activeBenefitModal.imagePresentation, {
+                  isMobile: previewDevice === "mobile" || isMobileViewport,
+                  defaultFit: "contain",
+                })}
               />
             </div>
             <div className="flex flex-wrap items-center gap-4">
