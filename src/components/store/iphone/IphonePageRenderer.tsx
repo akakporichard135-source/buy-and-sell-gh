@@ -245,8 +245,20 @@ export function IphonePageRenderer({
                   {visibleChapterItems.map((item) => {
                     const inner = (
                       <>
-                        <span className="iphone-chapter-thumb">
-                          <img src={item.image} alt={item.alt} />
+                        <span
+                          className="iphone-chapter-thumb"
+                          style={resolveImageFrameStyle(item.imagePresentation, {
+                            isMobile: isMobileViewport,
+                          })}
+                        >
+                          <img
+                            src={item.image}
+                            alt={item.alt}
+                            style={resolveImagePresentationStyle(item.imagePresentation, {
+                              isMobile: isMobileViewport,
+                              defaultFit: "contain",
+                            })}
+                          />
                         </span>
                         <span className="iphone-chapter-label">{item.label}</span>
                         {item.badge && <span className="iphone-chapter-badge">{item.badge}</span>}
@@ -564,8 +576,21 @@ export function IphonePageRenderer({
                       <p className="iphone-why-desc">{card.description}</p>
                     </div>
 
-                    <div className="iphone-why-media">
-                      <img src={card.image} alt={card.alt} loading="lazy" />
+                    <div
+                      className="iphone-why-media"
+                      style={resolveImageFrameStyle(card.imagePresentation, {
+                        isMobile: isMobileViewport,
+                      })}
+                    >
+                      <img
+                        src={card.image}
+                        alt={card.alt}
+                        loading="lazy"
+                        style={resolveImagePresentationStyle(card.imagePresentation, {
+                          isMobile: isMobileViewport,
+                          defaultFit: "contain",
+                        })}
+                      />
                     </div>
 
                     {card.actionStyle === "link" ? (
@@ -669,8 +694,21 @@ export function IphonePageRenderer({
                         </div>
                       </div>
 
-                      <div className="iphone-essential-media">
-                        <img src={card.image} alt={card.alt} loading="lazy" />
+                      <div
+                        className="iphone-essential-media"
+                        style={resolveImageFrameStyle(card.imagePresentation, {
+                          isMobile: isMobileViewport,
+                        })}
+                      >
+                        <img
+                          src={card.image}
+                          alt={card.alt}
+                          loading="lazy"
+                          style={resolveImagePresentationStyle(card.imagePresentation, {
+                            isMobile: isMobileViewport,
+                            defaultFit: "contain",
+                          })}
+                        />
                       </div>
                     </article>
                   );
@@ -728,11 +766,20 @@ export function IphonePageRenderer({
                               <span>{item.linkLabel}</span>
                               <ChevronRight size={15} aria-hidden="true" />
                             </Link>
-                            <div className="iphone-eco-inline-media">
+                            <div
+                              className="iphone-eco-inline-media"
+                              style={resolveImageFrameStyle(item.imagePresentation, {
+                                isMobile: true,
+                              })}
+                            >
                               <img
                                 src={item.image}
                                 alt={item.alt}
                                 className="iphone-eco-inline-img"
+                                style={resolveImagePresentationStyle(item.imagePresentation, {
+                                  isMobile: true,
+                                  defaultFit: "contain",
+                                })}
                               />
                             </div>
                           </div>
@@ -743,11 +790,20 @@ export function IphonePageRenderer({
                 </div>
 
                 {activeEcoItem && (
-                  <div className="iphone-eco-stage">
+                  <div
+                    className="iphone-eco-stage"
+                    style={resolveImageFrameStyle(activeEcoItem.imagePresentation, {
+                      isMobile: isMobileViewport,
+                    })}
+                  >
                     <img
                       src={activeEcoItem.image}
                       alt={activeEcoItem.alt}
                       data-testid="iphone-eco-desktop-image"
+                      style={resolveImagePresentationStyle(activeEcoItem.imagePresentation, {
+                        isMobile: isMobileViewport,
+                        defaultFit: "contain",
+                      })}
                     />
                   </div>
                 )}
@@ -847,7 +903,21 @@ export function IphonePageRenderer({
                   )}
                 </div>
                 {section.desktopImage && (
-                  <img src={section.desktopImage} alt={section.imageAlt || section.heading} />
+                  <div
+                    className="flex items-center justify-center overflow-hidden rounded-2xl"
+                    style={resolveImageFrameStyle(section.imagePresentation, {
+                      isMobile: isMobileViewport,
+                    })}
+                  >
+                    <img
+                      src={section.desktopImage}
+                      alt={section.imageAlt || section.heading}
+                      style={resolveImagePresentationStyle(section.imagePresentation, {
+                        isMobile: isMobileViewport,
+                        defaultFit: "contain",
+                      })}
+                    />
+                  </div>
                 )}
               </div>
             </div>

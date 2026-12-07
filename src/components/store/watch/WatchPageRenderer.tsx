@@ -166,8 +166,20 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                   {visibleChapterItems.map((item) => {
                     const inner = (
                       <>
-                        <span className="watch-chapter-thumb">
-                          <img src={item.image} alt={item.alt} />
+                        <span
+                          className="watch-chapter-thumb"
+                          style={resolveImageFrameStyle(item.imagePresentation, {
+                            isMobile: isMobileViewport,
+                          })}
+                        >
+                          <img
+                            src={item.image}
+                            alt={item.alt}
+                            style={resolveImagePresentationStyle(item.imagePresentation, {
+                              isMobile: isMobileViewport,
+                              defaultFit: "contain",
+                            })}
+                          />
                         </span>
                         <span className="watch-chapter-label">{item.label}</span>
                         {item.badge && <span className="watch-chapter-badge">{item.badge}</span>}
@@ -342,8 +354,21 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                       <p className="watch-why-desc">{card.description}</p>
                     </div>
 
-                    <div className="watch-why-media">
-                      <img src={card.image} alt={card.alt} loading="lazy" />
+                    <div
+                      className="watch-why-media"
+                      style={resolveImageFrameStyle(card.imagePresentation, {
+                        isMobile: isMobileViewport,
+                      })}
+                    >
+                      <img
+                        src={card.image}
+                        alt={card.alt}
+                        loading="lazy"
+                        style={resolveImagePresentationStyle(card.imagePresentation, {
+                          isMobile: isMobileViewport,
+                          defaultFit: "contain",
+                        })}
+                      />
                     </div>
 
                     {card.actionStyle === "link" ? (
@@ -429,8 +454,21 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                   </div>
                 </div>
 
-                <div className="watch-essentials-media">
-                  <img src={b.image} alt={b.alt} loading="lazy" />
+                <div
+                  className="watch-essentials-media"
+                  style={resolveImageFrameStyle(b.imagePresentation, {
+                    isMobile: isMobileViewport,
+                  })}
+                >
+                  <img
+                    src={b.image}
+                    alt={b.alt}
+                    loading="lazy"
+                    style={resolveImagePresentationStyle(b.imagePresentation, {
+                      isMobile: isMobileViewport,
+                      defaultFit: "cover",
+                    })}
+                  />
                 </div>
               </div>
             </div>
@@ -473,8 +511,21 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                               <span>{item.linkLabel}</span>
                               <ChevronRight size={15} aria-hidden="true" />
                             </Link>
-                            <div className="watch-eco-inline-media">
-                              <img src={item.image} alt={item.alt} className="watch-eco-inline-img" />
+                            <div
+                              className="watch-eco-inline-media"
+                              style={resolveImageFrameStyle(item.imagePresentation, {
+                                isMobile: true,
+                              })}
+                            >
+                              <img
+                                src={item.image}
+                                alt={item.alt}
+                                className="watch-eco-inline-img"
+                                style={resolveImagePresentationStyle(item.imagePresentation, {
+                                  isMobile: true,
+                                  defaultFit: "contain",
+                                })}
+                              />
                             </div>
                           </div>
                         )}
@@ -484,11 +535,20 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                 </div>
 
                 {activeEcoItem && (
-                  <div className="watch-eco-stage">
+                  <div
+                    className="watch-eco-stage"
+                    style={resolveImageFrameStyle(activeEcoItem.imagePresentation, {
+                      isMobile: isMobileViewport,
+                    })}
+                  >
                     <img
                       src={activeEcoItem.image}
                       alt={activeEcoItem.alt}
                       data-testid="watch-eco-desktop-image"
+                      style={resolveImagePresentationStyle(activeEcoItem.imagePresentation, {
+                        isMobile: isMobileViewport,
+                        defaultFit: "contain",
+                      })}
                     />
                   </div>
                 )}
@@ -585,11 +645,22 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                   )}
                 </div>
                 {section.desktopImage && (
-                  <img
-                    src={section.desktopImage}
-                    alt={section.imageAlt || section.heading}
-                    style={{ width: "100%", maxHeight: 340, objectFit: "cover", borderRadius: 20 }}
-                  />
+                  <div
+                    className="overflow-hidden rounded-[20px] flex items-center justify-center"
+                    style={resolveImageFrameStyle(section.imagePresentation, {
+                      isMobile: isMobileViewport,
+                    })}
+                  >
+                    <img
+                      src={section.desktopImage}
+                      alt={section.imageAlt || section.heading}
+                      style={resolveImagePresentationStyle(section.imagePresentation, {
+                        isMobile: isMobileViewport,
+                        defaultFit: "cover",
+                        baseStyle: { width: "100%", maxHeight: 340, objectFit: "cover", borderRadius: 20 },
+                      })}
+                    />
+                  </div>
                 )}
               </div>
             </div>

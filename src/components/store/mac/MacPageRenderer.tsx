@@ -433,11 +433,20 @@ export function MacPageRenderer({
                     </SmartLink>
                   )}
                 </div>
-                <div className="mac-split-card-media">
+                <div
+                  className="mac-split-card-media"
+                  style={resolveImageFrameStyle(card.imagePresentation, {
+                    isMobile: previewDevice === "mobile" || isMobileViewport,
+                  })}
+                >
                   <img
                     src={card.image}
                     alt={card.alt || card.title}
                     className="mac-split-card-img"
+                    style={resolveImagePresentationStyle(card.imagePresentation, {
+                      isMobile: previewDevice === "mobile" || isMobileViewport,
+                      defaultFit: "contain",
+                    })}
                     loading="eager"
                     decoding="async"
                   />
@@ -581,7 +590,12 @@ export function MacPageRenderer({
                 </div>
               </div>
               {(sec.desktopImage || sec.mobileImage) && (
-                <div className="flex items-center justify-center">
+                <div
+                  className="flex items-center justify-center rounded-2xl overflow-hidden"
+                  style={resolveImageFrameStyle(sec.imagePresentation, {
+                    isMobile: previewDevice === "mobile" || isMobileViewport,
+                  })}
+                >
                   <img
                     src={
                       previewDevice === "mobile"
@@ -590,6 +604,10 @@ export function MacPageRenderer({
                     }
                     alt={sec.imageAlt || sec.heading}
                     className="max-h-80 w-auto max-w-full object-contain rounded-2xl"
+                    style={resolveImagePresentationStyle(sec.imagePresentation, {
+                      isMobile: previewDevice === "mobile" || isMobileViewport,
+                      defaultFit: "contain",
+                    })}
                     loading="lazy"
                   />
                 </div>
@@ -648,11 +666,20 @@ export function MacPageRenderer({
                       dataTestId={`mac-chapter-${item.id}`}
                       onClick={(e) => handleChapterItemClick(item, e)}
                     >
-                      <span className="mac-chapter-img-box">
+                      <span
+                        className="mac-chapter-img-box"
+                        style={resolveImageFrameStyle(item.imagePresentation, {
+                          isMobile: previewDevice === "mobile" || isMobileViewport,
+                        })}
+                      >
                         <img
                           src={item.image}
                           alt={item.alt || item.label}
                           className="mac-chapter-img"
+                          style={resolveImagePresentationStyle(item.imagePresentation, {
+                            isMobile: previewDevice === "mobile" || isMobileViewport,
+                            defaultFit: "contain",
+                          })}
                           loading="eager"
                           decoding="async"
                         />
@@ -804,11 +831,20 @@ export function MacPageRenderer({
                       <h3 className="mac-why-title">{card.title}</h3>
                       <p className="mac-why-desc">{card.description}</p>
                     </div>
-                    <div className="mac-why-media">
+                    <div
+                      className="mac-why-media"
+                      style={resolveImageFrameStyle(card.imagePresentation, {
+                        isMobile: previewDevice === "mobile" || isMobileViewport,
+                      })}
+                    >
                       <img
                         src={card.image}
                         alt={card.alt || card.title}
                         className="mac-why-img"
+                        style={resolveImagePresentationStyle(card.imagePresentation, {
+                          isMobile: previewDevice === "mobile" || isMobileViewport,
+                          defaultFit: "contain",
+                        })}
                         loading="eager"
                         decoding="async"
                       />
@@ -914,11 +950,20 @@ export function MacPageRenderer({
                   )}
                 </div>
 
-                <div className="mac-help-media">
+                <div
+                  className="mac-help-media"
+                  style={resolveImageFrameStyle(config.helpMeChoose.imagePresentation, {
+                    isMobile: previewDevice === "mobile" || isMobileViewport,
+                  })}
+                >
                   <img
                     src={config.helpMeChoose.image}
                     alt={config.helpMeChoose.alt}
                     className="mac-help-img"
+                    style={resolveImagePresentationStyle(config.helpMeChoose.imagePresentation, {
+                      isMobile: previewDevice === "mobile" || isMobileViewport,
+                      defaultFit: "contain",
+                    })}
                     loading="eager"
                     decoding="async"
                   />
@@ -1011,11 +1056,20 @@ export function MacPageRenderer({
                               </SmartLink>
                             )}
                             {/* Exact Apple mobile behavior: image renders inline beneath expanded text */}
-                            <div className="mac-eco-inline-media">
+                            <div
+                              className="mac-eco-inline-media"
+                              style={resolveImageFrameStyle(item.imagePresentation, {
+                                isMobile: true,
+                              })}
+                            >
                               <img
                                 src={item.image}
                                 alt={item.alt || item.title}
                                 className="mac-eco-inline-img"
+                                style={resolveImagePresentationStyle(item.imagePresentation, {
+                                  isMobile: true,
+                                  defaultFit: "contain",
+                                })}
                                 loading="eager"
                                 decoding="async"
                               />
@@ -1028,13 +1082,22 @@ export function MacPageRenderer({
                 </div>
 
                 {/* Desktop crossfading stage */}
-                <div className="mac-eco-desktop-stage">
+                <div
+                  className="mac-eco-desktop-stage"
+                  style={resolveImageFrameStyle(activeEcoItem?.imagePresentation, {
+                    isMobile: previewDevice === "mobile" || isMobileViewport,
+                  })}
+                >
                   {activeEcoItem && (
                     <img
                       key={activeEcoItem.id}
                       src={activeEcoItem.image}
                       alt={activeEcoItem.alt || activeEcoItem.title}
                       className="mac-eco-stage-img"
+                      style={resolveImagePresentationStyle(activeEcoItem.imagePresentation, {
+                        isMobile: previewDevice === "mobile" || isMobileViewport,
+                        defaultFit: "contain",
+                      })}
                       data-testid="mac-eco-desktop-image"
                       loading="eager"
                       decoding="async"
@@ -1157,11 +1220,20 @@ export function MacPageRenderer({
             <p className="text-[15.5px] leading-relaxed text-[#424245] mb-6">
               {activeBenefitModal.modalDetails || activeBenefitModal.description}
             </p>
-            <div className="rounded-2xl bg-[#f5f5f7] p-5 flex items-center justify-center mb-6">
+            <div
+              className="rounded-2xl bg-[#f5f5f7] p-5 flex items-center justify-center mb-6 overflow-hidden"
+              style={resolveImageFrameStyle(activeBenefitModal.imagePresentation, {
+                isMobile: previewDevice === "mobile" || isMobileViewport,
+              })}
+            >
               <img
                 src={activeBenefitModal.image}
                 alt={activeBenefitModal.alt}
                 className="max-h-52 w-auto object-contain"
+                style={resolveImagePresentationStyle(activeBenefitModal.imagePresentation, {
+                  isMobile: previewDevice === "mobile" || isMobileViewport,
+                  defaultFit: "contain",
+                })}
               />
             </div>
             <div className="flex flex-wrap items-center gap-4">

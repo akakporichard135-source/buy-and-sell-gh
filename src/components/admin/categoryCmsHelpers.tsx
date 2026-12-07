@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ImagePresentationConfig, ImagePresentationFit, MediaItem } from "../../cms/types";
-import type { ImagePresentationPreset } from "../../cms/imagePresentation";
+import {
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  type ImagePresentationPreset,
+} from "../../cms/imagePresentation";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export function moveOrderedItem<T extends { order: number }>(
@@ -204,6 +208,8 @@ interface ImageFieldControlProps {
   label: string;
   imageUrl: string;
   altText?: string;
+  defaultUrl?: string;
+  placementHint?: string;
   uploading: boolean;
   onImageChange: (url: string, alt?: string) => void;
   onUploadFile: (file: File) => void;
@@ -220,6 +226,8 @@ export function ImageFieldControl({
   label,
   imageUrl,
   altText,
+  defaultUrl,
+  placementHint,
   uploading,
   onImageChange,
   onUploadFile,
@@ -238,15 +246,36 @@ export function ImageFieldControl({
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "") ||
     "image-slot";
+  const thumbFrameStyle = resolveImageFrameStyle(presentation, { isMobile: false });
+  const thumbImgStyle = resolveImagePresentationStyle(presentation, {
+    isMobile: false,
+    defaultFit,
+  });
+  const canResetImage = Boolean(defaultUrl && imageUrl && imageUrl !== defaultUrl);
   return (
-    <div className="space-y-2">
-      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-        {label}
-      </label>
+    <div className="space-y-2" data-testid={`cat-img-field-${safeSlotId}`}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+          {label}
+        </label>
+        {placementHint && (
+          <span className="text-[10px] font-semibold text-slate-400">{placementHint}</span>
+        )}
+      </div>
       <div className="flex items-center gap-2.5">
-        <div className="h-14 w-16 shrink-0 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden p-1">
+        <div
+          data-testid={`cat-img-preview-frame-${safeSlotId}`}
+          className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden p-1"
+          style={thumbFrameStyle}
+        >
           {imageUrl ? (
-            <img src={imageUrl} alt={altText || label} className="max-h-full max-w-full object-contain" />
+            <img
+              src={imageUrl}
+              alt={altText || label}
+              data-testid={`cat-img-preview-${safeSlotId}`}
+              className="max-h-full max-w-full object-contain"
+              style={thumbImgStyle}
+            />
           ) : (
             <ImageIcon size={18} className="text-slate-300" />
           )}
@@ -254,18 +283,24 @@ export function ImageFieldControl({
         <div className="flex-1 min-w-0 space-y-1.5">
           <input
             type="text"
+            aria-label={`${label} URL`}
+            data-testid={`cat-img-url-${safeSlotId}`}
             value={imageUrl}
             onChange={(e) => onImageChange(e.target.value)}
             placeholder="/products/... or https://..."
             className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800"
           />
           <div className="flex flex-wrap items-center gap-1.5">
-            <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white cursor-pointer hover:bg-slate-800">
+            <label
+              data-testid={`cat-img-upload-label-${safeSlotId}`}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white cursor-pointer hover:bg-slate-800"
+            >
               <Upload size={12} />
               <span>{uploading ? "Uploading..." : "Upload Image"}</span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/avif,image/*"
+                data-testid={`cat-img-upload-${safeSlotId}`}
                 className="hidden"
                 disabled={uploading}
                 onChange={(e) => {
@@ -277,12 +312,25 @@ export function ImageFieldControl({
             </label>
             <button
               type="button"
+              data-testid={`cat-img-library-${safeSlotId}`}
               onClick={() => onPickLibrary((item) => onImageChange(item.url, item.alt || item.title))}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
             >
               <ImageIcon size={12} />
               <span>Media Library</span>
             </button>
+            {canResetImage && defaultUrl && (
+              <button
+                type="button"
+                data-testid={`cat-img-reset-${safeSlotId}`}
+                onClick={() => onImageChange(defaultUrl)}
+                title="Restore original default image"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+              >
+                <RotateCcw size={11} />
+                <span>Restore Default</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

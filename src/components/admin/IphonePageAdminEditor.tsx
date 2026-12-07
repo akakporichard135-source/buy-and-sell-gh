@@ -280,7 +280,18 @@ export function IphonePageAdminEditor({
                       <ImageFieldControl
                         label="Section Image"
                         imageUrl={sec.desktopImage || ""}
+                        altText={sec.imageAlt}
                         uploading={uploadingKey === sec.id}
+                        presentation={sec.imagePresentation}
+                        onPresentationChange={(next) =>
+                          updateSections(
+                            config.sections.map((s, i) => (i === idx ? { ...s, imagePresentation: next } : s))
+                          )
+                        }
+                        presentationSlotId={`iphone-custom-${sec.id}`}
+                        presentationPreset="banner"
+                        defaultFit="contain"
+                        sectionBackground={sec.backgroundColor === "#f5f5f7" ? "#ffffff" : "#f5f5f7"}
                         onImageChange={(url, alt) =>
                           updateSections(
                             config.sections.map((s, i) =>
@@ -460,6 +471,7 @@ export function IphonePageAdminEditor({
                     label="Slide Visual"
                     imageUrl={slide.image}
                     altText={slide.alt}
+                    defaultUrl={defaultIphonePageConfig.heroGallery.slides.find((d) => d.id === slide.id)?.image}
                     uploading={uploadingKey === slide.id}
                     onImageChange={(url, alt) => patchSlide({ image: url, alt: alt ?? slide.alt })}
                     onUploadFile={(f) =>
@@ -471,6 +483,7 @@ export function IphonePageAdminEditor({
                     presentationSlotId={`iphone-hero-${slide.id}`}
                     presentationPreset="banner"
                     defaultFit="cover"
+                    sectionBackground={slide.theme === "dark" ? "#0d1222" : "#f5f5f7"}
                   />
                 </div>
               );
@@ -518,7 +531,14 @@ export function IphonePageAdminEditor({
                       label="Icon Image"
                       imageUrl={item.image}
                       altText={item.alt}
+                      defaultUrl={defaultIphonePageConfig.chapterNavItems.find((d) => d.id === item.id)?.image}
                       uploading={uploadingKey === item.id}
+                      presentation={item.imagePresentation}
+                      onPresentationChange={(next) => patchNav({ imagePresentation: next })}
+                      presentationSlotId={`iphone-chapter-${item.id}`}
+                      presentationPreset="card"
+                      defaultFit="contain"
+                      sectionBackground="#ffffff"
                       onImageChange={(url, alt) => patchNav({ image: url, alt: alt ?? item.alt })}
                       onUploadFile={(f) =>
                         handleUpload(item.id, f, item.label, (url, alt) => patchNav({ image: url, alt }))
@@ -747,6 +767,7 @@ export function IphonePageAdminEditor({
                     label="Showcase Tile Image"
                     imageUrl={card.image}
                     altText={card.alt}
+                    defaultUrl={defaultIphonePageConfig.lineupSection.cards.find((d) => d.id === card.id)?.image}
                     uploading={uploadingKey === card.id}
                     onImageChange={(url, alt) => patchCard({ image: url, alt: alt ?? card.alt })}
                     onUploadFile={(f) =>
@@ -758,6 +779,7 @@ export function IphonePageAdminEditor({
                     presentationSlotId={`iphone-lineup-${card.id}`}
                     presentationPreset="card"
                     defaultFit="contain"
+                    sectionBackground={card.tileTone === "burgundy" ? "#f5e6e8" : "#f5f5f7"}
                   />
                 </div>
               );
@@ -809,7 +831,14 @@ export function IphonePageAdminEditor({
                     label="Card Visual"
                     imageUrl={card.image}
                     altText={card.alt}
+                    defaultUrl={defaultIphonePageConfig.whyShopSection.cards.find((d) => d.id === card.id)?.image}
                     uploading={uploadingKey === card.id}
+                    presentation={card.imagePresentation}
+                    onPresentationChange={(next) => patchWhy({ imagePresentation: next })}
+                    presentationSlotId={`iphone-why-${card.id}`}
+                    presentationPreset="card"
+                    defaultFit="contain"
+                    sectionBackground="#ffffff"
                     onImageChange={(url, alt) => patchWhy({ image: url, alt: alt ?? card.alt })}
                     onUploadFile={(f) =>
                       handleUpload(card.id, f, card.title, (url, alt) => patchWhy({ image: url, alt }))
@@ -862,7 +891,14 @@ export function IphonePageAdminEditor({
                     label="Essentials Photo"
                     imageUrl={card.image}
                     altText={card.alt}
+                    defaultUrl={defaultIphonePageConfig.essentialsSection.cards.find((d) => d.id === card.id)?.image}
                     uploading={uploadingKey === card.id}
+                    presentation={card.imagePresentation}
+                    onPresentationChange={(next) => patchEss({ imagePresentation: next })}
+                    presentationSlotId={`iphone-essential-${card.id}`}
+                    presentationPreset="editorial"
+                    defaultFit="contain"
+                    sectionBackground="#f5f5f7"
                     onImageChange={(url, alt) => patchEss({ image: url, alt: alt ?? card.alt })}
                     onUploadFile={(f) =>
                       handleUpload(card.id, f, card.title, (url, alt) => patchEss({ image: url, alt }))
@@ -903,7 +939,14 @@ export function IphonePageAdminEditor({
                     label="Pairing Photo"
                     imageUrl={item.image}
                     altText={item.alt}
+                    defaultUrl={defaultIphonePageConfig.ecosystemSection.items.find((d) => d.id === item.id)?.image}
                     uploading={uploadingKey === item.id}
+                    presentation={item.imagePresentation}
+                    onPresentationChange={(next) => patchEco({ imagePresentation: next })}
+                    presentationSlotId={`iphone-eco-${item.id}`}
+                    presentationPreset="editorial"
+                    defaultFit="contain"
+                    sectionBackground="#f5f5f7"
                     onImageChange={(url, alt) => patchEco({ image: url, alt: alt ?? item.alt })}
                     onUploadFile={(f) =>
                       handleUpload(item.id, f, item.title, (url, alt) => patchEco({ image: url, alt }))

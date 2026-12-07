@@ -21,7 +21,14 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { defaultMacPageConfig, defaultMacPageSections } from "../../cms/macPageDefaults";
+import {
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  type ImagePresentationPreset,
+} from "../../cms/imagePresentation";
 import type {
+  ImagePresentationConfig,
+  ImagePresentationFit,
   MacBenefitCard,
   MacChapterNavItem,
   MacEcosystemItem,
@@ -168,52 +175,107 @@ export function MacPageAdminEditor({
     currentUrl: string,
     currentAlt: string,
     onChange: (url: string, alt?: string) => void,
-    defaultUrl?: string
-  ) => (
-    <div className="space-y-2">
-      <div className="aspect-[16/10] bg-[#f5f5f7] rounded-xl border border-slate-200 flex items-center justify-center p-2 overflow-hidden">
-        {currentUrl ? (
-          <img src={currentUrl} alt={currentAlt} className="max-h-full max-w-full object-contain" />
-        ) : (
-          <span className="text-xs text-slate-400">No Image</span>
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <label className="flex-1 py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[0.7rem] flex items-center justify-center gap-1.5 cursor-pointer">
-          <Upload size={13} />
-          <span>{uploadingKey === key ? "Uploading..." : "Upload"}</span>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
-            className="hidden"
-            disabled={uploadingKey !== null}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleUploadImage(key, f, (url, alt) => onChange(url, alt));
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => onOpenMediaPicker((item) => onChange(item.url, item.alt || item.title))}
-          className="flex-1 py-1.5 px-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-amber-900 font-bold text-[0.7rem] flex items-center justify-center gap-1.5"
+    defaultUrl?: string,
+    presOpts?: {
+      slotId?: string;
+      presentation?: ImagePresentationConfig;
+      onPresentationChange?: (next: ImagePresentationConfig | undefined) => void;
+      preset?: ImagePresentationPreset;
+      defaultFit?: ImagePresentationFit;
+      sectionBackground?: string;
+      label?: string;
+    }
+  ) => {
+    const slotId = presOpts?.slotId || `mac-${key}`;
+    const thumbFrame = resolveImageFrameStyle(presOpts?.presentation, { isMobile: false });
+    const thumbImg = resolveImagePresentationStyle(presOpts?.presentation, {
+      isMobile: false,
+      defaultFit: presOpts?.defaultFit || "contain",
+    });
+    return (
+      <div className="space-y-2" data-testid={`cat-img-field-${slotId}`}>
+        <div
+          data-testid={`cat-img-preview-frame-${slotId}`}
+          className="aspect-[16/10] bg-[#f5f5f7] rounded-xl border border-slate-200 flex items-center justify-center p-2 overflow-hidden"
+          style={thumbFrame}
         >
-          <ImageIcon size={13} />
-          <span>Library</span>
-        </button>
-        {defaultUrl && currentUrl !== defaultUrl && (
+          {currentUrl ? (
+            <img
+              src={currentUrl}
+              alt={currentAlt}
+              data-testid={`cat-img-preview-${slotId}`}
+              className="max-h-full max-w-full object-contain"
+              style={thumbImg}
+            />
+          ) : (
+            <span className="text-xs text-slate-400">No Image</span>
+          )}
+        </div>
+        <input
+          type="text"
+          aria-label={`Image URL for ${slotId}`}
+          data-testid={`cat-img-url-${slotId}`}
+          value={currentUrl}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="/products/... or https://..."
+          className="admin-input w-full text-[11px]"
+        />
+        <div className="flex items-center gap-2">
+          <label
+            data-testid={`cat-img-upload-label-${slotId}`}
+            className="flex-1 py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[0.7rem] flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Upload size={13} />
+            <span>{uploadingKey === key ? "Uploading..." : "Upload"}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              data-testid={`cat-img-upload-${slotId}`}
+              className="hidden"
+              disabled={uploadingKey !== null}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleUploadImage(key, f, (url, alt) => onChange(url, alt));
+                e.target.value = "";
+              }}
+            />
+          </label>
           <button
             type="button"
-            onClick={() => onChange(defaultUrl)}
-            title="Reset to default studio asset"
-            className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
+            data-testid={`cat-img-library-${slotId}`}
+            onClick={() => onOpenMediaPicker((item) => onChange(item.url, item.alt || item.title))}
+            className="flex-1 py-1.5 px-2 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-amber-900 font-bold text-[0.7rem] flex items-center justify-center gap-1.5"
           >
-            <RotateCcw size={13} />
+            <ImageIcon size={13} />
+            <span>Library</span>
           </button>
+          {defaultUrl && currentUrl !== defaultUrl && (
+            <button
+              type="button"
+              data-testid={`cat-img-reset-${slotId}`}
+              onClick={() => onChange(defaultUrl)}
+              title="Reset to default studio asset"
+              className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
+            >
+              <RotateCcw size={13} />
+            </button>
+          )}
+        </div>
+        {presOpts?.onPresentationChange && (
+          <AdminImagePresentationControls
+            slotId={slotId}
+            imageUrl={currentUrl}
+            value={presOpts.presentation}
+            preset={presOpts.preset || "card"}
+            defaultFit={presOpts.defaultFit || "contain"}
+            sectionBackground={presOpts.sectionBackground || "#f5f5f7"}
+            label={presOpts.label || "Image Scale, Framing & Background"}
+            onChange={presOpts.onPresentationChange}
+          />
         )}
       </div>
-    </div>
-  );
+    );
+  };
 
   const editingCustomSection = sections.find((s) => s.id === editingCustomSectionId) || null;
 
@@ -581,7 +643,23 @@ export function MacPageAdminEditor({
                             ? { ...s, desktopImage: url, mobileImage: url, imageAlt: alt || s.imageAlt }
                             : s
                         ),
-                      }))
+                      })),
+                    undefined,
+                    {
+                      slotId: `mac-custom-${editingCustomSection.id}`,
+                      presentation: editingCustomSection.imagePresentation,
+                      preset: "banner",
+                      defaultFit: "contain",
+                      sectionBackground: editingCustomSection.backgroundColor || "#ffffff",
+                      label: "Custom Section Image Scale, Framing & Background",
+                      onPresentationChange: (nextPres) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          sections: sections.map((s) =>
+                            s.id === editingCustomSection.id ? { ...s, imagePresentation: nextPres } : s
+                          ),
+                        })),
+                    }
                   )}
                   <div>
                     <label className="text-xs font-bold text-slate-600 block mb-1">
@@ -701,7 +779,7 @@ export function MacPageAdminEditor({
                 <Plus size={13} /> Add Icon
               </button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {config.chapterNavItems.map((item, idx) => (
                 <div key={item.id} className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
@@ -740,7 +818,22 @@ export function MacPageAdminEditor({
                           i === idx ? { ...c, image: url, alt: alt || c.alt } : c
                         ),
                       })),
-                    defaultMacPageConfig.chapterNavItems[idx]?.image
+                    defaultMacPageConfig.chapterNavItems[idx]?.image,
+                    {
+                      slotId: `mac-chapter-${item.id}`,
+                      presentation: item.imagePresentation,
+                      preset: "card",
+                      defaultFit: "contain",
+                      sectionBackground: "#ffffff",
+                      label: "Chapter Icon Scale, Framing & Background",
+                      onPresentationChange: (nextPres) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          chapterNavItems: prev.chapterNavItems.map((c, i) =>
+                            i === idx ? { ...c, imagePresentation: nextPres } : c
+                          ),
+                        })),
+                    }
                   )}
                   <input
                     className="admin-input w-full text-xs"
@@ -904,28 +997,26 @@ export function MacPageAdminEditor({
                         ),
                       },
                     })),
-                  defaultMacPageConfig.lineupSection.cards[idx]?.image
-                )}
-
-                <AdminImagePresentationControls
-                  slotId={`mac-lineup-${card.id}`}
-                  imageUrl={card.image}
-                  value={card.imagePresentation}
-                  preset="card"
-                  defaultFit="contain"
-                  label="Lineup Image Scale & Fit"
-                  onChange={(nextPres) =>
-                    setConfig((prev) => ({
-                      ...prev,
-                      lineupSection: {
-                        ...prev.lineupSection,
-                        cards: prev.lineupSection.cards.map((c, i) =>
-                          i === idx ? { ...c, imagePresentation: nextPres } : c
-                        ),
-                      },
-                    }))
+                  defaultMacPageConfig.lineupSection.cards[idx]?.image,
+                  {
+                    slotId: `mac-lineup-${card.id}`,
+                    presentation: card.imagePresentation,
+                    preset: "card",
+                    defaultFit: "contain",
+                    sectionBackground: "#f5f5f7",
+                    label: "Lineup Image Scale, Framing & Background",
+                    onPresentationChange: (nextPres) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        lineupSection: {
+                          ...prev.lineupSection,
+                          cards: prev.lineupSection.cards.map((c, i) =>
+                            i === idx ? { ...c, imagePresentation: nextPres } : c
+                          ),
+                        },
+                      })),
                   }
-                />
+                )}
 
                 <div className="space-y-2">
                   <select
@@ -1171,7 +1262,25 @@ export function MacPageAdminEditor({
                         ),
                       },
                     })),
-                  defaultMacPageConfig.whyShopSection.cards[idx]?.image
+                  defaultMacPageConfig.whyShopSection.cards[idx]?.image,
+                  {
+                    slotId: `mac-why-${card.id}`,
+                    presentation: card.imagePresentation,
+                    preset: "card",
+                    defaultFit: "contain",
+                    sectionBackground: "#ffffff",
+                    label: "Benefit Image Scale, Framing & Background",
+                    onPresentationChange: (nextPres) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        whyShopSection: {
+                          ...prev.whyShopSection,
+                          cards: prev.whyShopSection.cards.map((c, i) =>
+                            i === idx ? { ...c, imagePresentation: nextPres } : c
+                          ),
+                        },
+                      })),
+                  }
                 )}
                 <input
                   className="admin-input w-full text-xs"
@@ -1307,7 +1416,20 @@ export function MacPageAdminEditor({
                     ...prev,
                     helpMeChoose: { ...prev.helpMeChoose, image: url, alt: alt || prev.helpMeChoose.alt },
                   })),
-                defaultMacPageConfig.helpMeChoose.image
+                defaultMacPageConfig.helpMeChoose.image,
+                {
+                  slotId: "mac-help-me-choose",
+                  presentation: config.helpMeChoose.imagePresentation,
+                  preset: "banner",
+                  defaultFit: "contain",
+                  sectionBackground: "#f5f5f7",
+                  label: "Banner Image Scale, Framing & Background",
+                  onPresentationChange: (nextPres) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      helpMeChoose: { ...prev.helpMeChoose, imagePresentation: nextPres },
+                    })),
+                }
               )}
             </div>
           </div>
@@ -1353,7 +1475,25 @@ export function MacPageAdminEditor({
                               ),
                             },
                           })),
-                        defSec.cards[idx]?.image
+                        defSec.cards[idx]?.image,
+                        {
+                          slotId: `mac-${block.key}-${card.id}`,
+                          presentation: card.imagePresentation,
+                          preset: "editorial",
+                          defaultFit: "contain",
+                          sectionBackground: "#f5f5f7",
+                          label: "Promo Card Image Scale, Framing & Background",
+                          onPresentationChange: (nextPres) =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              [block.key]: {
+                                ...prev[block.key],
+                                cards: prev[block.key].cards.map((c, i) =>
+                                  i === idx ? { ...c, imagePresentation: nextPres } : c
+                                ),
+                              },
+                            })),
+                        }
                       )}
                       <input
                         className="admin-input w-full text-xs font-bold"
@@ -1473,7 +1613,25 @@ export function MacPageAdminEditor({
                         ),
                       },
                     })),
-                  defaultMacPageConfig.ecosystemSection.items[idx]?.image
+                  defaultMacPageConfig.ecosystemSection.items[idx]?.image,
+                  {
+                    slotId: `mac-eco-${item.id}`,
+                    presentation: item.imagePresentation,
+                    preset: "editorial",
+                    defaultFit: "contain",
+                    sectionBackground: "#f5f5f7",
+                    label: "Ecosystem Image Scale, Framing & Background",
+                    onPresentationChange: (nextPres) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        ecosystemSection: {
+                          ...prev.ecosystemSection,
+                          items: prev.ecosystemSection.items.map((it, i) =>
+                            i === idx ? { ...it, imagePresentation: nextPres } : it
+                          ),
+                        },
+                      })),
+                  }
                 )}
                 <input
                   className="admin-input w-full text-xs font-bold"
