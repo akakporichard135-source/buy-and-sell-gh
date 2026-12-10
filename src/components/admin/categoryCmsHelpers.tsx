@@ -13,10 +13,12 @@ import {
 import type { ReactNode } from "react";
 import type { ImagePresentationConfig, ImagePresentationFit, MediaItem } from "../../cms/types";
 import {
+  getEffectiveFrameBackgroundForViewport,
   PreviewViewportProvider,
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
+  sectionSurfaceToCssStyle,
   type ImagePresentationPreset,
 } from "../../cms/imagePresentation";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
@@ -251,7 +253,12 @@ export function ImageFieldControl({
       .replace(/^-|-$/g, "") ||
     "image-slot";
   const effectiveThumbUrl = resolveEffectiveImageUrl(imageUrl, presentation);
-  const thumbFrameStyle = resolveImageFrameStyle(presentation, { isMobile: false });
+  const effThumbBg = getEffectiveFrameBackgroundForViewport(presentation, false);
+  const thumbStageStyle = sectionSurfaceToCssStyle(sectionBackground);
+  const thumbFrameStyle = resolveImageFrameStyle(presentation, {
+    isMobile: false,
+    clearContainerTintOnInherit: true,
+  });
   const thumbImgStyle = resolveImagePresentationStyle(presentation, {
     isMobile: false,
     defaultFit,
@@ -270,21 +277,33 @@ export function ImageFieldControl({
       </div>
       <div className="flex items-center gap-2.5">
         <div
-          data-testid={`cat-img-preview-frame-${safeSlotId}`}
-          className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden p-1"
-          style={thumbFrameStyle}
+          data-testid={`cat-img-preview-stage-${safeSlotId}`}
+          className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 overflow-hidden"
+          style={thumbStageStyle}
         >
-          {effectiveThumbUrl ? (
-            <img
-              src={effectiveThumbUrl}
-              alt={altText || label}
-              data-testid={`cat-img-preview-${safeSlotId}`}
-              className="max-h-full max-w-full object-contain"
-              style={thumbImgStyle}
-            />
-          ) : (
-            <ImageIcon size={18} className="text-slate-300" />
-          )}
+          <div
+            data-testid={`cat-img-preview-frame-${safeSlotId}`}
+            data-bg-mode={effThumbBg.mode}
+            className="h-full w-full flex items-center justify-center overflow-hidden p-1"
+            style={thumbFrameStyle}
+          >
+            {effectiveThumbUrl ? (
+              <img
+                src={effectiveThumbUrl}
+                alt={altText || label}
+                data-testid={`cat-img-preview-${safeSlotId}`}
+                className="max-h-full max-w-full object-contain"
+                style={{
+                  ...(thumbImgStyle || {}),
+                  ...(thumbImgStyle?.maxHeight
+                    ? { maxHeight: `min(100%, ${thumbImgStyle.maxHeight})` }
+                    : {}),
+                }}
+              />
+            ) : (
+              <ImageIcon size={18} className="text-slate-400/70" />
+            )}
+          </div>
         </div>
         <div className="flex-1 min-w-0 space-y-1.5">
           <input

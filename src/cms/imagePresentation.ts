@@ -438,6 +438,51 @@ export function resolveEffectiveImageUrl(
   return processed;
 }
 
+/**
+ * Preserves ALL user-configured presentation, frame background, padding, frame position,
+ * scale, offset, dimensions, objectFit, aspectRatio, and mobile overrides when an admin
+ * replaces an image file, while clearing ONLY stale asset-specific cutout/detected-backdrop
+ * metadata from the previous image so the newly uploaded image (e.g. a transparent PNG)
+ * never inherits a wrong cutout URL or blend hint.
+ */
+export function preservePresentationOnImageReplace(
+  prev?: ImagePresentationConfig | null,
+  nextImageUrl?: string | null
+): ImagePresentationConfig | undefined {
+  if (!prev || typeof prev !== "object") return prev ?? undefined;
+  const nextTrimmed = (nextImageUrl || "").trim();
+  const prevOrig = sanitizeSafeMediaUrl(prev.originalImageUrl);
+  const prevProcessed = sanitizeSafeMediaUrl(prev.processedImageUrl);
+  const isSameCutoutAsset =
+    Boolean(nextTrimmed) &&
+    ((prevOrig && prevOrig === nextTrimmed) || (prevProcessed && prevProcessed === nextTrimmed));
+  if (isSameCutoutAsset) return prev;
+
+  const cleaned: ImagePresentationConfig = { ...prev };
+  delete cleaned.processedImageUrl;
+  delete cleaned.originalImageUrl;
+  delete cleaned.cutoutTolerance;
+  delete cleaned.cutoutEdgeSoftness;
+  delete cleaned.preserveContactShadow;
+  delete cleaned.detectedBackdropHex;
+  if (cleaned.backdropBlend === "cutout") {
+    delete cleaned.backdropBlend;
+  }
+  return sanitizeImagePresentationForStorage(cleaned);
+}
+
+/**
+ * Converts a CSS section surface string (HEX, rgb(), or CSS gradient) into a safe
+ * CSSProperties background object for Admin preview stages.
+ */
+export function sectionSurfaceToCssStyle(sectionBackground?: string): CSSProperties {
+  const parsed = parseSectionBackgroundCss(sectionBackground);
+  if (parsed.kind === "gradient") {
+    return { backgroundColor: "transparent", backgroundImage: parsed.cssValue };
+  }
+  return { backgroundColor: parsed.cssValue, backgroundImage: "none" };
+}
+
 export function hasActiveImageCutout(
   raw?: ImagePresentationConfig | NormalizedImagePresentation | null,
   currentSourceUrl?: string | null
@@ -733,34 +778,32 @@ export function resolveEffectiveSurfaceBehindImage(
  * Computes non-destructive CSS styles for an image's immediate frame container (background,
  * padding, and alignment). Strictly independent from the parent website section background.
  * Returns `baseStyle` untouched when backgroundMode === "inherit" and no padding/position is set,
- * unless `clearContainerTintOnInherit` is enabled alongside active backdrop matching.
+ * unless `clearContainerTintOnInherit` is enabled (which clears residual inner wrapper tints
+ * so transparent PNGs naturally inherit the surrounding section background).
  */
 export function resolveImageFrameStyle(
   raw?: ImagePresentationConfig | null,
   options?: {
     isMobile?: boolean;
     baseStyle?: CSSProperties;
-    /** When true, explicitly sets transparent background in inherit mode if backdrop matching/cutout is active (clears unwanted inner grey boxes). */
+    /** When true, explicitly sets transparent background in inherit mode so residual wrapper tints never block section background inheritance. */
     clearContainerTintOnInherit?: boolean;
   }
 ): CSSProperties | undefined {
   const baseStyle = options?.baseStyle;
-  if (!raw) return baseStyle;
-
   const eff = getEffectiveFrameBackgroundForViewport(raw, Boolean(options?.isMobile));
   const hasCustomMode = eff.mode !== "inherit";
   const hasCustomPadding = eff.paddingPx !== undefined;
   const hasCustomPosition = eff.framePosition !== "center";
   const shouldClearTint =
-    Boolean(options?.clearContainerTintOnInherit) &&
-    eff.mode === "inherit" &&
-    hasCustomImageBackdropMatching(raw);
+    Boolean(options?.clearContainerTintOnInherit) && eff.mode === "inherit";
 
   if (!hasCustomMode && !hasCustomPadding && !hasCustomPosition && !shouldClearTint) {
     return baseStyle;
   }
 
   const style: CSSProperties = { ...(baseStyle || {}) };
+  let hasOpaqueCustomFrame = false;
 
   if (shouldClearTint) {
     style.backgroundColor = "transparent";
@@ -769,9 +812,11 @@ export function resolveImageFrameStyle(
     const def = WEBSITE_THEME_BACKGROUNDS[eff.themeBackground] || WEBSITE_THEME_BACKGROUNDS["store-light"];
     style.backgroundColor = def.hex;
     style.backgroundImage = "none";
+    hasOpaqueCustomFrame = true;
   } else if (eff.mode === "white") {
     style.backgroundColor = "#ffffff";
     style.backgroundImage = "none";
+    hasOpaqueCustomFrame = true;
   } else if (eff.mode === "transparent") {
     style.backgroundColor = "transparent";
     style.backgroundImage = "none";
@@ -780,13 +825,19 @@ export function resolveImageFrameStyle(
     if (validHex) {
       style.backgroundColor = validHex;
       style.backgroundImage = "none";
+      hasOpaqueCustomFrame = true;
     }
   } else if (eff.mode === "gradient") {
     const validGrad = sanitizeCssGradient(eff.backgroundGradient);
     if (validGrad) {
       style.backgroundColor = "transparent";
       style.backgroundImage = validGrad;
+      hasOpaqueCustomFrame = true;
     }
+  }
+
+  if (hasOpaqueCustomFrame) {
+    style.overflow = "hidden";
   }
 
   if (hasCustomPadding && eff.paddingPx !== undefined) {
@@ -806,22 +857,27 @@ export function resolveImageFrameStyle(
 
 /**
  * Computes safe mix-blend-mode for an image based on explicit backdropBlend, active cutout,
- * and effective surface luminance so page CSS `mix-blend-mode: multiply` never turns
- * products black on dark custom frames or ruins transparent cutouts.
+ * frame background mode, and effective surface luminance so page CSS `mix-blend-mode: multiply`
+ * never turns products black on dark sections/frames or color-tints transparent PNGs.
  */
 export function resolveImageMixBlendMode(
   raw?: ImagePresentationConfig | NormalizedImagePresentation | null,
   options?: { isMobile?: boolean; sectionBackground?: string }
 ): CSSProperties["mixBlendMode"] | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
+  const surface = resolveEffectiveSurfaceBehindImage(raw, options);
+  if (!raw || typeof raw !== "object") {
+    // On dark sections (e.g. black #000000 hero), ensure any stylesheet `mix-blend-mode: multiply`
+    // can never make a product invisible.
+    return surface.isDark ? "normal" : undefined;
+  }
   const n = normalizeImagePresentation(raw);
-  const surface = resolveEffectiveSurfaceBehindImage(n, options);
+  const eff = getEffectiveFrameBackgroundForViewport(n, Boolean(options?.isMobile));
 
   if (n.backdropBlend === "cutout" || n.backdropBlend === "none") {
     return "normal";
   }
   if (n.backdropBlend === "multiply") {
-    // Prevent invisible product if user switched frame to dark while multiply was selected
+    // Prevent invisible product if user switched frame/section to dark while multiply was selected
     return surface.isDark ? "normal" : "multiply";
   }
   if (n.backdropBlend === "screen") {
@@ -838,9 +894,16 @@ export function resolveImageMixBlendMode(
     }
     return "normal";
   }
-  // Even without explicit backdropBlend, protect against page CSS `mix-blend-mode: multiply`
-  // turning images black when an admin selects a dark custom/theme/gradient frame!
-  if (surface.isExplicitCustomFrame && surface.isDark) {
+  // Protect transparent PNGs and non-white custom/gradient/theme/dark frames from stylesheet
+  // `mix-blend-mode: multiply`, which would otherwise turn products black on dark surfaces
+  // or tint white/silver highlights into custom/gradient frame colours.
+  if (
+    surface.isDark ||
+    eff.mode === "transparent" ||
+    eff.mode === "custom" ||
+    eff.mode === "gradient" ||
+    (eff.mode === "theme" && eff.themeBackground !== "page-white")
+  ) {
     return "normal";
   }
   return undefined;
@@ -848,7 +911,7 @@ export function resolveImageMixBlendMode(
 
 /**
  * Computes aspect-ratio-safe CSS inline styles for any CMS-managed image element.
- * Returns `baseStyle` untouched when default so existing public images render identically.
+ * Returns `baseStyle` untouched when default on light surfaces so existing public images render identically.
  */
 export function resolveImagePresentationStyle(
   raw?: ImagePresentationConfig | null,
@@ -861,16 +924,20 @@ export function resolveImagePresentationStyle(
   }
 ): CSSProperties | undefined {
   const baseStyle = options?.baseStyle;
-  if (!raw || !hasCustomImagePresentation(raw, "any")) {
-    return baseStyle;
-  }
-  const n = normalizeImagePresentation(raw);
   const isMobile = Boolean(options?.isMobile);
-  const effFrame = getEffectiveFrameBackgroundForViewport(n, isMobile);
-  const resolvedBlend = resolveImageMixBlendMode(n, {
+  const resolvedBlend = resolveImageMixBlendMode(raw, {
     isMobile,
     sectionBackground: options?.sectionBackground,
   });
+
+  if (!raw || !hasCustomImagePresentation(raw, "any")) {
+    if (resolvedBlend) {
+      return { ...(baseStyle || {}), mixBlendMode: resolvedBlend };
+    }
+    return baseStyle;
+  }
+  const n = normalizeImagePresentation(raw);
+  const effFrame = getEffectiveFrameBackgroundForViewport(n, isMobile);
 
   const scale = isMobile ? n.mobileScale : n.desktopScale;
   const offsetX = isMobile ? n.mobileOffsetX : n.desktopOffsetX;
@@ -906,14 +973,41 @@ export function resolveImagePresentationStyle(
     style.objectFit = effectiveFit;
   }
 
+  // When explicit Object Fit: Cover is selected, ensure the <img> fills its frame box so
+  // CSS `object-fit: cover` and cover `object-position` pan visibly rather than staying auto-height.
+  if (n.objectFit === "cover") {
+    style.width = widthPct !== undefined ? `${widthPct}%` : "100%";
+    style.height = maxHeightPx !== undefined ? `${maxHeightPx}px` : "100%";
+  }
+
   if (effFrame.framePosition !== "center") {
     const align = resolveImageFrameAlignment(effFrame.framePosition);
     style.objectPosition = align.objectPosition;
+    // Override any stylesheet `margin-inline: auto` that would otherwise lock flex children to center
+    if (
+      effFrame.framePosition === "left" ||
+      effFrame.framePosition === "top-left" ||
+      effFrame.framePosition === "bottom-left"
+    ) {
+      style.marginLeft = 0;
+      style.marginRight = "auto";
+    } else if (
+      effFrame.framePosition === "right" ||
+      effFrame.framePosition === "top-right" ||
+      effFrame.framePosition === "bottom-right"
+    ) {
+      style.marginLeft = "auto";
+      style.marginRight = 0;
+    }
   }
 
   if (widthPct !== undefined) {
     style.width = `${widthPct}%`;
-    if (effFrame.framePosition === "center" || effFrame.framePosition === "top" || effFrame.framePosition === "bottom") {
+    if (
+      effFrame.framePosition === "center" ||
+      effFrame.framePosition === "top" ||
+      effFrame.framePosition === "bottom"
+    ) {
       style.marginInline = "auto";
     }
   }

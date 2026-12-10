@@ -317,14 +317,23 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
     assert.equal(proc.isDarkCssSurface("linear-gradient(180deg, #bfe2f7 0%, #e9f5fc 100%)"), false);
     assert.equal(proc.isDarkCssSurface("linear-gradient(180deg, #f3e8eb 0%, #fbf7f8 100%)"), false);
 
-    // Clear container tint on inherit mode when active cutout / backdrop matching is enabled
+    // Clear container tint on inherit mode (even for unmodified transparent PNG uploads!)
+    const clearDefaultInherit = pres.resolveImageFrameStyle(undefined, {
+      isMobile: false,
+      clearContainerTintOnInherit: true,
+    });
     assert.equal(
-      pres.resolveImageFrameStyle(undefined, {
-        isMobile: false,
-        clearContainerTintOnInherit: true,
-      }),
+      clearDefaultInherit?.backgroundColor,
+      "transparent",
+      "clearContainerTintOnInherit clears residual wrapper tint even when presentation is default/undefined"
+    );
+    assert.equal(clearDefaultInherit?.backgroundImage, "none");
+
+    // Without clearContainerTintOnInherit, untouched default image leaves existing wrapper styles unmodified
+    assert.equal(
+      pres.resolveImageFrameStyle(undefined, { isMobile: false }),
       undefined,
-      "Untouched default image leaves existing wrapper styles unmodified"
+      "Untouched default image without clearContainerTintOnInherit leaves wrapper styles unmodified"
     );
     const clearStyle = pres.resolveImageFrameStyle(
       {
@@ -652,6 +661,210 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
     assert.ok(repoSrc.includes("verifyDept"), "saveStorefrontContent verifies published readback");
     assert.ok(repoSrc.includes("verifyPage"), "savePageContent verifies published readback");
     assert.ok(repoSrc.includes("verifyPromoPres"), "savePromotionPresentations verifies published readback");
+
+    // =========================================================================
+    // 10b. Transparent PNG inheritance across Black, White, Custom-Colour sections,
+    //      iPhone 18 Pro hero workflow, all 10 Admin controls, image replacement & PNG MIME
+    // =========================================================================
+    {
+      // Scenario 1: Transparent PNG on Black (#000000) section — iPhone 18 Pro hero
+      const blackInheritFrame = pres.resolveImageFrameStyle(
+        { backgroundMode: "inherit" },
+        { isMobile: false, clearContainerTintOnInherit: true }
+      );
+      assert.equal(blackInheritFrame?.backgroundColor, "transparent", "Black hero Inherit clears frame fill");
+      assert.equal(blackInheritFrame?.backgroundImage, "none");
+      const blackInheritImg = pres.resolveImagePresentationStyle(
+        { backgroundMode: "inherit" },
+        { isMobile: false, defaultFit: "contain", sectionBackground: "#000000" }
+      );
+      assert.equal(blackInheritImg?.mixBlendMode, "normal", "Black hero prevents multiply from hiding transparent PNG");
+
+      const blackTransparentFrame = pres.resolveImageFrameStyle(
+        { backgroundMode: "transparent", desktopScale: 118, desktopOffsetX: -5, desktopOffsetY: -8 },
+        { isMobile: false, clearContainerTintOnInherit: true }
+      );
+      assert.equal(blackTransparentFrame?.backgroundColor, "transparent");
+      assert.equal(blackTransparentFrame?.backgroundImage, "none");
+      const blackTransparentImg = pres.resolveImagePresentationStyle(
+        { backgroundMode: "transparent", desktopScale: 118, desktopOffsetX: -5, desktopOffsetY: -8 },
+        { isMobile: false, defaultFit: "contain", sectionBackground: "#000000" }
+      );
+      assert.equal(blackTransparentImg?.mixBlendMode, "normal");
+      assert.ok(String(blackTransparentImg?.transform || "").includes("scale(1.18)"));
+      assert.ok(String(blackTransparentImg?.transform || "").includes("translate3d(-5%, -8%, 0)"));
+
+      // Scenario 2: Transparent PNG on White (#ffffff) section — independent frame control
+      assert.equal(
+        pres.resolveImageFrameStyle({ backgroundMode: "transparent" }, { isMobile: false })?.backgroundColor,
+        "transparent"
+      );
+      assert.equal(
+        pres.resolveImageMixBlendMode({ backgroundMode: "transparent" }, { isMobile: false, sectionBackground: "#ffffff" }),
+        "normal",
+        "Transparent mode forces normal blend even on white section"
+      );
+      const whiteSectionCustomFrame = pres.resolveImageFrameStyle(
+        { backgroundMode: "custom", backgroundColor: "#0f172a", backgroundPaddingPx: 16 },
+        { isMobile: false }
+      );
+      assert.equal(whiteSectionCustomFrame?.backgroundColor, "#0f172a", "Custom frame independent of white section");
+      assert.equal(whiteSectionCustomFrame?.padding, "16px");
+      assert.equal(whiteSectionCustomFrame?.overflow, "hidden");
+
+      // Scenario 3: Transparent PNG on Custom-Colour section (#d8a72d gold / #1e3a8a blue / #e6f0fb light blue)
+      assert.equal(
+        pres.resolveImageMixBlendMode(
+          { backgroundMode: "transparent" },
+          { isMobile: false, sectionBackground: "#d8a72d" }
+        ),
+        "normal",
+        "Transparent PNG on custom gold section is never tinted by CSS multiply"
+      );
+      assert.equal(
+        pres.resolveImageMixBlendMode(
+          { backgroundMode: "custom", backgroundColor: "#dbeafe" },
+          { isMobile: false, sectionBackground: "#ffffff" }
+        ),
+        "normal",
+        "Transparent PNG inside custom light-blue frame is never tinted by CSS multiply"
+      );
+      assert.equal(
+        pres.resolveImageMixBlendMode(
+          { backgroundMode: "gradient", backgroundGradient: "linear-gradient(135deg, #fbf8ef 0%, #f3e7c4 100%)" },
+          { isMobile: false, sectionBackground: "#ffffff" }
+        ),
+        "normal",
+        "Transparent PNG inside gradient frame is never tinted by CSS multiply"
+      );
+      assert.equal(
+        pres.resolveImageMixBlendMode(
+          { backgroundMode: "theme", themeBackground: "warm-cream" },
+          { isMobile: false, sectionBackground: "#ffffff" }
+        ),
+        "normal",
+        "Transparent PNG inside tinted website theme frame is never tinted by CSS multiply"
+      );
+
+      // All 10 controls: Object Fit (cover / contain / natural) & Image Frame Position (margin-inline override)
+      const coverStyle = pres.resolveImagePresentationStyle(
+        { objectFit: "cover", desktopOffsetX: 10, desktopOffsetY: -10, desktopScale: 110 },
+        { isMobile: false, defaultFit: "contain", sectionBackground: "#000000" }
+      );
+      assert.equal(coverStyle?.objectFit, "cover");
+      assert.equal(coverStyle?.width, "100%");
+      assert.equal(coverStyle?.height, "100%");
+      assert.equal(coverStyle?.objectPosition, "60% 40%");
+
+      const leftPosStyle = pres.resolveImagePresentationStyle(
+        { framePosition: "bottom-left", desktopWidthPct: 75 },
+        { isMobile: false, defaultFit: "contain", sectionBackground: "#000000" }
+      );
+      assert.equal(leftPosStyle?.marginLeft, 0);
+      assert.equal(leftPosStyle?.marginRight, "auto");
+      assert.equal(leftPosStyle?.objectPosition, "left bottom");
+
+      const rightPosStyle = pres.resolveImagePresentationStyle(
+        { framePosition: "top-right", desktopWidthPct: 75 },
+        { isMobile: false, defaultFit: "contain", sectionBackground: "#000000" }
+      );
+      assert.equal(rightPosStyle?.marginLeft, "auto");
+      assert.equal(rightPosStyle?.marginRight, 0);
+      assert.equal(rightPosStyle?.objectPosition, "right top");
+
+      const naturalStyle = pres.resolveImagePresentationStyle(
+        { objectFit: "natural" },
+        { isMobile: false, defaultFit: "contain", sectionBackground: "#000000" }
+      );
+      assert.equal(naturalStyle?.objectFit, "none");
+
+      // Settings survive image replacement while stale cutout/backdrop metadata from old asset is cleared
+      const replacedPres = pres.preservePresentationOnImageReplace(
+        {
+          backgroundMode: "transparent",
+          backgroundPaddingPx: 12,
+          framePosition: "bottom",
+          desktopScale: 115,
+          desktopOffsetX: 4,
+          desktopOffsetY: -6,
+          mobileBackgroundMode: "inherit",
+          mobileScale: 105,
+          objectFit: "contain",
+          backdropBlend: "cutout",
+          originalImageUrl: "https://example.com/old-opaque.jpg",
+          processedImageUrl: "https://example.com/old-cutout.png",
+          detectedBackdropHex: "#ffffff",
+        },
+        "https://example.com/new-iphone-18-pro-transparent.png"
+      );
+      assert.equal(replacedPres?.backgroundMode, "transparent", "backgroundMode survives image replacement");
+      assert.equal(replacedPres?.backgroundPaddingPx, 12, "padding survives image replacement");
+      assert.equal(replacedPres?.framePosition, "bottom", "framePosition survives image replacement");
+      assert.equal(replacedPres?.desktopScale, 115, "desktopScale survives image replacement");
+      assert.equal(replacedPres?.desktopOffsetX, 4, "desktopOffsetX survives image replacement");
+      assert.equal(replacedPres?.desktopOffsetY, -6, "desktopOffsetY survives image replacement");
+      assert.equal(replacedPres?.mobileBackgroundMode, "inherit", "mobileBackgroundMode survives image replacement");
+      assert.equal(replacedPres?.mobileScale, 105, "mobileScale survives image replacement");
+      assert.equal(replacedPres?.objectFit, "contain", "objectFit survives image replacement");
+      assert.equal(replacedPres?.processedImageUrl, undefined, "Stale cutout URL cleared on replacement");
+      assert.equal(replacedPres?.originalImageUrl, undefined, "Stale original URL cleared on replacement");
+      assert.equal(replacedPres?.detectedBackdropHex, undefined, "Stale detected hex cleared on replacement");
+      assert.equal(replacedPres?.backdropBlend, undefined, "Stale cutout blend cleared on replacement");
+
+      // PNG binary signature detection preserves image/png even when file.type is empty
+      const pngMagic = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
+      const pngFileNoType = new File([pngMagic], "iphone-18-pro-transparent.png", { type: "" });
+      const detectedPngMime = await cmsRepo.detectVerifiedImageMime(pngFileNoType);
+      assert.equal(detectedPngMime, "image/png", "PNG magic bytes always resolve to image/png even with empty file.type");
+
+      // iPhone 18 Pro hero draft & publish persistence round-trip leaves Slide #2 untouched
+      const mergedIphone = cmsRepo.mergeIphonePageWithDefaults({
+        iphoneDesignVersion: 1,
+        heroGallery: {
+          autoplayMs: 6500,
+          slides: [
+            {
+              id: "hero-slide-iphone-18-pro",
+              tabLabel: "iPhone 18 Pro",
+              theme: "dark",
+              eyebrow: "New Flagship",
+              title: "iPhone 18 Pro",
+              subtitle: "Pro further.",
+              image: "https://example.com/iphone-18-pro-transparent.png",
+              alt: "iPhone 18 Pro transparent",
+              buyLabel: "Buy",
+              buyTo: "/shop/buy-iphone/iphone-18-pro",
+              learnMoreLabel: "Learn more",
+              learnMoreTo: "/iphone/iphone-18-pro",
+              visible: true,
+              order: 0,
+              imagePresentation: replacedPres,
+            },
+            {
+              id: "hero-slide-iphone-duo",
+              tabLabel: "iPhone Duo",
+              theme: "light",
+              eyebrow: "New Foldable",
+              title: "iPhone Duo",
+              subtitle: "Hello, hello.",
+              image: "/products/iphone-redesign/hero-iphone-duo.webp",
+              alt: "iPhone Duo",
+              buyLabel: "Buy",
+              buyTo: "/shop/buy-iphone/iphone-duo",
+              learnMoreLabel: "Learn more",
+              learnMoreTo: "/iphone/iphone-duo",
+              visible: true,
+              order: 1,
+              imagePresentation: { backgroundMode: "white" },
+            },
+          ],
+        },
+      });
+      assert.equal(mergedIphone.heroGallery.slides[0].imagePresentation?.backgroundMode, "transparent");
+      assert.equal(mergedIphone.heroGallery.slides[0].imagePresentation?.desktopScale, 115);
+      assert.equal(mergedIphone.heroGallery.slides[0].imagePresentation?.mobileBackgroundMode, "inherit");
+      assert.equal(mergedIphone.heroGallery.slides[1].imagePresentation?.backgroundMode, "white", "Other slides remain untouched");
+    }
 
     // Non-regression: iPhone Duo homepage cinematic video remains intact
     const homeDefaultsSrc = await readFile(path.join(projectRoot, "src/cms/defaultCmsData.ts"), "utf8");

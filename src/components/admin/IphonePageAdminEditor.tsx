@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { preservePresentationOnImageReplace } from "../../cms/imagePresentation";
 import { defaultIphonePageConfig } from "../../cms/iphonePageDefaults";
 import type {
   IphoneBenefitCard,
@@ -303,7 +304,14 @@ export function IphonePageAdminEditor({
                         onImageChange={(url, alt) =>
                           updateSections(
                             config.sections.map((s, i) =>
-                              i === idx ? { ...s, desktopImage: url, imageAlt: alt ?? s.imageAlt } : s
+                              i === idx
+                                ? {
+                                    ...s,
+                                    desktopImage: url,
+                                    imageAlt: alt ?? s.imageAlt,
+                                    imagePresentation: preservePresentationOnImageReplace(s.imagePresentation, url),
+                                  }
+                                : s
                             )
                           )
                         }
@@ -311,7 +319,14 @@ export function IphonePageAdminEditor({
                           handleUpload(sec.id, f, sec.heading, (url, alt) =>
                             updateSections(
                               config.sections.map((s, i) =>
-                                i === idx ? { ...s, desktopImage: url, imageAlt: alt } : s
+                                i === idx
+                                  ? {
+                                      ...s,
+                                      desktopImage: url,
+                                      imageAlt: alt,
+                                      imagePresentation: preservePresentationOnImageReplace(s.imagePresentation, url),
+                                    }
+                                  : s
                               )
                             )
                           )
@@ -481,9 +496,21 @@ export function IphonePageAdminEditor({
                     altText={slide.alt}
                     defaultUrl={defaultIphonePageConfig.heroGallery.slides.find((d) => d.id === slide.id)?.image}
                     uploading={uploadingKey === slide.id}
-                    onImageChange={(url, alt) => patchSlide({ image: url, alt: alt ?? slide.alt })}
+                    onImageChange={(url, alt) =>
+                      patchSlide({
+                        image: url,
+                        alt: alt ?? slide.alt,
+                        imagePresentation: preservePresentationOnImageReplace(slide.imagePresentation, url),
+                      })
+                    }
                     onUploadFile={(f) =>
-                      handleUpload(slide.id, f, slide.title, (url, alt) => patchSlide({ image: url, alt }))
+                      handleUpload(slide.id, f, slide.title, (url, alt) =>
+                        patchSlide({
+                          image: url,
+                          alt,
+                          imagePresentation: preservePresentationOnImageReplace(slide.imagePresentation, url),
+                        })
+                      )
                     }
                     onPickLibrary={onOpenMediaPicker}
                     presentation={slide.imagePresentation}
@@ -551,9 +578,21 @@ export function IphonePageAdminEditor({
                       presentationPreset="card"
                       defaultFit="contain"
                       sectionBackground="#ffffff"
-                      onImageChange={(url, alt) => patchNav({ image: url, alt: alt ?? item.alt })}
+                      onImageChange={(url, alt) =>
+                        patchNav({
+                          image: url,
+                          alt: alt ?? item.alt,
+                          imagePresentation: preservePresentationOnImageReplace(item.imagePresentation, url),
+                        })
+                      }
                       onUploadFile={(f) =>
-                        handleUpload(item.id, f, item.label, (url, alt) => patchNav({ image: url, alt }))
+                        handleUpload(item.id, f, item.label, (url, alt) =>
+                          patchNav({
+                            image: url,
+                            alt,
+                            imagePresentation: preservePresentationOnImageReplace(item.imagePresentation, url),
+                          })
+                        )
                       }
                       onPickLibrary={onOpenMediaPicker}
                     />
@@ -781,9 +820,21 @@ export function IphonePageAdminEditor({
                     altText={card.alt}
                     defaultUrl={defaultIphonePageConfig.lineupSection.cards.find((d) => d.id === card.id)?.image}
                     uploading={uploadingKey === card.id}
-                    onImageChange={(url, alt) => patchCard({ image: url, alt: alt ?? card.alt })}
+                    onImageChange={(url, alt) =>
+                      patchCard({
+                        image: url,
+                        alt: alt ?? card.alt,
+                        imagePresentation: preservePresentationOnImageReplace(card.imagePresentation, url),
+                      })
+                    }
                     onUploadFile={(f) =>
-                      handleUpload(card.id, f, card.title, (url, alt) => patchCard({ image: url, alt }))
+                      handleUpload(card.id, f, card.title, (url, alt) =>
+                        patchCard({
+                          image: url,
+                          alt,
+                          imagePresentation: preservePresentationOnImageReplace(card.imagePresentation, url),
+                        })
+                      )
                     }
                     onPickLibrary={onOpenMediaPicker}
                     presentation={card.imagePresentation}
@@ -863,9 +914,21 @@ export function IphonePageAdminEditor({
                     presentationPreset="card"
                     defaultFit="contain"
                     sectionBackground="#ffffff"
-                    onImageChange={(url, alt) => patchWhy({ image: url, alt: alt ?? card.alt })}
+                    onImageChange={(url, alt) =>
+                      patchWhy({
+                        image: url,
+                        alt: alt ?? card.alt,
+                        imagePresentation: preservePresentationOnImageReplace(card.imagePresentation, url),
+                      })
+                    }
                     onUploadFile={(f) =>
-                      handleUpload(card.id, f, card.title, (url, alt) => patchWhy({ image: url, alt }))
+                      handleUpload(card.id, f, card.title, (url, alt) =>
+                        patchWhy({
+                          image: url,
+                          alt,
+                          imagePresentation: preservePresentationOnImageReplace(card.imagePresentation, url),
+                        })
+                      )
                     }
                     onPickLibrary={onOpenMediaPicker}
                   />
@@ -923,9 +986,21 @@ export function IphonePageAdminEditor({
                     presentationPreset="editorial"
                     defaultFit="contain"
                     sectionBackground="#f5f5f7"
-                    onImageChange={(url, alt) => patchEss({ image: url, alt: alt ?? card.alt })}
+                    onImageChange={(url, alt) =>
+                      patchEss({
+                        image: url,
+                        alt: alt ?? card.alt,
+                        imagePresentation: preservePresentationOnImageReplace(card.imagePresentation, url),
+                      })
+                    }
                     onUploadFile={(f) =>
-                      handleUpload(card.id, f, card.title, (url, alt) => patchEss({ image: url, alt }))
+                      handleUpload(card.id, f, card.title, (url, alt) =>
+                        patchEss({
+                          image: url,
+                          alt,
+                          imagePresentation: preservePresentationOnImageReplace(card.imagePresentation, url),
+                        })
+                      )
                     }
                     onPickLibrary={onOpenMediaPicker}
                   />
@@ -971,9 +1046,21 @@ export function IphonePageAdminEditor({
                     presentationPreset="editorial"
                     defaultFit="contain"
                     sectionBackground="#f5f5f7"
-                    onImageChange={(url, alt) => patchEco({ image: url, alt: alt ?? item.alt })}
+                    onImageChange={(url, alt) =>
+                      patchEco({
+                        image: url,
+                        alt: alt ?? item.alt,
+                        imagePresentation: preservePresentationOnImageReplace(item.imagePresentation, url),
+                      })
+                    }
                     onUploadFile={(f) =>
-                      handleUpload(item.id, f, item.title, (url, alt) => patchEco({ image: url, alt }))
+                      handleUpload(item.id, f, item.title, (url, alt) =>
+                        patchEco({
+                          image: url,
+                          alt,
+                          imagePresentation: preservePresentationOnImageReplace(item.imagePresentation, url),
+                        })
+                      )
                     }
                     onPickLibrary={onOpenMediaPicker}
                   />

@@ -26,6 +26,7 @@ import {
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
+  sectionSurfaceToCssStyle,
   type ImagePresentationPreset,
 } from "../../cms/imagePresentation";
 import type {
@@ -191,7 +192,11 @@ export function MacPageAdminEditor({
     const slotId = presOpts?.slotId || `mac-${key}`;
     const slotSectionBg = presOpts?.sectionBackground || "#f5f5f7";
     const resolvedThumbSrc = resolveEffectiveImageUrl(currentUrl, presOpts?.presentation);
-    const thumbFrame = resolveImageFrameStyle(presOpts?.presentation, { isMobile: false });
+    const thumbStage = sectionSurfaceToCssStyle(slotSectionBg);
+    const thumbFrame = resolveImageFrameStyle(presOpts?.presentation, {
+      isMobile: false,
+      clearContainerTintOnInherit: true,
+    });
     const thumbImg = resolveImagePresentationStyle(presOpts?.presentation, {
       isMobile: false,
       defaultFit: presOpts?.defaultFit || "contain",
@@ -200,21 +205,31 @@ export function MacPageAdminEditor({
     return (
       <div className="space-y-2" data-testid={`cat-img-field-${slotId}`}>
         <div
-          data-testid={`cat-img-preview-frame-${slotId}`}
-          className="aspect-[16/10] rounded-xl border border-slate-200 flex items-center justify-center p-2 overflow-hidden"
-          style={{ background: slotSectionBg, ...thumbFrame }}
+          className="aspect-[16/10] rounded-xl border border-slate-200 overflow-hidden"
+          style={thumbStage}
         >
-          {resolvedThumbSrc ? (
-            <img
-              src={resolvedThumbSrc}
-              alt={currentAlt}
-              data-testid={`cat-img-preview-${slotId}`}
-              className="max-h-full max-w-full object-contain"
-              style={thumbImg}
-            />
-          ) : (
-            <span className="text-xs text-slate-400">No Image</span>
-          )}
+          <div
+            data-testid={`cat-img-preview-frame-${slotId}`}
+            className="h-full w-full flex items-center justify-center p-2 overflow-hidden"
+            style={thumbFrame}
+          >
+            {resolvedThumbSrc ? (
+              <img
+                src={resolvedThumbSrc}
+                alt={currentAlt}
+                data-testid={`cat-img-preview-${slotId}`}
+                className="max-h-full max-w-full object-contain"
+                style={{
+                  ...(thumbImg || {}),
+                  ...(thumbImg?.maxHeight
+                    ? { maxHeight: `min(100%, ${thumbImg.maxHeight})` }
+                    : {}),
+                }}
+              />
+            ) : (
+              <span className="text-xs text-slate-400">No Image</span>
+            )}
+          </div>
         </div>
         <input
           type="text"

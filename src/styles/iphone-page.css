@@ -385,6 +385,22 @@
   min-height: 340px;
 }
 
+.iphone-hero-stage-media[data-image-fit="cover"] {
+  height: 410px;
+  padding: 0;
+  overflow: hidden;
+  align-items: center;
+}
+
+.iphone-hero-stage-media[data-image-fit="cover"] img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  margin-bottom: 0;
+}
+
 .iphone-hero-stage.is-dark .iphone-hero-stage-media img {
   width: 100%;
   max-width: 980px;
@@ -1277,4 +1293,73 @@
     padding: 28px 20px 24px;
     border-radius: 22px;
   }
+
+  .iphone-hero-stage-media[data-image-fit="cover"] {
+    height: 260px;
+  }
+}
+
+/* Admin Mobile Preview (390px container inside desktop viewport) */
+.iphone-page.is-preview-mobile .iphone-hero-section {
+  padding: 28px 0 18px;
+}
+
+.iphone-page.is-preview-mobile .iphone-hero-title {
+  margin-bottom: 20px;
+}
+
+.iphone-page.is-preview-mobile .iphone-chapter-track {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.iphone-page.is-preview-mobile .iphone-chapter-item {
+  min-width: 82px;
+}
+
+.iphone-page.is-preview-mobile .iphone-hero-stage {
+  min-height: 440px;
+  border-radius: 22px;
+}
+
+.iphone-page.is-preview-mobile .iphone-hero-stage-header,
+.iphone-page.is-preview-mobile .iphone-hero-stage.is-light .iphone-hero-stage-header {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 28px 20px 10px;
+  gap: 14px;
+}
+
+.iphone-page.is-preview-mobile .iphone-hero-slide-ctas {
+  justify-content: center;
+}
+
+.iphone-page.is-preview-mobile .iphone-hero-stage-media {
+  min-height: 220px;
+  padding: 0 16px;
+}
+
+.iphone-page.is-preview-mobile .iphone-hero-stage-media[data-image-fit="cover"] {
+  height: 260px;
+  padding: 0;
+}
+
+.iphone-page.is-preview-mobile .iphone-essentials-grid,
+.iphone-page.is-preview-mobile .iphone-directory-grid {
+  grid-template-columns: 1fr;
+}
+
+.iphone-page.is-preview-mobile .iphone-eco-card {
+  grid-template-columns: 1fr;
+  padding: 22px 20px;
+  border-radius: 22px;
+}
+
+.iphone-page.is-preview-mobile .iphone-eco-stage {
+  display: none;
+}
+
+.iphone-page.is-preview-mobile .iphone-eco-inline-media {
+  display: block;
 }

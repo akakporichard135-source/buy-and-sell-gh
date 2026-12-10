@@ -55,11 +55,13 @@ import {
   IMG_WIDTH_MIN,
   normalizeHexColor,
   normalizeImagePresentation,
+  preservePresentationOnImageReplace,
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   sanitizeCssGradient,
   sanitizeImagePresentationForStorage,
+  sectionSurfaceToCssStyle,
   WEBSITE_THEME_BACKGROUNDS,
   WEBSITE_THEME_BG_LIST,
   type ImagePresentationPreset,
@@ -181,17 +183,6 @@ function buildGradientCss(kind: "linear" | "radial", angle: number, from: string
   return `linear-gradient(${angle}deg, ${from} 0%, ${to} 100%)`;
 }
 
-function sectionSurfaceToCssStyle(sectionBackground?: string): CSSProperties {
-  const parsed = parseSectionBackgroundCss(sectionBackground);
-  if (parsed.kind === "gradient") {
-    return {
-      backgroundColor: parsed.representativeHex || "#f5f5f7",
-      backgroundImage: parsed.cssValue,
-    };
-  }
-  return { backgroundColor: parsed.cssValue };
-}
-
 export interface ImageFrameBackgroundFieldsProps {
   slotId: string;
   viewport: "desktop" | "mobile";
@@ -262,12 +253,44 @@ export function ImageFrameBackgroundFields({
     setCutoutPreview(null);
     setCutoutStatus(null);
     onLiveCutoutPreviewChange?.(null);
+
+    // If the underlying image was replaced with a different asset while stale cutout metadata
+    // from the previous image remained, drop ONLY the stale cutout/backdrop metadata so ALL
+    // frame background, padding, position, scale, offset, fit, and mobile settings survive intact.
+    if (
+      imageUrl &&
+      norm.processedImageUrl &&
+      norm.originalImageUrl &&
+      norm.originalImageUrl !== imageUrl &&
+      norm.processedImageUrl !== imageUrl
+    ) {
+      const preserved = preservePresentationOnImageReplace(norm, imageUrl);
+      onCommit({
+        processedImageUrl: undefined,
+        originalImageUrl: undefined,
+        cutoutTolerance: undefined,
+        cutoutEdgeSoftness: undefined,
+        preserveContactShadow: undefined,
+        detectedBackdropHex: undefined,
+        backdropBlend: preserved?.backdropBlend,
+      });
+    }
+
     if (!sourceImageForAnalysis) {
       setAnalysis(null);
       return;
     }
     void analyzeImageBackdropInBrowser(sourceImageForAnalysis).then((res) => {
-      if (!cancelled) setAnalysis(res);
+      if (cancelled) return;
+      setAnalysis(res);
+      // If the uploaded asset is already a transparent PNG/WebP, clear any stale solid-backdrop
+      // hex or blend hint carried over from a previously replaced opaque photo.
+      if (res.suitability === "already-transparent" && !activeCutout && norm.detectedBackdropHex) {
+        onCommit({
+          detectedBackdropHex: undefined,
+          ...(norm.backdropBlend === "auto" ? { backdropBlend: undefined } : {}),
+        });
+      }
     });
     return () => {
       cancelled = true;
@@ -1223,6 +1246,7 @@ export function AdminImagePresentationControls({
   const [open, setOpen] = useState(false);
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [liveCutoutPreviewUrl, setLiveCutoutPreviewUrl] = useState<string | null>(null);
+  const [showAlphaGrid, setShowAlphaGrid] = useState(false);
 
   const norm = normalizeImagePresentation(value);
   const isCustom = hasCustomImagePresentation(value, "any");
@@ -1400,33 +1424,57 @@ export function AdminImagePresentationControls({
             <div
               data-testid={`img-pres-preview-section-${slotId}`}
               className="rounded-lg border border-slate-200 p-3 flex flex-col items-center gap-1.5 transition-colors"
-              style={sectionStageStyle}
+              style={
+                showAlphaGrid && (effBg.mode === "transparent" || effBg.mode === "inherit")
+                  ? CHECKERBOARD_BG
+                  : sectionStageStyle
+              }
             >
               <div className="w-full flex flex-wrap items-center justify-between gap-1 text-[9.5px] font-semibold">
                 <span className="px-1.5 py-0.5 rounded bg-white/90 text-slate-700 border border-slate-200/80">
                   Section BG: {parsedSection.label}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-white/90 text-slate-700 border border-slate-200/80">
-                  Frame:{" "}
-                  {effBg.mode === "custom"
-                    ? effBg.backgroundColor.toUpperCase()
-                    : effBg.mode === "inherit"
-                    ? "Inherit Section"
-                    : effBg.mode}
-                  {liveCutoutPreviewUrl ? " · Cutout Preview" : activeCutout ? " · Cutout" : ""}
-                </span>
+                <div className="flex items-center gap-1">
+                  {(effBg.mode === "transparent" || effBg.mode === "inherit") && (
+                    <button
+                      type="button"
+                      data-testid={`img-pres-alpha-grid-toggle-${slotId}`}
+                      onClick={() => setShowAlphaGrid((prev) => !prev)}
+                      className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold transition ${
+                        showAlphaGrid
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-white/90 text-slate-700 border-slate-200/80 hover:bg-white"
+                      }`}
+                      title="Toggle transparency checkerboard to inspect PNG alpha edges"
+                    >
+                      {showAlphaGrid ? "Show Section BG" : "Alpha Grid"}
+                    </button>
+                  )}
+                  <span className="px-1.5 py-0.5 rounded bg-white/90 text-slate-700 border border-slate-200/80">
+                    Frame:{" "}
+                    {effBg.mode === "custom"
+                      ? effBg.backgroundColor.toUpperCase()
+                      : effBg.mode === "inherit"
+                      ? "Inherit Section"
+                      : effBg.mode === "theme"
+                      ? WEBSITE_THEME_BACKGROUNDS[effBg.themeBackground]?.shortLabel || "Theme"
+                      : effBg.mode}
+                    {liveCutoutPreviewUrl ? " · Cutout Preview" : activeCutout ? " · Cutout" : ""}
+                  </span>
+                </div>
               </div>
 
               <div
                 data-testid={`img-pres-preview-frame-${slotId}`}
-                className={`relative overflow-hidden rounded-md border border-slate-300/40 flex items-center justify-center transition-colors ${
-                  isMobile ? "w-44 h-36" : "w-full h-44"
-                }`}
+                data-bg-mode={effBg.mode}
+                className={`relative overflow-hidden flex items-center justify-center transition-colors ${
+                  effBg.mode === "inherit" || effBg.mode === "transparent"
+                    ? "border border-transparent"
+                    : "rounded-md border border-slate-300/40"
+                } ${isMobile ? "w-44 h-36" : "w-full h-44"}`}
                 style={{
-                  ...(effBg.mode === "inherit"
-                    ? { backgroundColor: "transparent" }
-                    : effBg.mode === "transparent"
-                    ? CHECKERBOARD_BG
+                  ...(effBg.mode === "inherit" || effBg.mode === "transparent"
+                    ? { backgroundColor: "transparent", backgroundImage: "none" }
                     : {}),
                   ...(previewFrameStyle || {}),
                 }}
@@ -1441,6 +1489,13 @@ export function AdminImagePresentationControls({
                     height: "100%",
                     objectFit: defaultFit === "natural" ? "none" : defaultFit,
                     ...(previewStyle || {}),
+                    // Keep compact preview safely bounded inside the preview stage
+                    ...(previewStyle?.maxHeight
+                      ? { maxHeight: `min(100%, ${previewStyle.maxHeight})` }
+                      : {}),
+                    ...(previewStyle?.objectFit === "cover"
+                      ? { height: "100%", width: previewStyle.width || "100%" }
+                      : {}),
                     ...(liveCutoutPreviewUrl ? { mixBlendMode: "normal" } : {}),
                   }}
                 />

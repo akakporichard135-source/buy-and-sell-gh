@@ -2224,29 +2224,32 @@ const imageExtensions: Record<string, string> = {
   "image/avif": "avif",
 };
 
-const hasValidImageSignature = async (file: File): Promise<boolean> => {
+/**
+ * Verifies an uploaded image file by binary header signature and returns its canonical MIME type
+ * so PNG / WebP / AVIF alpha transparency is always preserved untouched even when an OS or
+ * browser reports an empty or non-standard `file.type` (e.g. `image/x-png`).
+ */
+export const detectVerifiedImageMime = async (
+  file: File
+): Promise<"image/jpeg" | "image/png" | "image/webp" | "image/avif" | null> => {
   const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  if (file.type === "image/jpeg") {
-    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  }
-  if (file.type === "image/png") {
-    return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every(
-      (v, i) => bytes[i] === v
-    );
-  }
-  if (file.type === "image/webp") {
-    return (
-      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
-    );
-  }
-  if (file.type === "image/avif") {
-    return (
-      String.fromCharCode(...bytes.slice(4, 8)) === "ftyp" &&
-      ["avif", "avis"].includes(String.fromCharCode(...bytes.slice(8, 12)))
-    );
-  }
-  return false;
+  const isPng = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => bytes[i] === v);
+  if (isPng) return "image/png";
+
+  const isWebp =
+    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+  if (isWebp) return "image/webp";
+
+  const isAvif =
+    String.fromCharCode(...bytes.slice(4, 8)) === "ftyp" &&
+    ["avif", "avis"].includes(String.fromCharCode(...bytes.slice(8, 12)));
+  if (isAvif) return "image/avif";
+
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (isJpeg) return "image/jpeg";
+
+  return null;
 };
 
 export const uploadMediaAsset = async (
@@ -2257,16 +2260,24 @@ export const uploadMediaAsset = async (
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
 
-  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
   const maxBytes = 5 * 1024 * 1024; // 5 MB
-
-  if (!allowedTypes.includes(file.type)) {
-    throw new Error("Only JPEG, PNG, WebP and AVIF formats are allowed.");
-  }
   if (file.size > maxBytes) {
     throw new Error("Image file exceeds the 5MB upload limit.");
   }
-  if (!(await hasValidImageSignature(file))) {
+
+  const verifiedMime = await detectVerifiedImageMime(file);
+  if (!verifiedMime) {
+    throw new Error(
+      "Only authentic JPEG, PNG, WebP and AVIF image files are allowed."
+    );
+  }
+  if (
+    file.type &&
+    file.type !== "application/octet-stream" &&
+    file.type !== "image/x-png" &&
+    file.type !== "image/jpg" &&
+    file.type !== verifiedMime
+  ) {
     throw new Error("Invalid image header signature. Please choose an authentic image file.");
   }
 
@@ -2283,7 +2294,7 @@ export const uploadMediaAsset = async (
       filename: file.name,
       url: dataUrl,
       fileSize: file.size,
-      mimeType: file.type,
+      mimeType: verifiedMime,
       category,
       alt: customTitle || `${file.name} asset`,
       fit: "cover",
@@ -2297,7 +2308,7 @@ export const uploadMediaAsset = async (
     return localMediaItem;
   }
 
-  const ext = imageExtensions[file.type] || "jpg";
+  const ext = imageExtensions[verifiedMime];
   const cleanBase = file.name
     .toLowerCase()
     .replace(/\.[^.]+$/, "")
@@ -2312,7 +2323,7 @@ export const uploadMediaAsset = async (
     .upload(storagePath, file, {
       cacheControl: "31536000",
       upsert: false,
-      contentType: file.type,
+      contentType: verifiedMime,
     });
 
   if (uploadErr) {
@@ -2330,7 +2341,7 @@ export const uploadMediaAsset = async (
     url: urlData.publicUrl,
     storagePath,
     fileSize: file.size,
-    mimeType: file.type,
+    mimeType: verifiedMime,
     category,
     alt: customTitle || `${file.name} asset`,
     fit: "cover",
@@ -2370,21 +2381,27 @@ export const updateMediaAsset = async (
   let finalFilename = existing.filename;
 
   if (replacementFile) {
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
     const maxBytes = 5 * 1024 * 1024; // 5 MB
 
-    if (!allowedTypes.includes(replacementFile.type)) {
-      throw new Error("Only JPEG, PNG, WebP and AVIF formats are allowed.");
-    }
     if (replacementFile.size > maxBytes) {
       throw new Error("Replacement image exceeds the 5MB upload limit.");
     }
-    if (!(await hasValidImageSignature(replacementFile))) {
+    const verifiedMime = await detectVerifiedImageMime(replacementFile);
+    if (!verifiedMime) {
+      throw new Error("Only authentic JPEG, PNG, WebP and AVIF formats are allowed.");
+    }
+    if (
+      replacementFile.type &&
+      replacementFile.type !== "application/octet-stream" &&
+      replacementFile.type !== "image/x-png" &&
+      replacementFile.type !== "image/jpg" &&
+      replacementFile.type !== verifiedMime
+    ) {
       throw new Error("Invalid image header signature. Please choose an authentic image file.");
     }
 
     const cat = updates.category || existing.category || "other";
-    const ext = imageExtensions[replacementFile.type] || "jpg";
+    const ext = imageExtensions[verifiedMime];
     const cleanBase = replacementFile.name
       .toLowerCase()
       .replace(/\.[^.]+$/, "")
@@ -2399,7 +2416,7 @@ export const updateMediaAsset = async (
       .upload(storagePath, replacementFile, {
         cacheControl: "31536000",
         upsert: false,
-        contentType: replacementFile.type,
+        contentType: verifiedMime,
       });
 
     if (uploadErr) {
@@ -2413,7 +2430,7 @@ export const updateMediaAsset = async (
     finalUrl = urlData.publicUrl;
     finalStoragePath = storagePath;
     finalFileSize = replacementFile.size;
-    finalMimeType = replacementFile.type;
+    finalMimeType = verifiedMime;
     finalFilename = replacementFile.name;
   }
 

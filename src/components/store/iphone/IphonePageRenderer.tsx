@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
 import {
+  getEffectiveFrameBackgroundForViewport,
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
@@ -368,8 +369,16 @@ export function IphonePageRenderer({
 
                 <div
                   className="iphone-hero-stage-media"
+                  data-image-fit={activeSlide.imagePresentation?.objectFit || "contain"}
+                  data-bg-mode={
+                    getEffectiveFrameBackgroundForViewport(
+                      activeSlide.imagePresentation,
+                      isMobileViewport
+                    ).mode
+                  }
                   style={resolveImageFrameStyle(activeSlide.imagePresentation, {
                     isMobile: isMobileViewport,
+                    clearContainerTintOnInherit: true,
                   })}
                 >
                   <img
@@ -967,7 +976,10 @@ export function IphonePageRenderer({
   };
 
   return (
-    <div className="iphone-page" data-testid="iphone-redesign-page">
+    <div
+      className={`iphone-page${previewMode && isMobileViewport ? " is-preview-mobile" : ""}`}
+      data-testid="iphone-redesign-page"
+    >
       {visibleSections.map((sec) => renderSection(sec))}
 
       <IphoneCompareModal
