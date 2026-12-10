@@ -10,7 +10,9 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { analyzeUploadedImageFileInBrowser } from "../../cms/autoBackgroundMatch";
+import type { BackdropAnalysis } from "../../cms/imageBackgroundProcessor";
 import type { ImagePresentationConfig, ImagePresentationFit, MediaItem } from "../../cms/types";
 import {
   getEffectiveFrameBackgroundForViewport,
@@ -226,6 +228,7 @@ interface ImageFieldControlProps {
   presentationPreset?: ImagePresentationPreset;
   defaultFit?: ImagePresentationFit;
   sectionBackground?: string;
+  onUploadProcessedImage?: (file: File, label: string) => Promise<string>;
 }
 
 export function ImageFieldControl({
@@ -244,6 +247,7 @@ export function ImageFieldControl({
   presentationPreset = "card",
   defaultFit = "contain",
   sectionBackground,
+  onUploadProcessedImage,
 }: ImageFieldControlProps) {
   const safeSlotId =
     presentationSlotId ||
@@ -252,6 +256,10 @@ export function ImageFieldControl({
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "") ||
     "image-slot";
+  const [uploadedFileAnalysis, setUploadedFileAnalysis] = useState<{
+    url?: string;
+    analysis: BackdropAnalysis;
+  } | null>(null);
   const effectiveThumbUrl = resolveEffectiveImageUrl(imageUrl, presentation);
   const effThumbBg = getEffectiveFrameBackgroundForViewport(presentation, false);
   const thumbStageStyle = sectionSurfaceToCssStyle(sectionBackground);
@@ -330,7 +338,13 @@ export function ImageFieldControl({
                 disabled={uploading}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) onUploadFile(file);
+                  if (file) {
+                    setUploadedFileAnalysis(null);
+                    void analyzeUploadedImageFileInBrowser(file).then((analysis) => {
+                      setUploadedFileAnalysis({ analysis });
+                    });
+                    onUploadFile(file);
+                  }
                   e.target.value = "";
                 }}
               />
@@ -367,6 +381,8 @@ export function ImageFieldControl({
           preset={presentationPreset}
           defaultFit={defaultFit}
           sectionBackground={sectionBackground}
+          onUploadProcessedImage={onUploadProcessedImage}
+          uploadedFileAnalysis={uploadedFileAnalysis}
           onChange={onPresentationChange}
         />
       )}

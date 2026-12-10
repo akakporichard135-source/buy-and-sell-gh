@@ -20,8 +20,13 @@ import {
   Undo2,
   ZoomIn,
 } from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useOptionalCms } from "../../cms/CmsContext";
+import {
+  applyAutoBackgroundMatchToPresentation,
+  evaluateAutoBackgroundMatch,
+  type AutoBackgroundMatchPlan,
+} from "../../cms/autoBackgroundMatch";
 import {
   analyzeImageBackdropInBrowser,
   CUTOUT_EDGE_SOFTNESS_DEFAULT,
@@ -87,6 +92,8 @@ export interface AdminImagePresentationControlsProps {
   sectionBackground?: string;
   /** Optional custom uploader for derived transparent cutouts; defaults cleanly to CmsContext.uploadMedia */
   onUploadProcessedImage?: (file: File, label: string) => Promise<string>;
+  /** Optional local pixel analysis computed directly from a freshly uploaded File before CDN round-trip */
+  uploadedFileAnalysis?: { url?: string; analysis: BackdropAnalysis } | null;
   onChange: (next: ImagePresentationConfig | undefined) => void;
 }
 
@@ -123,7 +130,7 @@ const BG_MODE_OPTIONS: Array<{
   },
   { value: "theme", label: "Website Theme Background", shortLabel: "Website Theme" },
   { value: "white", label: "White Background (#FFFFFF)", shortLabel: "White" },
-  { value: "transparent", label: "Transparent Background", shortLabel: "Transparent" },
+  { value: "transparent", label: "Preserve Transparency (Transparent Frame)", shortLabel: "Transparent" },
   { value: "custom", label: "Custom Background Colour", shortLabel: "Custom Colour" },
   { value: "gradient", label: "Gradient Background", shortLabel: "Gradient" },
 ];
@@ -134,7 +141,7 @@ const BLEND_MODE_OPTIONS: Array<{
   hint: string;
 }> = [
   { value: "auto", label: "Auto Match", hint: "Blends pure white on light & black on dark" },
-  { value: "none", label: "Original Pixels", hint: "No CSS pixel blend" },
+  { value: "none", label: "Original Image BG", hint: "Keep original pixels untouched (no CSS blend)" },
   { value: "multiply", label: "Blend White → Light", hint: "CSS multiply (hides pure white on light sections)" },
   { value: "screen", label: "Blend Black → Dark", hint: "CSS screen (hides pure black on dark sections)" },
 ];
@@ -192,6 +199,12 @@ export interface ImageFrameBackgroundFieldsProps {
   onUploadProcessedImage?: (file: File, label: string) => Promise<string>;
   /** Optional callback to propagate a temporary in-progress cutout preview data URL to the parent preview stage */
   onLiveCutoutPreviewChange?: (previewUrl: string | null) => void;
+  /** Optional signal counter to open the non-destructive background removal preview automatically on mismatch */
+  autoOpenCutoutSignal?: number;
+  /** Latest Automatic Background Match evaluation plan for clear inline guidance */
+  autoMatchPlan?: AutoBackgroundMatchPlan | null;
+  /** Triggers manual Automatic Background Matching immediately on the current image */
+  onRunAutoMatch?: () => void;
   onCommit: (patch: Partial<ImagePresentationConfig>) => void;
 }
 
@@ -208,6 +221,9 @@ export function ImageFrameBackgroundFields({
   sectionBackground,
   onUploadProcessedImage,
   onLiveCutoutPreviewChange,
+  autoOpenCutoutSignal,
+  autoMatchPlan,
+  onRunAutoMatch,
   onCommit,
 }: ImageFrameBackgroundFieldsProps) {
   const cms = useOptionalCms();
@@ -239,6 +255,7 @@ export function ImageFrameBackgroundFields({
     null
   );
   const [previewBackdrop, setPreviewBackdrop] = useState<"section" | "checkerboard">("section");
+  const lastHandledAutoOpenRef = useRef(0);
 
   useEffect(() => {
     setHexDraft(eff.backgroundColor);
@@ -250,6 +267,7 @@ export function ImageFrameBackgroundFields({
 
   useEffect(() => {
     let cancelled = false;
+    setCutoutOpen(false);
     setCutoutPreview(null);
     setCutoutStatus(null);
     onLiveCutoutPreviewChange?.(null);
@@ -297,6 +315,17 @@ export function ImageFrameBackgroundFields({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceImageForAnalysis]);
+
+  useEffect(() => {
+    if (
+      autoOpenCutoutSignal &&
+      autoOpenCutoutSignal > lastHandledAutoOpenRef.current &&
+      sourceImageForAnalysis
+    ) {
+      lastHandledAutoOpenRef.current = autoOpenCutoutSignal;
+      setCutoutOpen(true);
+    }
+  }, [autoOpenCutoutSignal, sourceImageForAnalysis]);
 
   // Regenerate live non-destructive cutout preview whenever studio is open & sliders adjust
   useEffect(() => {
@@ -535,6 +564,50 @@ export function ImageFrameBackgroundFields({
         Actual section surface: <strong>{parsedSection.label}</strong>. Frame settings style{" "}
         <strong>only this image&apos;s frame</strong> — the surrounding website section remains untouched.
       </p>
+
+      {/* 0. Automatic Background Matching Toggle & Live Status */}
+      <div
+        data-testid={`img-pres-auto-match-bar-${slotId}`}
+        className={`rounded-md border px-2.5 py-2 space-y-1.5 ${
+          autoMatchPlan?.mismatchDetected && !activeCutout
+            ? "bg-amber-50/90 border-amber-300 text-amber-950"
+            : autoMatchPlan?.hasTransparency || activeCutout
+            ? "bg-emerald-50/80 border-emerald-200 text-emerald-950"
+            : "bg-white border-slate-200 text-slate-800"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="inline-flex items-center gap-1.5 text-[10px] font-bold cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid={`img-pres-auto-match-toggle-${slotId}`}
+              checked={norm.autoBackgroundMatch !== false}
+              onChange={(e) =>
+                onCommit({ autoBackgroundMatch: e.target.checked ? undefined : false })
+              }
+              className="rounded border-slate-300 accent-slate-900"
+            />
+            <span>Automatic Background Matching on Upload</span>
+          </label>
+          {onRunAutoMatch && sourceImageForAnalysis && (
+            <button
+              type="button"
+              data-testid={`img-pres-auto-match-run-${slotId}`}
+              onClick={onRunAutoMatch}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-[9.5px] font-bold transition"
+            >
+              <Sparkles size={10} className="text-[#d4af37]" />
+              <span>Auto-Match Now</span>
+            </button>
+          )}
+        </div>
+        {autoMatchPlan && (
+          <div data-testid={`img-pres-auto-match-summary-${slotId}`} className="text-[9.5px] leading-snug">
+            <span className="font-bold">{autoMatchPlan.summary}</span>{" "}
+            <span className="opacity-85">{autoMatchPlan.detail}</span>
+          </div>
+        )}
+      </div>
 
       {/* 1. Six Frame Background Options */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(122px,1fr))] gap-1.5">
@@ -1241,16 +1314,87 @@ export function AdminImagePresentationControls({
   label = "Image Background, Scale & Framing",
   sectionBackground,
   onUploadProcessedImage,
+  uploadedFileAnalysis,
   onChange,
 }: AdminImagePresentationControlsProps) {
   const [open, setOpen] = useState(false);
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [liveCutoutPreviewUrl, setLiveCutoutPreviewUrl] = useState<string | null>(null);
   const [showAlphaGrid, setShowAlphaGrid] = useState(false);
+  const [autoMatchPlan, setAutoMatchPlan] = useState<AutoBackgroundMatchPlan | null>(null);
+  const [autoOpenCutoutSignal, setAutoOpenCutoutSignal] = useState(0);
 
   const norm = normalizeImagePresentation(value);
+  const prevImageUrlRef = useRef<string | undefined>(imageUrl);
+  const consumedUploadAnalysisRef = useRef<BackdropAnalysis | null>(null);
   const isCustom = hasCustomImagePresentation(value, "any");
   const isMobile = viewport === "mobile";
+
+  const applyPlanToSlot = (
+    analysisResult: BackdropAnalysis,
+    targetUrl: string | undefined,
+    openMismatchPreview: boolean
+  ) => {
+    const plan = evaluateAutoBackgroundMatch({
+      analysis: analysisResult,
+      sectionBackground,
+      previousPresentation: value,
+      destinationLabel: label || slotId,
+    });
+    setAutoMatchPlan(plan);
+    const nextPres = applyAutoBackgroundMatchToPresentation(value, plan, targetUrl);
+    onChange(nextPres);
+    if (openMismatchPreview && plan.mismatchDetected && plan.suggestCutoutPreview) {
+      setOpen(true);
+      setAutoOpenCutoutSignal((n) => n + 1);
+    }
+  };
+
+  // Automatic Background Matching whenever an administrator uploads or replaces the slot image.
+  // Never mutates existing saved CMS records on initial mount (only fires when `imageUrl` changes).
+  useEffect(() => {
+    const previousUrl = prevImageUrlRef.current;
+    prevImageUrlRef.current = imageUrl;
+
+    if (!imageUrl || imageUrl === previousUrl) return;
+    if (norm.autoBackgroundMatch === false) return;
+
+    // Skip if the URL change is simply activating an already-applied cutout for this asset
+    if (
+      norm.backdropBlend === "cutout" &&
+      (norm.processedImageUrl === imageUrl || norm.originalImageUrl === imageUrl)
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const run = async () => {
+      const canUseUploadedAnalysis =
+        uploadedFileAnalysis &&
+        uploadedFileAnalysis.analysis !== consumedUploadAnalysisRef.current &&
+        (!uploadedFileAnalysis.url || uploadedFileAnalysis.url === imageUrl);
+      if (canUseUploadedAnalysis && uploadedFileAnalysis) {
+        consumedUploadAnalysisRef.current = uploadedFileAnalysis.analysis;
+      }
+      const localAnalysis = canUseUploadedAnalysis && uploadedFileAnalysis
+        ? uploadedFileAnalysis.analysis
+        : await analyzeImageBackdropInBrowser(imageUrl);
+      if (cancelled) return;
+      applyPlanToSlot(localAnalysis, imageUrl, true);
+    };
+    void run();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageUrl, sectionBackground, uploadedFileAnalysis]);
+
+  const handleManualAutoMatch = async () => {
+    if (!imageUrl) return;
+    const analysisResult = await analyzeImageBackdropInBrowser(imageUrl);
+    applyPlanToSlot(analysisResult, imageUrl, true);
+  };
 
   const activeScale = isMobile ? norm.mobileScale : norm.desktopScale;
   const activeOffsetX = isMobile ? norm.mobileOffsetX : norm.desktopOffsetX;
@@ -1338,6 +1482,14 @@ export function AdminImagePresentationControls({
         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 min-w-0">
           <Sliders size={12} className="text-[#b17d12] shrink-0" />
           <span className="truncate">{label}</span>
+          {autoMatchPlan?.mismatchDetected && !activeCutout && (
+            <span
+              data-testid={`img-pres-mismatch-pill-${slotId}`}
+              className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border bg-amber-100 border-amber-300 text-amber-900 shrink-0"
+            >
+              BG Mismatch · Preview Cutout
+            </span>
+          )}
           <span
             className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border ${
               isCustom
@@ -1521,6 +1673,9 @@ export function AdminImagePresentationControls({
             sectionBackground={sectionBackground}
             onUploadProcessedImage={onUploadProcessedImage}
             onLiveCutoutPreviewChange={setLiveCutoutPreviewUrl}
+            autoOpenCutoutSignal={autoOpenCutoutSignal}
+            autoMatchPlan={autoMatchPlan}
+            onRunAutoMatch={() => void handleManualAutoMatch()}
             onCommit={commit}
           />
 

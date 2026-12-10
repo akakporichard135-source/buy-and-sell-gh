@@ -145,6 +145,8 @@ export interface ImagePresentationConfig extends ResponsiveImageTransform {
   preserveContactShadow?: boolean;
   /** Detected dominant baked backdrop HEX of the source image for intelligent auto-blending */
   detectedBackdropHex?: string;
+  /** Whether automatic background matching runs when a new image is uploaded to this slot (defaults to true) */
+  autoBackgroundMatch?: boolean;
 }
 
 export interface HeroCampaign {

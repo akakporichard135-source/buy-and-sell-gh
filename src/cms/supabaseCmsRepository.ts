@@ -3897,6 +3897,38 @@ export const saveIpadPageContent = async (config: IpadPageConfig): Promise<IpadP
 // ============================================================================
 // IPHONE PAGE CMS REPOSITORY
 // ============================================================================
+
+/**
+ * Non-destructive upgrade map for built-in legacy local iPhone studio assets
+ * that had baked rectangular white/grey backgrounds or mismatched device visuals.
+ * Custom Admin uploads (https://... or any non-listed path) are never touched.
+ */
+export const UPGRADED_IPHONE_LOCAL_ASSET_MAP: Readonly<Record<string, string>> = {
+  "/products/iphone-redesign/nav-iphone-duo.webp": "/products/iphone-redesign/nav-iphone-duo-clean.png",
+  "/products/iphone-redesign/nav-iphone-18-pro.webp": "/products/iphone-redesign/nav-iphone-18-pro-clean.png",
+  "/products/iphone-redesign/nav-iphone-air.webp": "/products/iphone-redesign/nav-iphone-air-clean.png",
+  "/products/iphone-redesign/nav-iphone-17.webp": "/products/iphone-redesign/nav-iphone-17-clean.png",
+  "/products/iphone-redesign/nav-iphone-16.webp": "/products/iphone-redesign/nav-iphone-16-clean.png",
+  "/products/iphone-redesign/nav-iphone-16e.webp": "/products/iphone-redesign/nav-iphone-16e-clean.png",
+  "/products/iphone-redesign/nav-compare.webp": "/products/iphone-redesign/nav-compare-clean.png",
+  "/products/iphone-redesign/nav-accessories.webp": "/products/iphone-redesign/nav-accessories-clean.png",
+  "/products/iphone-redesign/nav-shop-iphone.webp": "/products/iphone-redesign/nav-shop-iphone-clean.png",
+  "/products/iphone-redesign/nav-trade-in.webp": "/products/iphone-redesign/nav-trade-in-clean.png",
+  "/products/iphone-redesign/hero-iphone-duo.webp": "/products/iphone-redesign/hero-iphone-duo-clean.png",
+  "/products/iphone-redesign/lineup-iphone-duo.webp": "/products/iphone-redesign/hero-iphone-duo-clean.png",
+  "/products/iphone-redesign/why-trade-in.webp": "/products/iphone-redesign/why-trade-in-clean.png",
+  "/products/iphone-redesign/why-setup.webp": "/products/iphone-redesign/why-setup-clean.png",
+  "/products/iphone-redesign/why-guidance.webp": "/products/iphone-redesign/why-guidance-clean.png",
+  "/products/iphone-redesign/why-repairs.webp": "/products/iphone-redesign/why-repairs-clean.png",
+  "/products/iphone-redesign/essentials-magsafe-cases.webp": "/products/iphone-redesign/essentials-magsafe-cases-clean.png",
+  "/products/iphone-redesign/essentials-charging.webp": "/products/iphone-redesign/essentials-charging-clean.png",
+};
+
+const upgradeLegacyIphoneLocalAsset = (url?: string): string => {
+  if (!url) return "";
+  return UPGRADED_IPHONE_LOCAL_ASSET_MAP[url.trim()] || url;
+};
+
 export const mergeIphonePageWithDefaults = (incoming?: Partial<IphonePageConfig> | null): IphonePageConfig => {
   if (!incoming || (incoming.iphoneDesignVersion || 0) < CURRENT_IPHONE_DESIGN_VERSION) {
     return { ...defaultIphonePageConfig, updatedAt: incoming?.updatedAt };
@@ -3905,6 +3937,46 @@ export const mergeIphonePageWithDefaults = (incoming?: Partial<IphonePageConfig>
     Array.isArray(incoming.sections) && incoming.sections.length > 0
       ? incoming.sections
       : defaultIphonePageSections;
+  const chapterNavItems = (
+    Array.isArray(incoming.chapterNavItems) && incoming.chapterNavItems.length > 0
+      ? incoming.chapterNavItems
+      : defaultIphonePageConfig.chapterNavItems
+  ).map((item) => ({
+    ...item,
+    image: upgradeLegacyIphoneLocalAsset(item.image),
+  }));
+  const heroSlides = (
+    Array.isArray(incoming.heroGallery?.slides) && incoming.heroGallery.slides.length > 0
+      ? incoming.heroGallery.slides
+      : defaultIphonePageConfig.heroGallery.slides
+  ).map((slide) => ({
+    ...slide,
+    image: upgradeLegacyIphoneLocalAsset(slide.image),
+  }));
+  const lineupCards = (
+    Array.isArray(incoming.lineupSection?.cards) && incoming.lineupSection.cards.length > 0
+      ? incoming.lineupSection.cards
+      : defaultIphonePageConfig.lineupSection.cards
+  ).map((card) => ({
+    ...card,
+    image: upgradeLegacyIphoneLocalAsset(card.image),
+  }));
+  const whyCards = (
+    Array.isArray(incoming.whyShopSection?.cards) && incoming.whyShopSection.cards.length > 0
+      ? incoming.whyShopSection.cards
+      : defaultIphonePageConfig.whyShopSection.cards
+  ).map((card) => ({
+    ...card,
+    image: upgradeLegacyIphoneLocalAsset(card.image),
+  }));
+  const essentialCards = (
+    Array.isArray(incoming.essentialsSection?.cards) && incoming.essentialsSection.cards.length > 0
+      ? incoming.essentialsSection.cards
+      : defaultIphonePageConfig.essentialsSection.cards
+  ).map((card) => ({
+    ...card,
+    image: upgradeLegacyIphoneLocalAsset(card.image),
+  }));
   return {
     ...defaultIphonePageConfig,
     ...incoming,
@@ -3912,41 +3984,26 @@ export const mergeIphonePageWithDefaults = (incoming?: Partial<IphonePageConfig>
     promoRibbon: { ...defaultIphonePageConfig.promoRibbon, ...(incoming.promoRibbon || {}) },
     hero: { ...defaultIphonePageConfig.hero, ...(incoming.hero || {}) },
     sections,
-    chapterNavItems:
-      Array.isArray(incoming.chapterNavItems) && incoming.chapterNavItems.length > 0
-        ? incoming.chapterNavItems
-        : defaultIphonePageConfig.chapterNavItems,
+    chapterNavItems,
     heroGallery: {
       ...defaultIphonePageConfig.heroGallery,
       ...(incoming.heroGallery || {}),
-      slides:
-        Array.isArray(incoming.heroGallery?.slides) && incoming.heroGallery.slides.length > 0
-          ? incoming.heroGallery.slides
-          : defaultIphonePageConfig.heroGallery.slides,
+      slides: heroSlides,
     },
     lineupSection: {
       ...defaultIphonePageConfig.lineupSection,
       ...(incoming.lineupSection || {}),
-      cards:
-        Array.isArray(incoming.lineupSection?.cards) && incoming.lineupSection.cards.length > 0
-          ? incoming.lineupSection.cards
-          : defaultIphonePageConfig.lineupSection.cards,
+      cards: lineupCards,
     },
     whyShopSection: {
       ...defaultIphonePageConfig.whyShopSection,
       ...(incoming.whyShopSection || {}),
-      cards:
-        Array.isArray(incoming.whyShopSection?.cards) && incoming.whyShopSection.cards.length > 0
-          ? incoming.whyShopSection.cards
-          : defaultIphonePageConfig.whyShopSection.cards,
+      cards: whyCards,
     },
     essentialsSection: {
       ...defaultIphonePageConfig.essentialsSection,
       ...(incoming.essentialsSection || {}),
-      cards:
-        Array.isArray(incoming.essentialsSection?.cards) && incoming.essentialsSection.cards.length > 0
-          ? incoming.essentialsSection.cards
-          : defaultIphonePageConfig.essentialsSection.cards,
+      cards: essentialCards,
     },
     ecosystemSection: {
       ...defaultIphonePageConfig.ecosystemSection,

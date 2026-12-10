@@ -237,16 +237,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  background: transparent;
 }
 
 .iphone-chapter-thumb img {
-  max-width: 100%;
-  max-height: 100%;
+  max-width: 56px;
+  max-height: 52px;
   width: auto;
   height: auto;
   object-fit: contain;
   mix-blend-mode: multiply;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.14));
+  filter: none;
 }
 
 .iphone-chapter-label {
@@ -254,6 +255,7 @@
   line-height: 1.25;
   font-weight: 500;
   color: var(--ip-ink);
+  white-space: nowrap;
 }
 
 .iphone-chapter-badge {
@@ -261,23 +263,24 @@
   font-weight: 600;
   color: var(--ip-badge);
   margin-top: -4px;
+  min-height: 14px;
 }
 
 .iphone-chapter-paddle {
   position: absolute;
-  top: 26px;
-  width: 34px;
-  height: 34px;
+  top: 12px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 1px solid rgba(29, 29, 31, 0.12);
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
   color: var(--ip-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  z-index: 2;
+  z-index: 3;
 }
 
 .iphone-chapter-paddle.prev { left: 0; }
@@ -744,12 +747,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-right: 26px;
+  padding: 4px 36px 4px 12px;
 }
 
 .iphone-why-media img {
   max-width: 100%;
   max-height: 100%;
+  width: auto;
+  height: auto;
   object-fit: contain;
   border-radius: 14px;
 }
@@ -844,16 +849,18 @@
   width: 100%;
   height: 300px;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding: 8px 20px 0;
+  padding: 12px 28px 20px;
 }
 
 .iphone-essential-media img {
-  width: 100%;
-  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
   transition: transform 0.3s ease;
 }
 
@@ -937,7 +944,7 @@
 .iphone-eco-inline-img {
   width: 100%;
   max-height: 280px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 18px;
 }
 
@@ -951,9 +958,9 @@
 .iphone-eco-stage img {
   width: 100%;
   max-height: 410px;
-  object-fit: cover;
-  border-radius: 22px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.06);
+  object-fit: contain;
+  border-radius: 18px;
+  box-shadow: none;
 }
 
 /* 8. Directory Footer */
@@ -1158,6 +1165,11 @@
 
 /* Tablet (<= 1024px) */
 @media (max-width: 1024px) {
+  .iphone-chapter-track {
+    justify-content: flex-start;
+    padding: 6px 40px 10px 8px;
+  }
+
   .iphone-hero-stage-header {
     padding: 30px 28px 12px;
   }
@@ -1185,7 +1197,8 @@
 
   .iphone-chapter-track {
     justify-content: flex-start;
-    gap: 6px;
+    gap: 8px;
+    padding: 6px 40px 10px 6px;
   }
 
   .iphone-chapter-item {

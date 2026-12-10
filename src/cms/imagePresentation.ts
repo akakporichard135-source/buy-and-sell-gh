@@ -248,6 +248,7 @@ export interface NormalizedImagePresentation {
   cutoutEdgeSoftness?: number;
   preserveContactShadow?: boolean;
   detectedBackdropHex?: string;
+  autoBackgroundMatch?: boolean;
 }
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
@@ -378,6 +379,8 @@ export function normalizeImagePresentation(
   const preserveContactShadow =
     typeof raw.preserveContactShadow === "boolean" ? raw.preserveContactShadow : undefined;
   const detectedBackdropHex = normalizeHexColor(raw.detectedBackdropHex);
+  const autoBackgroundMatch =
+    typeof raw.autoBackgroundMatch === "boolean" ? raw.autoBackgroundMatch : undefined;
 
   return {
     desktopScale: clampInt(raw.desktopScale, IMG_SCALE_MIN, IMG_SCALE_MAX, IMG_SCALE_DEFAULT),
@@ -411,6 +414,7 @@ export function normalizeImagePresentation(
     cutoutEdgeSoftness,
     preserveContactShadow,
     detectedBackdropHex,
+    autoBackgroundMatch,
   };
 }
 
@@ -554,6 +558,7 @@ export function hasCustomImagePresentation(
   const sharedChanged =
     n.objectFit !== undefined ||
     n.aspectRatio !== undefined ||
+    n.autoBackgroundMatch === false ||
     hasCustomImageBackdropMatching(n);
 
   if (viewport === "desktop") return desktopChanged || sharedChanged;
@@ -651,6 +656,9 @@ export function sanitizeImagePresentationForStorage(
   }
   if (n.detectedBackdropHex && (out.backdropBlend || out.processedImageUrl)) {
     out.detectedBackdropHex = n.detectedBackdropHex;
+  }
+  if (n.autoBackgroundMatch === false) {
+    out.autoBackgroundMatch = false;
   }
 
   return Object.keys(out).length > 0 ? out : undefined;
@@ -886,7 +894,9 @@ export function resolveImageMixBlendMode(
   if (n.backdropBlend === "auto") {
     const detRgb = hexToRgb(n.detectedBackdropHex);
     const detLum = detRgb ? rgbLuminance(detRgb[0], detRgb[1], detRgb[2]) : undefined;
-    if (!surface.isDark && (detLum === undefined || detLum >= 0.91)) {
+    // Only apply multiply automatically for truly pure/near-white backdrops (#FAFAFA-#FFFFFF, luma >= 0.98);
+    // light grey (#F5F5F7, luma ~0.962) would darken into a visible grey box over pastel/tinted tiles!
+    if (!surface.isDark && (detLum === undefined || detLum >= 0.98)) {
       return "multiply";
     }
     if (surface.isDark && detLum !== undefined && detLum <= 0.12) {

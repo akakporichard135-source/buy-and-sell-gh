@@ -43,6 +43,8 @@ import type {
 } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { MacPageRenderer } from "../store/mac/MacPageRenderer";
+import { analyzeUploadedImageFileInBrowser } from "../../cms/autoBackgroundMatch";
+import type { BackdropAnalysis } from "../../cms/imageBackgroundProcessor";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export type MacAdminSubTab =
@@ -92,6 +94,9 @@ export function MacPageAdminEditor({
   const [statusBanner, setStatusBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [previewMode, setPreviewMode] = useState<"none" | "desktop" | "mobile">("none");
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [uploadedFileAnalysisByKey, setUploadedFileAnalysisByKey] = useState<
+    Record<string, { url?: string; analysis: BackdropAnalysis }>
+  >({});
   const [editingCustomSectionId, setEditingCustomSectionId] = useState<string | null>(null);
 
   const macAndAccProducts = useMemo(
@@ -113,7 +118,12 @@ export function MacPageAdminEditor({
   const handleUploadImage = async (key: string, file: File, onUrl: (url: string, alt: string) => void) => {
     setUploadingKey(key);
     try {
+      const localAnalysis = await analyzeUploadedImageFileInBrowser(file);
       const uploaded = await uploadMedia(file, "storefront", `Mac Page - ${key}`);
+      setUploadedFileAnalysisByKey((prev) => ({
+        ...prev,
+        [key]: { url: uploaded.url, analysis: localAnalysis },
+      }));
       onUrl(uploaded.url, uploaded.alt || uploaded.title);
     } catch (err) {
       setStatusBanner({
@@ -290,6 +300,8 @@ export function MacPageAdminEditor({
             defaultFit={presOpts.defaultFit || "contain"}
             sectionBackground={presOpts.sectionBackground || "#f5f5f7"}
             label={presOpts.label || "Image Scale, Framing & Background"}
+            onUploadProcessedImage={async (file, lbl) => (await uploadMedia(file, "storefront", lbl)).url}
+            uploadedFileAnalysis={uploadedFileAnalysisByKey[key] || null}
             onChange={presOpts.onPresentationChange}
           />
         )}

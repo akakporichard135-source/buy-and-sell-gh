@@ -104,6 +104,10 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
     path.join(projectRoot, "src/cms/imagePresentation.ts"),
     path.join(outdir, "imagePresentation.mjs")
   );
+  const autoMatch = await bundle(
+    path.join(projectRoot, "src/cms/autoBackgroundMatch.ts"),
+    path.join(outdir, "autoBackgroundMatch.mjs")
+  );
   const heroTransform = await bundle(
     path.join(projectRoot, "src/cms/heroImageTransform.ts"),
     path.join(outdir, "heroImageTransform.mjs")
@@ -864,6 +868,243 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       assert.equal(mergedIphone.heroGallery.slides[0].imagePresentation?.desktopScale, 115);
       assert.equal(mergedIphone.heroGallery.slides[0].imagePresentation?.mobileBackgroundMode, "inherit");
       assert.equal(mergedIphone.heroGallery.slides[1].imagePresentation?.backgroundMode, "white", "Other slides remain untouched");
+      assert.equal(
+        mergedIphone.heroGallery.slides[0].image,
+        "https://example.com/iphone-18-pro-transparent.png",
+        "Custom uploaded Supabase/https URLs are never overwritten by legacy local asset upgrade map"
+      );
+      assert.equal(
+        mergedIphone.heroGallery.slides[1].image,
+        "/products/iphone-redesign/hero-iphone-duo-clean.png",
+        "Legacy local built-in hero-iphone-duo.webp upgrades cleanly to transparent PNG"
+      );
+    }
+
+    // =========================================================================
+    // 11. Reusable Automatic Background-Matching Engine (all 5 upload scenarios)
+    // =========================================================================
+    {
+      // 11a. Transparent PNG & Transparent WebP on Black (#000000), White (#ffffff), and Custom Gold (#d8a72d)
+      const transparentBuf = createSyntheticProductBuffer({
+        bg: [0, 0, 0, 0],
+        product: [90, 31, 44, 255],
+      });
+      const transparentAnalysis = proc.analyzeBackdropFromPixels(
+        transparentBuf.data,
+        transparentBuf.width,
+        transparentBuf.height
+      );
+      for (const secBg of ["#000000", "#ffffff", "#d8a72d"]) {
+        const plan = autoMatch.evaluateAutoBackgroundMatch({
+          analysis: transparentAnalysis,
+          sectionBackground: secBg,
+          previousPresentation: {
+            desktopScale: 112,
+            desktopOffsetY: -4,
+            backgroundMode: "white",
+            backdropBlend: "cutout",
+            originalImageUrl: "https://example.com/old.jpg",
+            processedImageUrl: "https://example.com/old-cutout.png",
+            detectedBackdropHex: "#ffffff",
+          },
+          destinationLabel: "iPhone 18 Pro Hero",
+        });
+        assert.equal(plan.kind, "transparent-asset");
+        assert.equal(plan.mismatchDetected, false);
+        assert.equal(plan.suggestCutoutPreview, false);
+        assert.equal(plan.recommendedPatch.backgroundMode, "inherit");
+        assert.equal(plan.recommendedPatch.backdropBlend, "none");
+
+        const applied = autoMatch.applyAutoBackgroundMatchToPresentation(
+          {
+            desktopScale: 112,
+            desktopOffsetY: -4,
+            backgroundMode: "white",
+            backdropBlend: "cutout",
+            originalImageUrl: "https://example.com/old.jpg",
+            processedImageUrl: "https://example.com/old-cutout.png",
+            detectedBackdropHex: "#ffffff",
+          },
+          plan,
+          "https://example.com/new-transparent.webp"
+        );
+        assert.equal(applied?.backgroundMode, undefined, "Transparent asset resets forced white frame back to inherit");
+        assert.equal(applied?.desktopScale, 112, "Existing scale preserved on transparent upload");
+        assert.equal(applied?.desktopOffsetY, -4, "Existing vertical position preserved on transparent upload");
+        assert.equal(applied?.processedImageUrl, undefined, "Stale cutout URL cleared");
+        assert.equal(applied?.detectedBackdropHex, undefined, "Stale detected hex cleared");
+      }
+
+      // WebP RIFF/WEBP binary signature resolves to image/webp even when file.type is empty
+      const webpMagic = new Uint8Array([
+        0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00,
+        0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c,
+      ]);
+      const webpFileNoType = new File([webpMagic], "iphone-transparent.webp", { type: "" });
+      const detectedWebpMime = await cmsRepo.detectVerifiedImageMime(webpFileNoType);
+      assert.equal(detectedWebpMime, "image/webp", "WebP RIFF/WEBP magic bytes always resolve to image/webp");
+
+      // 11b. Exact surface match (#F5F5F7 photo on #F5F5F7 section) -> blends naturally without multiply darkening
+      const lightGreyBuf = createSyntheticProductBuffer({
+        bg: [245, 245, 247, 255],
+        product: [34, 40, 52, 255],
+      });
+      const lightGreyAnalysis = proc.analyzeBackdropFromPixels(
+        lightGreyBuf.data,
+        lightGreyBuf.width,
+        lightGreyBuf.height
+      );
+      const exactPlan = autoMatch.evaluateAutoBackgroundMatch({
+        analysis: lightGreyAnalysis,
+        sectionBackground: "#f5f5f7",
+      });
+      assert.equal(exactPlan.kind, "exact-surface-match");
+      assert.equal(exactPlan.mismatchDetected, false);
+      assert.equal(exactPlan.recommendedPatch.backdropBlend, "none");
+
+      // Tightened 0.96 luminance threshold: #f5f5f7 JPEG in "auto" blend mode does NOT darken pastel pearl tile
+      assert.equal(
+        pres.resolveImageMixBlendMode(
+          { backdropBlend: "auto", detectedBackdropHex: "#f5f5f7" },
+          { isMobile: false, sectionBackground: "linear-gradient(180deg, #eceef2 0%, #f7f7f9 100%)" }
+        ),
+        "normal",
+        "Light-grey #f5f5f7 backdrop must NOT trigger CSS multiply darkening on pastel tiles"
+      );
+
+      // 11c. Pure white JPG on light-grey #f5f5f7 section -> lossless white-on-light-blend
+      const whiteBuf = createSyntheticProductBuffer({
+        bg: [255, 255, 255, 255],
+        product: [34, 40, 52, 255],
+      });
+      const whiteAnalysis = proc.analyzeBackdropFromPixels(whiteBuf.data, whiteBuf.width, whiteBuf.height);
+      const whiteOnLight = autoMatch.evaluateAutoBackgroundMatch({
+        analysis: whiteAnalysis,
+        sectionBackground: "#f5f5f7",
+      });
+      assert.equal(whiteOnLight.kind, "white-on-light-blend");
+      assert.equal(whiteOnLight.mismatchDetected, false);
+      assert.equal(whiteOnLight.recommendedPatch.backdropBlend, "auto");
+      assert.equal(whiteOnLight.suggestCutoutPreview, true);
+
+      // 11d. White JPG on Black (#000000) Hero -> flags mismatch, preserves original, suggests cutout preview
+      const whiteOnDark = autoMatch.evaluateAutoBackgroundMatch({
+        analysis: whiteAnalysis,
+        sectionBackground: "#000000",
+        destinationLabel: "iPhone 18 Pro Hero",
+      });
+      assert.equal(whiteOnDark.kind, "mismatched-solid-backdrop");
+      assert.equal(whiteOnDark.mismatchDetected, true);
+      assert.equal(whiteOnDark.suggestCutoutPreview, true);
+      assert.equal(whiteOnDark.recommendedPatch.backdropBlend, "none", "Never silently applies multiply on dark surface");
+
+      // 11e. Coloured (#FDE68A amber) JPG on White (#ffffff) section -> flags mismatch & suggests preview
+      const coloredBuf = createSyntheticProductBuffer({
+        bg: [253, 230, 138, 255], // #fde68a
+        product: [30, 34, 42, 255],
+      });
+      const coloredAnalysis = proc.analyzeBackdropFromPixels(coloredBuf.data, coloredBuf.width, coloredBuf.height);
+      const coloredOnWhite = autoMatch.evaluateAutoBackgroundMatch({
+        analysis: coloredAnalysis,
+        sectionBackground: "#ffffff",
+      });
+      assert.equal(coloredOnWhite.kind, "mismatched-solid-backdrop");
+      assert.equal(coloredOnWhite.mismatchDetected, true);
+      assert.equal(coloredOnWhite.suggestCutoutPreview, true);
+      assert.equal(coloredOnWhite.detectedBackdropHex, "#fde68a");
+
+      // 11f. Complex photographic scene -> honestly declines automatic background removal
+      const complexBuf = createComplexSceneBuffer(80, 80);
+      const complexAnalysis = proc.analyzeBackdropFromPixels(complexBuf.data, complexBuf.width, complexBuf.height);
+      const complexPlan = autoMatch.evaluateAutoBackgroundMatch({
+        analysis: complexAnalysis,
+        sectionBackground: "#000000",
+      });
+      assert.equal(complexPlan.kind, "complex-photo");
+      assert.equal(complexPlan.suggestCutoutPreview, false);
+      assert.equal(complexPlan.recommendedPatch.backdropBlend, "none");
+
+      // 11g. autoBackgroundMatch: false opt-out persists across save/load while default true stays compact
+      assert.equal(
+        pres.sanitizeImagePresentationForStorage({ autoBackgroundMatch: false })?.autoBackgroundMatch,
+        false,
+        "Explicit autoBackgroundMatch: false persists in storage"
+      );
+      assert.equal(
+        pres.sanitizeImagePresentationForStorage({ autoBackgroundMatch: true }),
+        undefined,
+        "Default autoBackgroundMatch: true stays compact without polluting untouched records"
+      );
+
+      // 11h. Non-destructive upgrade map upgrades legacy iPhone assets while leaving custom URLs intact
+      const upgraded = cmsRepo.mergeIphonePageWithDefaults({
+        iphoneDesignVersion: 1,
+        chapterNavItems: [
+          {
+            id: "nav-iphone-trade-in",
+            label: "Trade In",
+            image: "/products/iphone-redesign/nav-trade-in.webp",
+            alt: "Trade in",
+            to: "/sell-or-trade",
+            visible: true,
+            order: 0,
+          },
+          {
+            id: "nav-custom-upload",
+            label: "Custom",
+            image: "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/cms-media/custom.png",
+            alt: "Custom",
+            to: "/iphone",
+            visible: true,
+            order: 1,
+          },
+        ],
+        whyShopSection: {
+          heading: "Why",
+          actionLabel: "Shop",
+          actionTo: "/shop/buy-iphone",
+          cards: [
+            {
+              id: "why-iphone-repairs",
+              eyebrow: "Repairs",
+              title: "iPhone Repairs",
+              description: "Expert repairs",
+              image: "/products/iphone-redesign/why-repairs.webp",
+              alt: "Repairs",
+              actionStyle: "modal",
+              actionLabel: "Book",
+              actionTo: "/repairs",
+              visible: true,
+              order: 0,
+            },
+          ],
+        },
+        essentialsSection: {
+          heading: "Essentials",
+          actionLabel: "All",
+          actionTo: "/accessories",
+          cards: [
+            {
+              id: "essential-iphone-charging",
+              title: "Charging",
+              description: "Fast charging",
+              buyLabel: "Buy",
+              buyTo: "/accessories",
+              image: "/products/iphone-redesign/essentials-charging.webp",
+              alt: "Charging",
+              visible: true,
+              order: 0,
+            },
+          ],
+        },
+      });
+      assert.equal(upgraded.chapterNavItems[0].image, "/products/iphone-redesign/nav-trade-in-clean.png");
+      assert.equal(
+        upgraded.chapterNavItems[1].image,
+        "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/cms-media/custom.png"
+      );
+      assert.equal(upgraded.whyShopSection.cards[0].image, "/products/iphone-redesign/why-repairs-clean.png");
+      assert.equal(upgraded.essentialsSection.cards[0].image, "/products/iphone-redesign/essentials-charging-clean.png");
     }
 
     // Non-regression: iPhone Duo homepage cinematic video remains intact

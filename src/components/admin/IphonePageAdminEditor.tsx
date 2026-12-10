@@ -105,6 +105,11 @@ export function IphonePageAdminEditor({
     }
   };
 
+  const uploadProcessedCutout = async (file: File, label: string): Promise<string> => {
+    const uploaded = await onUploadMedia(file, "storefront", label);
+    return uploaded.url;
+  };
+
   const updateSections = (nextSections: IphonePageSection[]) =>
     onChange({ ...config, sections: nextSections });
 
@@ -116,7 +121,7 @@ export function IphonePageAdminEditor({
       heading: "New iPhone Spotlight",
       subtitle: "Verified stock at Dome Pillar 2, Accra.",
       description: "Describe your seasonal iPhone promotion or trade-in highlight here.",
-      desktopImage: "/products/iphone-redesign/hero-iphone-duo.webp",
+      desktopImage: "/products/iphone-redesign/hero-iphone-duo-clean.png",
       buttonLabel: "Shop iPhone",
       buttonDestination: "/shop/buy-iphone",
       backgroundColor: "#f5f5f7",
@@ -332,6 +337,7 @@ export function IphonePageAdminEditor({
                           )
                         }
                         onPickLibrary={onOpenMediaPicker}
+                        onUploadProcessedImage={uploadProcessedCutout}
                       />
                     </div>
                   </div>
@@ -513,6 +519,7 @@ export function IphonePageAdminEditor({
                       )
                     }
                     onPickLibrary={onOpenMediaPicker}
+                    onUploadProcessedImage={uploadProcessedCutout}
                     presentation={slide.imagePresentation}
                     onPresentationChange={(next) => patchSlide({ imagePresentation: next })}
                     presentationSlotId={`iphone-hero-${slide.id}`}
@@ -837,6 +844,7 @@ export function IphonePageAdminEditor({
                       )
                     }
                     onPickLibrary={onOpenMediaPicker}
+                    onUploadProcessedImage={uploadProcessedCutout}
                     presentation={card.imagePresentation}
                     onPresentationChange={(next) => patchCard({ imagePresentation: next })}
                     presentationSlotId={`iphone-lineup-${card.id}`}
@@ -931,6 +939,7 @@ export function IphonePageAdminEditor({
                       )
                     }
                     onPickLibrary={onOpenMediaPicker}
+                    onUploadProcessedImage={uploadProcessedCutout}
                   />
                 </div>
               );
@@ -1003,6 +1012,7 @@ export function IphonePageAdminEditor({
                       )
                     }
                     onPickLibrary={onOpenMediaPicker}
+                    onUploadProcessedImage={uploadProcessedCutout}
                   />
                 </div>
               );
@@ -1063,6 +1073,7 @@ export function IphonePageAdminEditor({
                       )
                     }
                     onPickLibrary={onOpenMediaPicker}
+                    onUploadProcessedImage={uploadProcessedCutout}
                   />
                 </div>
               );

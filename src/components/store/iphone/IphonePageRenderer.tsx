@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
+import { isDarkCssSurface } from "../../../cms/imageBackgroundProcessor";
 import {
   getEffectiveFrameBackgroundForViewport,
   resolveEffectiveImageUrl,
@@ -255,6 +256,7 @@ export function IphonePageRenderer({
                           className="iphone-chapter-thumb"
                           style={resolveImageFrameStyle(item.imagePresentation, {
                             isMobile: isMobileViewport,
+                            clearContainerTintOnInherit: true,
                           })}
                         >
                           <img
@@ -612,6 +614,7 @@ export function IphonePageRenderer({
                       className="iphone-why-media"
                       style={resolveImageFrameStyle(card.imagePresentation, {
                         isMobile: isMobileViewport,
+                        clearContainerTintOnInherit: true,
                       })}
                     >
                       <img
@@ -731,6 +734,7 @@ export function IphonePageRenderer({
                         className="iphone-essential-media"
                         style={resolveImageFrameStyle(card.imagePresentation, {
                           isMobile: isMobileViewport,
+                          clearContainerTintOnInherit: true,
                         })}
                       >
                         <img
@@ -804,6 +808,7 @@ export function IphonePageRenderer({
                               className="iphone-eco-inline-media"
                               style={resolveImageFrameStyle(item.imagePresentation, {
                                 isMobile: true,
+                                clearContainerTintOnInherit: true,
                               })}
                             >
                               <img
@@ -829,6 +834,7 @@ export function IphonePageRenderer({
                     className="iphone-eco-stage"
                     style={resolveImageFrameStyle(activeEcoItem.imagePresentation, {
                       isMobile: isMobileViewport,
+                      clearContainerTintOnInherit: true,
                     })}
                   >
                     <img
@@ -916,6 +922,7 @@ export function IphonePageRenderer({
             : section.backgroundColor === "#f5f5f7"
             ? "#ffffff"
             : "#f5f5f7";
+        const isCustomDark = isDarkCssSurface(customCardBg);
         return (
           <section
             key={section.id}
@@ -925,20 +932,50 @@ export function IphonePageRenderer({
             <div className="iphone-container">
               <div
                 className="iphone-custom-card"
-                style={{ background: customCardBg }}
+                style={{
+                  background: customCardBg,
+                  color: isCustomDark ? "#f5f5f7" : "#1d1d1f",
+                }}
               >
                 <div>
-                  {section.eyebrow && <p className="iphone-why-eyebrow">{section.eyebrow}</p>}
-                  <h2 className="iphone-section-heading" style={{ fontSize: "clamp(26px, 3vw, 38px)" }}>
+                  {section.eyebrow && (
+                    <p
+                      className="iphone-why-eyebrow"
+                      style={isCustomDark ? { color: "#e5c76b" } : undefined}
+                    >
+                      {section.eyebrow}
+                    </p>
+                  )}
+                  <h2
+                    className="iphone-section-heading"
+                    style={{
+                      fontSize: "clamp(26px, 3vw, 38px)",
+                      color: isCustomDark ? "#ffffff" : "#1d1d1f",
+                    }}
+                  >
                     {section.heading}
                   </h2>
                   {section.subtitle && (
-                    <p style={{ margin: "10px 0 8px", fontSize: 17, fontWeight: 600 }}>
+                    <p
+                      style={{
+                        margin: "10px 0 8px",
+                        fontSize: 17,
+                        fontWeight: 600,
+                        color: isCustomDark ? "#f5f5f7" : "#1d1d1f",
+                      }}
+                    >
                       {section.subtitle}
                     </p>
                   )}
                   {section.description && (
-                    <p style={{ margin: "0 0 20px", fontSize: 15, lineHeight: 1.55, color: "#6e6e73" }}>
+                    <p
+                      style={{
+                        margin: "0 0 20px",
+                        fontSize: 15,
+                        lineHeight: 1.55,
+                        color: isCustomDark ? "#d2d2d7" : "#6e6e73",
+                      }}
+                    >
                       {section.description}
                     </p>
                   )}
@@ -954,6 +991,7 @@ export function IphonePageRenderer({
                     className="flex items-center justify-center overflow-hidden rounded-2xl"
                     style={resolveImageFrameStyle(section.imagePresentation, {
                       isMobile: isMobileViewport,
+                      clearContainerTintOnInherit: true,
                     })}
                   >
                     <img

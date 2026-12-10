@@ -41,6 +41,8 @@ import type {
 } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { IpadPageRenderer } from "../store/ipad/IpadPageRenderer";
+import { analyzeUploadedImageFileInBrowser } from "../../cms/autoBackgroundMatch";
+import type { BackdropAnalysis } from "../../cms/imageBackgroundProcessor";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export type IpadAdminSubTab =
@@ -93,6 +95,9 @@ export function IpadPageAdminEditor({
   const [busyAction, setBusyAction] = useState<"draft" | "publish" | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [uploadedFileAnalysisByKey, setUploadedFileAnalysisByKey] = useState<
+    Record<string, { url?: string; analysis: BackdropAnalysis }>
+  >({});
   const [editingCustomSectionId, setEditingCustomSectionId] = useState<string | null>(null);
 
   const ipadAndAccessoryProducts = allProducts.filter(
@@ -131,7 +136,12 @@ export function IpadPageAdminEditor({
   ) => {
     setUploadingKey(key);
     try {
+      const localAnalysis = await analyzeUploadedImageFileInBrowser(file);
       const uploaded = await onUploadMedia(file, "product", `iPad Page - ${file.name}`);
+      setUploadedFileAnalysisByKey((prev) => ({
+        ...prev,
+        [key]: { url: uploaded.url, analysis: localAnalysis },
+      }));
       onDone(uploaded.url, uploaded.alt || uploaded.title || file.name);
       setStatusBanner({ type: "success", text: `Uploaded ${file.name}. Save Draft or Publish to persist.` });
     } catch (err) {
@@ -260,6 +270,8 @@ export function IpadPageAdminEditor({
             defaultFit={presOpts.defaultFit || "contain"}
             sectionBackground={presOpts.sectionBackground || "#f5f5f7"}
             label={presOpts.label || "Image Scale, Framing & Background"}
+            onUploadProcessedImage={async (file, lbl) => (await onUploadMedia(file, "storefront", lbl)).url}
+            uploadedFileAnalysis={uploadedFileAnalysisByKey[key] || null}
             onChange={presOpts.onPresentationChange}
           />
         )}
