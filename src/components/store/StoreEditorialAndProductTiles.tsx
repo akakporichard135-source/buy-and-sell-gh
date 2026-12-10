@@ -1,7 +1,12 @@
 import { ArrowUpRight, ChevronRight, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { MainStoreAccessoryItem, MainStoreEditorialTile } from "../../cms/types";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 import {
   getProductFamily,
   productBuyPath,
@@ -56,11 +61,13 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
   const isDark = tile.theme === "dark";
   const isExternal = /^https?:\/\//i.test(tile.destination || "");
   const cardStyle = tile.backgroundColor ? { backgroundColor: tile.backgroundColor } : undefined;
+  const tileSectionBg = tile.backgroundColor || (isDark ? "#121214" : "#ffffff");
+  const resolvedTileImg = resolveEffectiveImageUrl(tile.image, tile.imagePresentation);
   const imgFrameStyle = resolveImageFrameStyle(tile.imagePresentation, { isMobile });
 
   const inner = (
     <>
-      {tile.image &&
+      {resolvedTileImg &&
         (imgFrameStyle ? (
           <div
             className="store-editorial-tile-bg overflow-hidden"
@@ -68,7 +75,7 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
             style={imgFrameStyle}
           >
             <img
-              src={tile.image}
+              src={resolvedTileImg}
               alt={tile.alt || tile.title}
               loading="eager"
               decoding="async"
@@ -76,12 +83,13 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
               style={resolveImagePresentationStyle(tile.imagePresentation, {
                 isMobile,
                 defaultFit: "cover",
+                sectionBackground: tileSectionBg,
               })}
             />
           </div>
         ) : (
           <img
-            src={tile.image}
+            src={resolvedTileImg}
             alt={tile.alt || tile.title}
             loading="eager"
             decoding="async"
@@ -89,6 +97,7 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
             style={resolveImagePresentationStyle(tile.imagePresentation, {
               isMobile,
               defaultFit: "cover",
+              sectionBackground: tileSectionBg,
             })}
           />
         ))}
@@ -151,13 +160,18 @@ export function StoreWhiteProductTile({
 
   let imageSrc = "";
   let imageAlt = item.alt || product.name;
+  let productImgPres = item.imagePresentation;
   if (item.image && item.image.trim() !== "") {
     imageSrc = item.image.trim();
   } else {
     const resolved = resolveCatalogueProductImage(product) || resolveProductImage(product);
     imageSrc = resolved?.src || "";
     imageAlt = resolved?.alt || product.name;
+    if (!productImgPres && resolved?.imagePresentation) {
+      productImgPres = resolved.imagePresentation;
+    }
   }
+  const resolvedProductImgSrc = resolveEffectiveImageUrl(imageSrc, productImgPres);
 
   const displayName = item.name?.trim() || product.name;
   const violator =
@@ -188,18 +202,19 @@ export function StoreWhiteProductTile({
         to={buyPath}
         className="store-recomm-media"
         aria-label={`Configure ${displayName}`}
-        style={resolveImageFrameStyle(item.imagePresentation, { isMobile })}
+        style={resolveImageFrameStyle(productImgPres, { isMobile })}
       >
-        {imageSrc ? (
+        {resolvedProductImgSrc ? (
           <img
-            src={imageSrc}
+            src={resolvedProductImgSrc}
             alt={imageAlt}
             loading="eager"
             decoding="sync"
             className="store-recomm-img"
-            style={resolveImagePresentationStyle(item.imagePresentation, {
+            style={resolveImagePresentationStyle(productImgPres, {
               isMobile,
               defaultFit: "contain",
+              sectionBackground: "#ffffff",
             })}
           />
         ) : (

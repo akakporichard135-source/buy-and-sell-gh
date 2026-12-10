@@ -2,7 +2,12 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
 
@@ -80,7 +85,7 @@ export function StoreProductFamilyStrip({
                 style={resolveImageFrameStyle(family.imagePresentation, { isMobile })}
               >
                 <img
-                  src={family.image}
+                  src={resolveEffectiveImageUrl(family.image, family.imagePresentation)}
                   alt={family.alt}
                   loading="eager"
                   decoding="async"
@@ -89,6 +94,7 @@ export function StoreProductFamilyStrip({
                   style={resolveImagePresentationStyle(family.imagePresentation, {
                     isMobile,
                     defaultFit: "contain",
+                    sectionBackground: section?.backgroundColor || "#f5f5f7",
                   })}
                 />
               </span>

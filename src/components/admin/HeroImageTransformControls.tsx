@@ -27,6 +27,7 @@ import {
 } from "../../cms/heroImageTransform";
 import {
   hasCustomImageFrameBackground,
+  resolveEffectiveImageUrl,
   sanitizeImagePresentationForStorage,
 } from "../../cms/imagePresentation";
 import { ImageFrameBackgroundFields } from "./AdminImagePresentationControls";
@@ -116,6 +117,7 @@ export function HeroImageTransformControls({
     mediaFit,
     mediaPosition,
     mixBlendMode: tone === "dark" ? "normal" : blendMode,
+    sectionBackground: backgroundGradient || backgroundColor,
   });
 
   const mobilePreview = resolveHeroImagePresentationStyle({
@@ -124,9 +126,11 @@ export function HeroImageTransformControls({
     mediaFit,
     mediaPosition,
     mixBlendMode: tone === "dark" ? "normal" : blendMode,
+    sectionBackground: backgroundGradient || backgroundColor,
   });
 
-  const effectiveMobileImg = mobileImageUrl || desktopImageUrl;
+  const effectiveDesktopImg = resolveEffectiveImageUrl(desktopImageUrl, mergedForPreview);
+  const effectiveMobileImg = resolveEffectiveImageUrl(mobileImageUrl || desktopImageUrl, mergedForPreview);
   const isDark = tone === "dark";
   const nearEdge =
     isHeroFramingNearBoundary({
@@ -246,7 +250,7 @@ export function HeroImageTransformControls({
               </div>
             </div>
 
-            {desktopImageUrl ? (
+            {effectiveDesktopImg ? (
               desktopPreview.frameStyle ? (
                 <div
                   data-testid={`hero-live-preview-desktop-frame-${slotKey}`}
@@ -255,7 +259,7 @@ export function HeroImageTransformControls({
                 >
                   <img
                     data-testid={`hero-live-preview-desktop-img-${slotKey}`}
-                    src={desktopImageUrl}
+                    src={effectiveDesktopImg}
                     alt="Desktop hero live preview"
                     className="max-h-full max-w-full"
                     style={{ width: "100%", height: "100%", ...desktopPreview.style }}
@@ -265,7 +269,7 @@ export function HeroImageTransformControls({
               ) : (
                 <img
                   data-testid={`hero-live-preview-desktop-img-${slotKey}`}
-                  src={desktopImageUrl}
+                  src={effectiveDesktopImg}
                   alt="Desktop hero live preview"
                   className="hero-live-stage__img"
                   style={desktopPreview.style}
@@ -444,8 +448,8 @@ export function HeroImageTransformControls({
           slotId={`hero-${slotKey}`}
           viewport={bgViewport}
           value={mergedForPreview}
-          imageUrl={bgViewport === "mobile" ? effectiveMobileImg : desktopImageUrl}
-          sectionBackground={backgroundColor}
+          imageUrl={bgViewport === "mobile" ? mobileImageUrl || desktopImageUrl : desktopImageUrl}
+          sectionBackground={backgroundGradient || backgroundColor}
           onCommit={updateField}
         />
       </div>

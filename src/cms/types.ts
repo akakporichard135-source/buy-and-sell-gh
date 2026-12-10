@@ -52,6 +52,13 @@ export type ImageBackgroundMode =
   | "custom"
   | "gradient";
 
+export type ImageBackdropBlendMode =
+  | "auto"
+  | "none"
+  | "multiply"
+  | "screen"
+  | "cutout";
+
 export type WebsiteThemeBgKey =
   | "store-light"
   | "page-white"
@@ -124,6 +131,20 @@ export interface ImagePresentationConfig extends ResponsiveImageTransform {
   mobileBackgroundPaddingPx?: number;
   /** Independent mobile image frame alignment */
   mobileFramePosition?: ImageFramePosition;
+  /** Non-destructive image backdrop matching / blending mode ("auto" | "none" | "multiply" | "screen" | "cutout") */
+  backdropBlend?: ImageBackdropBlendMode;
+  /** Preserved original source image URL whenever a non-destructive background-removed cutout is active */
+  originalImageUrl?: string;
+  /** Derived transparent cutout URL (uploaded separately; never overwrites original image) */
+  processedImageUrl?: string;
+  /** Perceptual Lab tolerance (4–48) used when generating the non-destructive cutout */
+  cutoutTolerance?: number;
+  /** Edge softness / feather radius in px (0–4) used when generating the cutout */
+  cutoutEdgeSoftness?: number;
+  /** Whether subtle neutral floor contact shadows were preserved on light studio cutouts */
+  preserveContactShadow?: boolean;
+  /** Detected dominant baked backdrop HEX of the source image for intelligent auto-blending */
+  detectedBackdropHex?: string;
 }
 
 export interface HeroCampaign {
@@ -245,6 +266,13 @@ export interface CustomHomepageSection {
   order: number;
 }
 
+export interface PromotionFlyerPresentationEntry {
+  desktop?: ImagePresentationConfig;
+  mobile?: ImagePresentationConfig;
+}
+
+export type PromotionFlyerPresentationMap = Record<string, PromotionFlyerPresentationEntry>;
+
 export interface ServiceFlyer {
   id: string;
   title: string;
@@ -308,6 +336,7 @@ export interface HomepageBentoTile {
   imageAlt: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
+  imageTransform?: ImagePresentationConfig;
   imagePresentation?: ImagePresentationConfig;
   caption?: string;
   copyPlacement?: "top" | "bottom";
@@ -338,6 +367,7 @@ export interface HomepageCarouselCard {
   imageAlt: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
+  imageTransform?: ImagePresentationConfig;
   imagePresentation?: ImagePresentationConfig;
   tone?: Tone;
   backgroundColor?: string;
@@ -363,6 +393,7 @@ export interface HomepagePromoPanel {
   imageAlt: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
+  imageTransform?: ImagePresentationConfig;
   imagePresentation?: ImagePresentationConfig;
   backgroundColor?: string;
   destination?: string;
@@ -504,6 +535,7 @@ export interface CategoryAccessoryOverride {
   image?: string;
   alt?: string;
   price?: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface CategoryDepartmentConfig {

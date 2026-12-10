@@ -16,6 +16,12 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../cms/CmsContext";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 import { defaultShopExperienceConfig } from "../../cms/shopExperienceDefaults";
 import type { ShopCategoryKey, ShopExperienceConfig } from "../../cms/types";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
@@ -58,8 +64,19 @@ const SHOP_SWITCHER: Array<{ key: ShopCategoryKey; label: string; to: string }> 
 
 export function AppleShopExperience({ category, configOverride }: AppleShopExperienceProps) {
   const { shopExperience } = useCms();
+  const isMobile = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const findProductImgPresentation = (prod: (typeof activeProducts)[number], src?: string) => {
+    if (!prod?.images?.length) return undefined;
+    if (src) {
+      const exact = prod.images.find((im) => im.src === src);
+      if (exact?.imagePresentation) return exact.imagePresentation;
+    }
+    const primary = prod.images[prod.primaryImageIndex ?? 0] || prod.images[0];
+    return primary?.imagePresentation;
+  };
 
   const activeConfig = configOverride || shopExperience || defaultShopExperienceConfig;
   const catConfig = activeConfig.categories[category] || defaultShopExperienceConfig.categories[category];
@@ -692,6 +709,8 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                   const canBuy = isProductOrderable(prod) && getPublicPurchaseAction(prod) === "buy";
                   const priceText = getCardPriceDisplay(prod).current;
                   const imgSrc = resolveShopProductImageSrc(prod, activeConfig);
+                  const imgPres = findProductImgPresentation(prod, imgSrc);
+                  const effectiveImgSrc = resolveEffectiveImageUrl(imgSrc, imgPres);
                   const sz = category === "watch" ? extractWatchCaseSizes(prod).join(" / ") : extractScreenSize(prod, category);
                   const chips = extractChipOptions(prod).slice(0, 2);
                   const storages = getSelectableStorageOptions(prod).slice(0, 4);
@@ -702,8 +721,23 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                       className="bsg-shop-model-tile"
                       data-testid={`shop-tray-model-${prod.slug}`}
                     >
-                      <div className="bsg-shop-model-tile-media">
-                        {imgSrc ? <img src={imgSrc} alt={prod.name} /> : <ShoppingBag size={28} color="#a1a1a6" />}
+                      <div
+                        className="bsg-shop-model-tile-media"
+                        style={resolveImageFrameStyle(imgPres, { isMobile })}
+                      >
+                        {effectiveImgSrc ? (
+                          <img
+                            src={effectiveImgSrc}
+                            alt={prod.name}
+                            style={resolveImagePresentationStyle(imgPres, {
+                              isMobile,
+                              defaultFit: "contain",
+                              sectionBackground: "#f5f5f7",
+                            })}
+                          />
+                        ) : (
+                          <ShoppingBag size={28} color="#a1a1a6" />
+                        )}
                       </div>
 
                       <div>
@@ -821,6 +855,8 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                     const override =
                       activeConfig.ukUsedOverrides?.[prod.id] || activeConfig.ukUsedOverrides?.[prod.slug];
 
+                    const imgPres = findProductImgPresentation(prod, imgSrc);
+                    const effectiveImgSrc = resolveEffectiveImageUrl(imgSrc, imgPres);
                     return (
                       <article
                         key={prod.id}
@@ -828,9 +864,20 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                         data-testid={`shop-ukused-card-${prod.slug}`}
                       >
                         <div>
-                          <div className="bsg-shop-ukused-img">
-                            {imgSrc ? (
-                              <img src={imgSrc} alt={`${prod.name} (${cond})`} />
+                          <div
+                            className="bsg-shop-ukused-img"
+                            style={resolveImageFrameStyle(imgPres, { isMobile })}
+                          >
+                            {effectiveImgSrc ? (
+                              <img
+                                src={effectiveImgSrc}
+                                alt={`${prod.name} (${cond})`}
+                                style={resolveImagePresentationStyle(imgPres, {
+                                  isMobile,
+                                  defaultFit: "contain",
+                                  sectionBackground: "#ffffff",
+                                })}
+                              />
                             ) : (
                               <Smartphone size={32} color="#a1a1a6" />
                             )}
@@ -959,6 +1006,8 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
 
               {categoryAccessories.map((acc) => {
                 const imgSrc = resolveShopProductImageSrc(acc, activeConfig);
+                const imgPres = findProductImgPresentation(acc, imgSrc);
+                const effectiveImgSrc = resolveEffectiveImageUrl(imgSrc, imgPres);
                 const canBuy = isProductOrderable(acc) && getPublicPurchaseAction(acc) === "buy";
                 const priceText = getCardPriceDisplay(acc).current;
 
@@ -969,8 +1018,23 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                     data-testid={`shop-acc-card-${acc.slug}`}
                   >
                     <div>
-                      <div className="bsg-shop-acc-img">
-                        {imgSrc ? <img src={imgSrc} alt={acc.name} /> : <ShoppingBag size={32} color="#a1a1a6" />}
+                      <div
+                        className="bsg-shop-acc-img"
+                        style={resolveImageFrameStyle(imgPres, { isMobile })}
+                      >
+                        {effectiveImgSrc ? (
+                          <img
+                            src={effectiveImgSrc}
+                            alt={acc.name}
+                            style={resolveImagePresentationStyle(imgPres, {
+                              isMobile,
+                              defaultFit: "contain",
+                              sectionBackground: "#ffffff",
+                            })}
+                          />
+                        ) : (
+                          <ShoppingBag size={32} color="#a1a1a6" />
+                        )}
                       </div>
                       <span
                         style={{

@@ -11,7 +11,12 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../../cms/imagePresentation";
 import { defaultIphonePageConfig } from "../../../cms/iphonePageDefaults";
 import type {
   IphoneBenefitCard,
@@ -252,11 +257,12 @@ export function IphonePageRenderer({
                           })}
                         >
                           <img
-                            src={item.image}
+                            src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                             alt={item.alt}
                             style={resolveImagePresentationStyle(item.imagePresentation, {
                               isMobile: isMobileViewport,
                               defaultFit: "contain",
+                              sectionBackground: "#ffffff",
                             })}
                           />
                         </span>
@@ -367,11 +373,14 @@ export function IphonePageRenderer({
                   })}
                 >
                   <img
-                    src={activeSlide.image}
+                    src={resolveEffectiveImageUrl(activeSlide.image, activeSlide.imagePresentation)}
                     alt={activeSlide.alt}
                     style={resolveImagePresentationStyle(activeSlide.imagePresentation, {
                       isMobile: isMobileViewport,
-                      defaultFit: "cover",
+                      defaultFit: "contain",
+                      sectionBackground: isDark
+                        ? "#000000"
+                        : "linear-gradient(180deg, #f8f8fa 0%, #ffffff 55%, #f5f5f7 100%)",
                     })}
                   />
                 </div>
@@ -459,6 +468,19 @@ export function IphonePageRenderer({
                     card.buyLabel || "Buy"
                   );
 
+                  const tileBg =
+                    card.tileTone === "burgundy"
+                      ? "linear-gradient(180deg, #f3e8eb 0%, #fbf7f8 100%)"
+                      : card.tileTone === "sky"
+                      ? "linear-gradient(180deg, #dceaf7 0%, #eef5fc 100%)"
+                      : card.tileTone === "lavender"
+                      ? "linear-gradient(180deg, #ece8f6 0%, #f6f4fb 100%)"
+                      : card.tileTone === "sand"
+                      ? "linear-gradient(180deg, #f4efe4 0%, #faf8f3 100%)"
+                      : card.tileTone === "pearl"
+                      ? "linear-gradient(180deg, #eceef2 0%, #f7f7f9 100%)"
+                      : "linear-gradient(180deg, #eef0f5 0%, #f9f9fb 100%)";
+
                   return (
                     <article
                       key={card.id}
@@ -474,12 +496,13 @@ export function IphonePageRenderer({
                         })}
                       >
                         <img
-                          src={card.image}
+                          src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                           alt={card.alt}
                           loading="lazy"
                           style={resolveImagePresentationStyle(card.imagePresentation, {
                             isMobile: isMobileViewport,
                             defaultFit: "contain",
+                            sectionBackground: tileBg,
                           })}
                         />
                       </Link>
@@ -583,12 +606,13 @@ export function IphonePageRenderer({
                       })}
                     >
                       <img
-                        src={card.image}
+                        src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                         alt={card.alt}
                         loading="lazy"
                         style={resolveImagePresentationStyle(card.imagePresentation, {
                           isMobile: isMobileViewport,
                           defaultFit: "contain",
+                          sectionBackground: "#ffffff",
                         })}
                       />
                     </div>
@@ -701,12 +725,13 @@ export function IphonePageRenderer({
                         })}
                       >
                         <img
-                          src={card.image}
+                          src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                           alt={card.alt}
                           loading="lazy"
                           style={resolveImagePresentationStyle(card.imagePresentation, {
                             isMobile: isMobileViewport,
                             defaultFit: "contain",
+                            sectionBackground: "#f5f5f7",
                           })}
                         />
                       </div>
@@ -773,12 +798,13 @@ export function IphonePageRenderer({
                               })}
                             >
                               <img
-                                src={item.image}
+                                src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                                 alt={item.alt}
                                 className="iphone-eco-inline-img"
                                 style={resolveImagePresentationStyle(item.imagePresentation, {
                                   isMobile: true,
                                   defaultFit: "contain",
+                                  sectionBackground: "#f5f5f7",
                                 })}
                               />
                             </div>
@@ -797,12 +823,16 @@ export function IphonePageRenderer({
                     })}
                   >
                     <img
-                      src={activeEcoItem.image}
+                      src={resolveEffectiveImageUrl(
+                        activeEcoItem.image,
+                        activeEcoItem.imagePresentation
+                      )}
                       alt={activeEcoItem.alt}
                       data-testid="iphone-eco-desktop-image"
                       style={resolveImagePresentationStyle(activeEcoItem.imagePresentation, {
                         isMobile: isMobileViewport,
                         defaultFit: "contain",
+                        sectionBackground: "#f5f5f7",
                       })}
                     />
                   </div>
@@ -869,6 +899,14 @@ export function IphonePageRenderer({
       }
 
       default: {
+        const customCardBg =
+          section.backgroundColor &&
+          section.backgroundColor !== "#ffffff" &&
+          section.backgroundColor !== "#f5f5f7"
+            ? section.backgroundColor
+            : section.backgroundColor === "#f5f5f7"
+            ? "#ffffff"
+            : "#f5f5f7";
         return (
           <section
             key={section.id}
@@ -878,7 +916,7 @@ export function IphonePageRenderer({
             <div className="iphone-container">
               <div
                 className="iphone-custom-card"
-                style={{ background: section.backgroundColor === "#f5f5f7" ? "#ffffff" : "#f5f5f7" }}
+                style={{ background: customCardBg }}
               >
                 <div>
                   {section.eyebrow && <p className="iphone-why-eyebrow">{section.eyebrow}</p>}
@@ -910,11 +948,12 @@ export function IphonePageRenderer({
                     })}
                   >
                     <img
-                      src={section.desktopImage}
+                      src={resolveEffectiveImageUrl(section.desktopImage, section.imagePresentation)}
                       alt={section.imageAlt || section.heading}
                       style={resolveImagePresentationStyle(section.imagePresentation, {
                         isMobile: isMobileViewport,
                         defaultFit: "contain",
+                        sectionBackground: customCardBg,
                       })}
                     />
                   </div>

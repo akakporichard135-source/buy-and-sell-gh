@@ -29,6 +29,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAdminAuth } from "../../admin/AdminAuth";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
 import { AdminBuyPageGallery } from "../../components/admin/AdminBuyPageGallery";
+import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../../cms/imagePresentation";
 import type { MediaItem } from "../../cms/types";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { getProductRam, withProductRam } from "../../catalog/catalogueDiscovery";
@@ -2923,61 +2929,97 @@ function ProductForm({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {form.images.map((img, idx) => (
-              <div
-                key={idx}
-                className={`p-2 rounded-xl bg-white border relative ${
-                  form.primaryImageIndex === idx ? "border-[#d4af37] ring-2 ring-[#d4af37]/20" : "border-slate-200"
-                }`}
-              >
-                <img
-                  src={img.src}
-                  alt={img.alt || "Product image"}
-                  className="w-full h-28 object-contain rounded-lg bg-white"
-                />
-                <div className="mt-2 flex items-center justify-between text-[0.7rem]">
-                  <button
-                    type="button"
-                    onClick={() => update("primaryImageIndex", idx)}
-                    className={`font-semibold ${
-                      form.primaryImageIndex === idx ? "text-[#d4af37]" : "text-slate-400 hover:text-slate-700"
-                    }`}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {form.images.map((img, idx) => {
+              const previewFrameStyle = resolveImageFrameStyle(img.imagePresentation, { isMobile: false });
+              const previewImgStyle = resolveImagePresentationStyle(img.imagePresentation, {
+                isMobile: false,
+                defaultFit: "contain",
+                sectionBackground: "#fbfbfd",
+              });
+              const resolvedSrc = resolveEffectiveImageUrl(img.src, img.imagePresentation);
+              return (
+                <div
+                  key={idx}
+                  className={`p-3 rounded-xl bg-white border relative space-y-2.5 ${
+                    form.primaryImageIndex === idx ? "border-[#d4af37] ring-2 ring-[#d4af37]/20" : "border-slate-200"
+                  }`}
+                >
+                  <div
+                    className="w-full h-36 rounded-lg overflow-hidden border border-slate-100 flex items-center justify-center p-2"
+                    style={{ background: "#fbfbfd", ...previewFrameStyle }}
                   >
-                    {form.primaryImageIndex === idx ? "Primary" : "Set Primary"}
-                  </button>
-                  <div className="flex items-center gap-1">
-                    {idx > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => moveImage(idx, -1)}
-                        className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
-                        title="Move Left"
-                      >
-                        <ArrowLeft size={12} />
-                      </button>
-                    )}
-                    {idx < form.images.length - 1 && (
-                      <button
-                        type="button"
-                        onClick={() => moveImage(idx, 1)}
-                        className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
-                        title="Move Right"
-                      >
-                        <ArrowRight size={12} />
-                      </button>
-                    )}
+                    <img
+                      src={resolvedSrc}
+                      alt={img.alt || "Product image"}
+                      className="max-w-full max-h-full object-contain"
+                      style={previewImgStyle}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[0.7rem]">
                     <button
                       type="button"
-                      onClick={() => removeImage(idx)}
-                      className="text-rose-500 hover:text-rose-700 font-semibold ml-1"
+                      onClick={() => update("primaryImageIndex", idx)}
+                      className={`font-semibold ${
+                        form.primaryImageIndex === idx ? "text-[#d4af37]" : "text-slate-400 hover:text-slate-700"
+                      }`}
                     >
-                      Remove
+                      {form.primaryImageIndex === idx ? "Primary" : "Set Primary"}
                     </button>
+                    <div className="flex items-center gap-1">
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => moveImage(idx, -1)}
+                          className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
+                          title="Move Left"
+                        >
+                          <ArrowLeft size={12} />
+                        </button>
+                      )}
+                      {idx < form.images.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => moveImage(idx, 1)}
+                          className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
+                          title="Move Right"
+                        >
+                          <ArrowRight size={12} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeImage(idx)}
+                        className="text-rose-500 hover:text-rose-700 font-semibold ml-1"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
+                  <AdminImagePresentationControls
+                    slotId={`product-mgr-${form.id || form.slug || "new"}-img-${idx}`}
+                    imageUrl={img.src}
+                    value={img.imagePresentation}
+                    preset="product"
+                    defaultFit="contain"
+                    sectionBackground="#fbfbfd"
+                    label="Image Scale, Framing & Background"
+                    onUploadProcessedImage={async (file) => {
+                      const uploaded = await uploadProductImage(file, form.id || form.slug || "product");
+                      return uploaded.src;
+                    }}
+                    onChange={(nextPres) => {
+                      update(
+                        "images",
+                        form.images.map((item, i) =>
+                          i === idx ? { ...item, imagePresentation: nextPres } : item
+                        )
+                      );
+                    }}
+                  />
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

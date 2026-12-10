@@ -1,6 +1,11 @@
 import { Share2 } from "lucide-react";
 import { useCms } from "../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../cms/imagePresentation";
 import { defaultPageContent } from "../cms/defaultCmsData";
 import { FormField } from "../components/FormField";
 import { SEO } from "../components/SEO";
@@ -47,13 +52,15 @@ export function ReferFriendPage() {
           const imgStyle = resolveImagePresentationStyle(referral?.imagePresentation, {
             isMobile,
             defaultFit: "cover",
+            sectionBackground: "#f5f5f7",
           });
+          const resolvedImg = resolveEffectiveImageUrl(image, referral?.imagePresentation);
           return frameStyle ? (
             <div className="overflow-hidden rounded-2xl" data-image-frame-bg="custom" style={frameStyle}>
-              <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+              <img src={resolvedImg} alt={heading} loading="eager" decoding="async" style={imgStyle} />
             </div>
           ) : (
-            <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+            <img src={resolvedImg} alt={heading} loading="eager" decoding="async" style={imgStyle} />
           );
         })()}
       </section>

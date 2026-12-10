@@ -32,9 +32,12 @@ export type ProductBrand = string;
 export type ProductCondition = "Brand New" | "UK Used" | "Excellent" | "Very Good" | "To Confirm";
 export type StockStatus = "In Stock" | "Low Stock" | "Out of Stock" | "Sold";
 
+import type { ImagePresentationConfig } from "../cms/types";
+
 export interface ProductImage {
   src: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface ProductVariant {

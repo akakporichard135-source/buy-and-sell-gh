@@ -1562,10 +1562,16 @@
   padding: 0;
 }
 
+.store-product-art .product-visual::before,
+.store-product-art .product-visual::after {
+  display: none;
+}
+
 .store-product-art img {
   max-width: 90%;
   max-height: 90%;
   object-fit: contain;
+  mix-blend-mode: multiply;
   transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -2956,7 +2962,7 @@
 }
 
 .store-family-img {
-  mix-blend-mode: normal;
+  mix-blend-mode: multiply;
   filter: none;
 }
 

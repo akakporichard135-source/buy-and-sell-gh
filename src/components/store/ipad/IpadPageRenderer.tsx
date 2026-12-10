@@ -2,7 +2,12 @@ import { ChevronDown, ChevronLeft, ChevronRight, Plus, ShoppingBag, X } from "lu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../../cms/imagePresentation";
 import { defaultIpadPageConfig } from "../../../cms/ipadPageDefaults";
 import type {
   IpadBenefitCard,
@@ -284,6 +289,13 @@ export function IpadPageRenderer({
         ? "is-tone-sky"
         : "is-tone-light";
 
+    const toneBg =
+      card.tileTone === "dark"
+        ? "linear-gradient(180deg, #050507 0%, #1c1c1e 100%)"
+        : card.tileTone === "sky"
+        ? "linear-gradient(180deg, #bfe2f7 0%, #e9f5fc 100%)"
+        : "linear-gradient(180deg, #ecebf0 0%, #f4f3f7 100%)";
+
     return (
       <article
         key={card.id}
@@ -299,12 +311,13 @@ export function IpadPageRenderer({
           })}
         >
           <img
-            src={card.image}
+            src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
             alt={card.alt || card.title}
             className="ipad-lineup-img"
             style={resolveImagePresentationStyle(card.imagePresentation, {
               isMobile: isMobileViewport,
               defaultFit: "contain",
+              sectionBackground: toneBg,
             })}
             loading="eager"
             decoding="async"
@@ -385,12 +398,13 @@ export function IpadPageRenderer({
         })}
       >
         <img
-          src={card.image}
+          src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
           alt={card.alt || card.title}
           className="ipad-essential-img"
           style={resolveImagePresentationStyle(card.imagePresentation, {
             isMobile: previewDevice === "mobile" || isMobileViewport,
             defaultFit: "contain",
+            sectionBackground: "#ffffff",
           })}
           loading="eager"
           decoding="async"
@@ -536,16 +550,18 @@ export function IpadPageRenderer({
                   })}
                 >
                   <img
-                    src={
+                    src={resolveEffectiveImageUrl(
                       previewDevice === "mobile"
                         ? sec.mobileImage || sec.desktopImage
-                        : sec.desktopImage || sec.mobileImage
-                    }
+                        : sec.desktopImage || sec.mobileImage,
+                      sec.imagePresentation
+                    )}
                     alt={sec.imageAlt || sec.heading}
                     className="max-h-80 w-auto max-w-full object-contain rounded-2xl"
                     style={resolveImagePresentationStyle(sec.imagePresentation, {
                       isMobile: previewDevice === "mobile" || isMobileViewport,
                       defaultFit: "contain",
+                      sectionBackground: isDark ? "#1c1c1e" : "#f5f5f7",
                     })}
                     loading="eager"
                   />
@@ -612,12 +628,13 @@ export function IpadPageRenderer({
                         })}
                       >
                         <img
-                          src={item.image}
+                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                           alt={item.alt || item.label}
                           className="ipad-chapter-img"
                           style={resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: previewDevice === "mobile" || isMobileViewport,
                             defaultFit: "contain",
+                            sectionBackground: "#ffffff",
                           })}
                           loading="eager"
                           decoding="async"
@@ -769,12 +786,13 @@ export function IpadPageRenderer({
                       })}
                     >
                       <img
-                        src={card.image}
+                        src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                         alt={card.alt || card.title}
                         className="ipad-why-img"
                         style={resolveImagePresentationStyle(card.imagePresentation, {
                           isMobile: previewDevice === "mobile" || isMobileViewport,
                           defaultFit: "contain",
+                          sectionBackground: "#ffffff",
                         })}
                         loading="eager"
                         decoding="async"
@@ -942,12 +960,13 @@ export function IpadPageRenderer({
                               })}
                             >
                               <img
-                                src={item.image}
+                                src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                                 alt={item.alt || item.title}
                                 className="ipad-eco-inline-img"
                                 style={resolveImagePresentationStyle(item.imagePresentation, {
                                   isMobile: true,
                                   defaultFit: "contain",
+                                  sectionBackground: "#ffffff",
                                 })}
                                 loading="eager"
                                 decoding="async"
@@ -970,12 +989,16 @@ export function IpadPageRenderer({
                   {activeEcoItem && (
                     <img
                       key={activeEcoItem.id}
-                      src={activeEcoItem.image}
+                      src={resolveEffectiveImageUrl(
+                        activeEcoItem.image,
+                        activeEcoItem.imagePresentation
+                      )}
                       alt={activeEcoItem.alt || activeEcoItem.title}
                       className="ipad-eco-stage-img"
                       style={resolveImagePresentationStyle(activeEcoItem.imagePresentation, {
                         isMobile: previewDevice === "mobile" || isMobileViewport,
                         defaultFit: "contain",
+                        sectionBackground: "#ffffff",
                       })}
                       data-testid="ipad-eco-desktop-image"
                       loading="eager"
@@ -1107,12 +1130,16 @@ export function IpadPageRenderer({
               })}
             >
               <img
-                src={activeBenefitModal.image}
+                src={resolveEffectiveImageUrl(
+                  activeBenefitModal.image,
+                  activeBenefitModal.imagePresentation
+                )}
                 alt={activeBenefitModal.alt}
                 className="max-h-52 w-auto object-contain"
                 style={resolveImagePresentationStyle(activeBenefitModal.imagePresentation, {
                   isMobile: previewDevice === "mobile" || isMobileViewport,
                   defaultFit: "contain",
+                  sectionBackground: "#f5f5f7",
                 })}
               />
             </div>

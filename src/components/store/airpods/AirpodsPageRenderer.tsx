@@ -20,7 +20,12 @@ import {
   Waves,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../../cms/imagePresentation";
 import { defaultAirpodsPageConfig } from "../../../cms/airpodsPageDefaults";
 import type {
   AirpodsCompareModel,
@@ -125,11 +130,12 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
               style={resolveImageFrameStyle(m.imagePresentation, { isMobile: isMobileViewport })}
             >
               <img
-                src={m.image}
+                src={resolveEffectiveImageUrl(m.image, m.imagePresentation)}
                 alt={m.alt}
                 style={resolveImagePresentationStyle(m.imagePresentation, {
                   isMobile: isMobileViewport,
                   defaultFit: "contain",
+                  sectionBackground: "#f5f5f7",
                 })}
               />
             </div>
@@ -248,11 +254,12 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                         style={resolveImageFrameStyle(item.imagePresentation, { isMobile: isMobileViewport })}
                       >
                         <img
-                          src={item.image}
+                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                           alt={item.alt}
                           style={resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: isMobileViewport,
                             defaultFit: "contain",
+                            sectionBackground: "#ffffff",
                           })}
                         />
                       </span>
@@ -336,7 +343,12 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                             const darkImgStyle = resolveImagePresentationStyle(card.imagePresentation, {
                               isMobile: isMobileViewport,
                               defaultFit: "cover",
+                              sectionBackground: "#0d1222",
                             });
+                            const resolvedDarkSrc = resolveEffectiveImageUrl(
+                              card.image,
+                              card.imagePresentation
+                            );
                             return darkFrameStyle ? (
                               <div
                                 className="airpods-hero-bg-photo overflow-hidden"
@@ -344,7 +356,7 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                                 style={darkFrameStyle}
                               >
                                 <img
-                                  src={card.image}
+                                  src={resolvedDarkSrc}
                                   alt={card.alt}
                                   className="w-full h-full max-w-full max-h-full"
                                   style={darkImgStyle}
@@ -352,7 +364,7 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                               </div>
                             ) : (
                               <img
-                                src={card.image}
+                                src={resolvedDarkSrc}
                                 alt={card.alt}
                                 className="airpods-hero-bg-photo"
                                 style={darkImgStyle}
@@ -385,11 +397,12 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                             </span>
                           )}
                           <img
-                            src={card.image}
+                            src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                             alt={card.alt}
                             style={resolveImagePresentationStyle(card.imagePresentation, {
                               isMobile: isMobileViewport,
                               defaultFit: "contain",
+                              sectionBackground: "#ffffff",
                             })}
                           />
                         </div>
@@ -505,7 +518,12 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                         const featImgStyle = resolveImagePresentationStyle(card.imagePresentation, {
                           isMobile: isMobileViewport,
                           defaultFit: card.theme === "dark" ? "cover" : "contain",
+                          sectionBackground: card.theme === "dark" ? "#14151a" : "#f5f5f7",
                         });
+                        const resolvedFeatSrc = resolveEffectiveImageUrl(
+                          card.image,
+                          card.imagePresentation
+                        );
                         return featFrameStyle ? (
                           <div
                             className="airpods-feature-bg overflow-hidden"
@@ -513,7 +531,7 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                             style={featFrameStyle}
                           >
                             <img
-                              src={card.image}
+                              src={resolvedFeatSrc}
                               alt={card.alt}
                               className="w-full h-full max-w-full max-h-full"
                               style={featImgStyle}
@@ -521,7 +539,7 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                           </div>
                         ) : (
                           <img
-                            src={card.image}
+                            src={resolvedFeatSrc}
                             alt={card.alt}
                             className="airpods-feature-bg"
                             style={featImgStyle}
@@ -628,11 +646,12 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                   style={resolveImageFrameStyle(b.imagePresentation, { isMobile: isMobileViewport })}
                 >
                   <img
-                    src={b.image}
+                    src={resolveEffectiveImageUrl(b.image, b.imagePresentation)}
                     alt={b.alt}
                     style={resolveImagePresentationStyle(b.imagePresentation, {
                       isMobile: isMobileViewport,
                       defaultFit: "contain",
+                      sectionBackground: "#f5f5f7",
                     })}
                   />
                 </div>
@@ -737,12 +756,13 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                     style={resolveImageFrameStyle(section.imagePresentation, { isMobile: isMobileViewport })}
                   >
                     <img
-                      src={section.desktopImage}
+                      src={resolveEffectiveImageUrl(section.desktopImage, section.imagePresentation)}
                       alt={section.imageAlt || section.heading}
                       className="w-full max-h-[420px] rounded-2xl"
                       style={resolveImagePresentationStyle(section.imagePresentation, {
                         isMobile: isMobileViewport,
                         defaultFit: "cover",
+                        sectionBackground: "#f5f5f7",
                       })}
                     />
                   </div>

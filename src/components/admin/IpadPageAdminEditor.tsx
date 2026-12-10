@@ -19,6 +19,8 @@ import {
 import { useState } from "react";
 import { defaultIpadPageConfig } from "../../cms/ipadPageDefaults";
 import {
+  PreviewViewportProvider,
+  resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   type ImagePresentationPreset,
@@ -157,21 +159,24 @@ export function IpadPageAdminEditor({
     }
   ) => {
     const slotId = presOpts?.slotId || `ipad-${key}`;
+    const slotSectionBg = presOpts?.sectionBackground || "#f5f5f7";
+    const resolvedThumbSrc = resolveEffectiveImageUrl(currentUrl, presOpts?.presentation);
     const thumbFrame = resolveImageFrameStyle(presOpts?.presentation, { isMobile: false });
     const thumbImg = resolveImagePresentationStyle(presOpts?.presentation, {
       isMobile: false,
       defaultFit: presOpts?.defaultFit || "contain",
+      sectionBackground: slotSectionBg,
     });
     return (
       <div className="space-y-2" data-testid={`cat-img-field-${slotId}`}>
         <div
           data-testid={`cat-img-preview-frame-${slotId}`}
-          className="h-28 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center p-2 overflow-hidden"
-          style={thumbFrame}
+          className="h-28 rounded-xl border border-slate-200 flex items-center justify-center p-2 overflow-hidden"
+          style={{ background: slotSectionBg, ...thumbFrame }}
         >
-          {currentUrl ? (
+          {resolvedThumbSrc ? (
             <img
-              src={currentUrl}
+              src={resolvedThumbSrc}
               alt="Preview"
               data-testid={`cat-img-preview-${slotId}`}
               className="max-h-full max-w-full object-contain"
@@ -395,11 +400,13 @@ export function IpadPageAdminEditor({
                 maxHeight: 740,
               }}
             >
-              <IpadPageRenderer
-                configOverride={config}
-                productsOverride={allProducts}
-                previewDevice={previewMode}
-              />
+              <PreviewViewportProvider device={previewMode}>
+                <IpadPageRenderer
+                  configOverride={config}
+                  productsOverride={allProducts}
+                  previewDevice={previewMode}
+                />
+              </PreviewViewportProvider>
             </div>
           </div>
         </div>
@@ -974,7 +981,12 @@ export function IpadPageAdminEditor({
                         presentation: card.imagePresentation,
                         preset: "card",
                         defaultFit: "contain",
-                        sectionBackground: card.tileTone === "dark" ? "#1d1d1f" : "#f5f5f7",
+                        sectionBackground:
+                          card.tileTone === "dark"
+                            ? "linear-gradient(180deg, #050507 0%, #1c1c1e 100%)"
+                            : card.tileTone === "sky"
+                            ? "linear-gradient(180deg, #bfe2f7 0%, #e9f5fc 100%)"
+                            : "linear-gradient(180deg, #ecebf0 0%, #f4f3f7 100%)",
                         label: "Lineup Image Scale, Framing & Background",
                         onPresentationChange: (nextPres) => updateCard({ imagePresentation: nextPres }),
                       }
@@ -1226,7 +1238,7 @@ export function IpadPageAdminEditor({
                           presentation: card.imagePresentation,
                           preset: "editorial",
                           defaultFit: "contain",
-                          sectionBackground: "#f5f5f7",
+                          sectionBackground: "#ffffff",
                           label: "Essential Image Scale, Framing & Background",
                           onPresentationChange: (nextPres) => updateEss({ imagePresentation: nextPres }),
                         }
@@ -1293,7 +1305,7 @@ export function IpadPageAdminEditor({
                           presentation: item.imagePresentation,
                           preset: "editorial",
                           defaultFit: "contain",
-                          sectionBackground: "#f5f5f7",
+                          sectionBackground: "#ffffff",
                           label: "Ecosystem Image Scale, Framing & Background",
                           onPresentationChange: (nextPres) => updateEco({ imagePresentation: nextPres }),
                         }

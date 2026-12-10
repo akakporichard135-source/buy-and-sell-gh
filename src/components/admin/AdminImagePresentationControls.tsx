@@ -3,8 +3,12 @@ import {
   CheckCircle2,
   ChevronDown,
   Copy,
+  Eraser,
+  Eye,
   Info,
+  Layers,
   LayoutGrid,
+  Loader2,
   Monitor,
   MoveHorizontal,
   MoveVertical,
@@ -13,11 +17,28 @@ import {
   Sliders,
   Smartphone,
   Sparkles,
+  Undo2,
   ZoomIn,
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
+import { useOptionalCms } from "../../cms/CmsContext";
+import {
+  analyzeImageBackdropInBrowser,
+  CUTOUT_EDGE_SOFTNESS_DEFAULT,
+  CUTOUT_EDGE_SOFTNESS_MAX,
+  CUTOUT_EDGE_SOFTNESS_MIN,
+  CUTOUT_TOLERANCE_DEFAULT,
+  CUTOUT_TOLERANCE_MAX,
+  CUTOUT_TOLERANCE_MIN,
+  exportCutoutFileFromImage,
+  generateCutoutPreviewInBrowser,
+  parseSectionBackgroundCss,
+  type BackdropAnalysis,
+  type BrowserCutoutPreviewResult,
+} from "../../cms/imageBackgroundProcessor";
 import {
   getEffectiveFrameBackgroundForViewport,
+  hasActiveImageCutout,
   hasCustomImageFrameBackground,
   hasCustomImagePresentation,
   IMAGE_BACKGROUND_GRADIENT_PRESETS,
@@ -32,19 +53,19 @@ import {
   IMG_SCALE_MIN,
   IMG_WIDTH_MAX,
   IMG_WIDTH_MIN,
-  inspectImageBackdrop,
   normalizeHexColor,
   normalizeImagePresentation,
+  resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   sanitizeCssGradient,
   sanitizeImagePresentationForStorage,
   WEBSITE_THEME_BACKGROUNDS,
   WEBSITE_THEME_BG_LIST,
-  type ImageBackdropInspection,
   type ImagePresentationPreset,
 } from "../../cms/imagePresentation";
 import type {
+  ImageBackdropBlendMode,
   ImageBackgroundMode,
   ImageFramePosition,
   ImagePresentationAspect,
@@ -60,8 +81,10 @@ export interface AdminImagePresentationControlsProps {
   preset?: ImagePresentationPreset;
   defaultFit?: ImagePresentationFit;
   label?: string;
-  /** Optional surrounding website section background (HEX or CSS colour) for live visual comparison */
+  /** Surrounding website section/card background (HEX, rgb(), or CSS linear/radial gradient) for accurate live matching */
   sectionBackground?: string;
+  /** Optional custom uploader for derived transparent cutouts; defaults cleanly to CmsContext.uploadMedia */
+  onUploadProcessedImage?: (file: File, label: string) => Promise<string>;
   onChange: (next: ImagePresentationConfig | undefined) => void;
 }
 
@@ -88,13 +111,30 @@ const BG_MODE_OPTIONS: Array<{
   value: ImageBackgroundMode;
   label: string;
   shortLabel: string;
+  recommended?: boolean;
 }> = [
-  { value: "inherit", label: "Inherit Section Background", shortLabel: "Inherit Section" },
-  { value: "theme", label: "Use Website Theme Background", shortLabel: "Website Theme" },
-  { value: "white", label: "White Background", shortLabel: "White" },
-  { value: "transparent", label: "Transparent Image Frame", shortLabel: "Transparent" },
+  {
+    value: "inherit",
+    label: "Inherit Section Background (Recommended Default)",
+    shortLabel: "Inherit Section",
+    recommended: true,
+  },
+  { value: "theme", label: "Website Theme Background", shortLabel: "Website Theme" },
+  { value: "white", label: "White Background (#FFFFFF)", shortLabel: "White" },
+  { value: "transparent", label: "Transparent Background", shortLabel: "Transparent" },
   { value: "custom", label: "Custom Background Colour", shortLabel: "Custom Colour" },
-  { value: "gradient", label: "Optional Gradient Background", shortLabel: "Gradient" },
+  { value: "gradient", label: "Gradient Background", shortLabel: "Gradient" },
+];
+
+const BLEND_MODE_OPTIONS: Array<{
+  value: Exclude<ImageBackdropBlendMode, "cutout">;
+  label: string;
+  hint: string;
+}> = [
+  { value: "auto", label: "Auto Match", hint: "Blends pure white on light & black on dark" },
+  { value: "none", label: "Original Pixels", hint: "No CSS pixel blend" },
+  { value: "multiply", label: "Blend White → Light", hint: "CSS multiply (hides pure white on light sections)" },
+  { value: "screen", label: "Blend Black → Dark", hint: "CSS screen (hides pure black on dark sections)" },
 ];
 
 const FRAME_POSITION_GRID: Array<{ value: ImageFramePosition; label: string; short: string }> = [
@@ -116,15 +156,40 @@ const CHECKERBOARD_BG: CSSProperties = {
   backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
 };
 
-function parseLinearGradientStops(css?: string): { angle: number; from: string; to: string } {
-  if (!css) return { angle: 180, from: "#f5f5f7", to: "#ffffff" };
+function parseGradientStops(css?: string): {
+  kind: "linear" | "radial";
+  angle: number;
+  from: string;
+  to: string;
+} {
+  if (!css) return { kind: "linear", angle: 180, from: "#f5f5f7", to: "#ffffff" };
+  const isRadial = /^radial-gradient/i.test(css.trim());
   const angleMatch = css.match(/linear-gradient\(\s*(\d+)deg/i);
   const hexes = css.match(/#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}/g) || [];
   return {
+    kind: isRadial ? "radial" : "linear",
     angle: angleMatch ? Math.min(360, Math.max(0, Number(angleMatch[1]))) : 180,
     from: normalizeHexColor(hexes[0]) || "#f5f5f7",
     to: normalizeHexColor(hexes[1]) || "#ffffff",
   };
+}
+
+function buildGradientCss(kind: "linear" | "radial", angle: number, from: string, to: string): string {
+  if (kind === "radial") {
+    return `radial-gradient(circle at center, ${from} 0%, ${to} 100%)`;
+  }
+  return `linear-gradient(${angle}deg, ${from} 0%, ${to} 100%)`;
+}
+
+function sectionSurfaceToCssStyle(sectionBackground?: string): CSSProperties {
+  const parsed = parseSectionBackgroundCss(sectionBackground);
+  if (parsed.kind === "gradient") {
+    return {
+      backgroundColor: parsed.representativeHex || "#f5f5f7",
+      backgroundImage: parsed.cssValue,
+    };
+  }
+  return { backgroundColor: parsed.cssValue };
 }
 
 export interface ImageFrameBackgroundFieldsProps {
@@ -133,13 +198,16 @@ export interface ImageFrameBackgroundFieldsProps {
   value?: ImagePresentationConfig;
   imageUrl?: string;
   sectionBackground?: string;
+  onUploadProcessedImage?: (file: File, label: string) => Promise<string>;
+  /** Optional callback to propagate a temporary in-progress cutout preview data URL to the parent preview stage */
+  onLiveCutoutPreviewChange?: (previewUrl: string | null) => void;
   onCommit: (patch: Partial<ImagePresentationConfig>) => void;
 }
 
 /**
- * Shared reusable Image Frame Background, Padding, Frame Position & Transparency Guidance
- * panel used across AdminImagePresentationControls and HeroImageTransformControls.
- * Adjusts ONLY the image frame — never mutates the surrounding website section background.
+ * Shared reusable Image Frame Background, Safe Non-Destructive Background Removal,
+ * Visual Blending, Padding & Frame Positioning panel used across AdminImagePresentationControls
+ * and HeroImageTransformControls.
  */
 export function ImageFrameBackgroundFields({
   slotId,
@@ -147,15 +215,39 @@ export function ImageFrameBackgroundFields({
   value,
   imageUrl,
   sectionBackground,
+  onUploadProcessedImage,
+  onLiveCutoutPreviewChange,
   onCommit,
 }: ImageFrameBackgroundFieldsProps) {
+  const cms = useOptionalCms();
   const isMobile = viewport === "mobile";
   const norm = normalizeImagePresentation(value);
   const eff = getEffectiveFrameBackgroundForViewport(norm, isMobile);
+  const parsedSection = parseSectionBackgroundCss(sectionBackground);
+
+  // Original source image is always preserved separately from any applied cutout
+  const activeCutout = hasActiveImageCutout(norm, imageUrl);
+  const sourceImageForAnalysis =
+    (activeCutout && norm.originalImageUrl) ? norm.originalImageUrl : imageUrl;
 
   const [hexDraft, setHexDraft] = useState(eff.backgroundColor);
   const [gradDraft, setGradDraft] = useState(eff.backgroundGradient);
-  const [inspection, setInspection] = useState<ImageBackdropInspection | null>(null);
+  const [analysis, setAnalysis] = useState<BackdropAnalysis | null>(null);
+
+  // Safe non-destructive background removal studio state
+  const [cutoutOpen, setCutoutOpen] = useState(false);
+  const [tolerance, setTolerance] = useState<number>(norm.cutoutTolerance ?? CUTOUT_TOLERANCE_DEFAULT);
+  const [edgeSoftness, setEdgeSoftness] = useState<number>(
+    norm.cutoutEdgeSoftness ?? CUTOUT_EDGE_SOFTNESS_DEFAULT
+  );
+  const [preserveShadow, setPreserveShadow] = useState<boolean>(norm.preserveContactShadow !== false);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [applyingCutout, setApplyingCutout] = useState(false);
+  const [cutoutPreview, setCutoutPreview] = useState<BrowserCutoutPreviewResult | null>(null);
+  const [cutoutStatus, setCutoutStatus] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
+  const [previewBackdrop, setPreviewBackdrop] = useState<"section" | "checkerboard">("section");
 
   useEffect(() => {
     setHexDraft(eff.backgroundColor);
@@ -167,17 +259,48 @@ export function ImageFrameBackgroundFields({
 
   useEffect(() => {
     let cancelled = false;
-    if (!imageUrl) {
-      setInspection(null);
+    setCutoutPreview(null);
+    setCutoutStatus(null);
+    onLiveCutoutPreviewChange?.(null);
+    if (!sourceImageForAnalysis) {
+      setAnalysis(null);
       return;
     }
-    void inspectImageBackdrop(imageUrl).then((res) => {
-      if (!cancelled) setInspection(res);
+    void analyzeImageBackdropInBrowser(sourceImageForAnalysis).then((res) => {
+      if (!cancelled) setAnalysis(res);
     });
     return () => {
       cancelled = true;
     };
-  }, [imageUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceImageForAnalysis]);
+
+  // Regenerate live non-destructive cutout preview whenever studio is open & sliders adjust
+  useEffect(() => {
+    if (!cutoutOpen || !sourceImageForAnalysis) {
+      onLiveCutoutPreviewChange?.(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewBusy(true);
+    const timer = window.setTimeout(() => {
+      void generateCutoutPreviewInBrowser(sourceImageForAnalysis, {
+        tolerance,
+        edgeSoftness,
+        preserveContactShadow: preserveShadow,
+      }).then((res) => {
+        if (cancelled) return;
+        setCutoutPreview(res);
+        setPreviewBusy(false);
+        onLiveCutoutPreviewChange?.(res.success && res.previewDataUrl ? res.previewDataUrl : null);
+      });
+    }, 90);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cutoutOpen, sourceImageForAnalysis, tolerance, edgeSoftness, preserveShadow]);
 
   const setBgMode = (nextMode: ImageBackgroundMode) => {
     if (isMobile) {
@@ -249,6 +372,97 @@ export function ImageFrameBackgroundFields({
     }
   };
 
+  const setBlendMode = (blend: Exclude<ImageBackdropBlendMode, "cutout">) => {
+    setCutoutOpen(false);
+    onLiveCutoutPreviewChange?.(null);
+    onCommit({
+      backdropBlend: blend,
+      detectedBackdropHex: analysis?.detectedHex || norm.detectedBackdropHex,
+    });
+  };
+
+  const handleApplyCutout = async () => {
+    if (!sourceImageForAnalysis) return;
+    setApplyingCutout(true);
+    setCutoutStatus(null);
+    try {
+      const { file, analysis: exportAnalysis } = await exportCutoutFileFromImage(
+        sourceImageForAnalysis,
+        slotId,
+        {
+          tolerance,
+          edgeSoftness,
+          preserveContactShadow: preserveShadow,
+        }
+      );
+
+      let uploadedUrl = "";
+      if (onUploadProcessedImage) {
+        uploadedUrl = await onUploadProcessedImage(file, `${slotId} background-matched cutout`);
+      } else if (cms?.uploadMedia) {
+        const uploaded = await cms.uploadMedia(file, "storefront", `${slotId} cutout`);
+        uploadedUrl = uploaded.url;
+      } else {
+        // Fallback for isolated/local previews without CMS provider
+        uploadedUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Could not read cutout image."));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      if (!uploadedUrl) {
+        throw new Error("Cutout upload returned an empty URL.");
+      }
+
+      onCommit({
+        backdropBlend: "cutout",
+        originalImageUrl: sourceImageForAnalysis,
+        processedImageUrl: uploadedUrl,
+        cutoutTolerance: tolerance,
+        cutoutEdgeSoftness: edgeSoftness,
+        preserveContactShadow: preserveShadow,
+        detectedBackdropHex: exportAnalysis.detectedHex || analysis?.detectedHex,
+      });
+
+      setCutoutOpen(false);
+      onLiveCutoutPreviewChange?.(null);
+      setCutoutStatus({
+        type: "success",
+        text: "Transparent cutout applied! Original upload was preserved — click Save Draft or Publish Live to persist.",
+      });
+    } catch (err) {
+      setCutoutStatus({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Could not apply background removal. Original image remains untouched.",
+      });
+    } finally {
+      setApplyingCutout(false);
+    }
+  };
+
+  const handleResetToOriginalImage = () => {
+    setCutoutOpen(false);
+    setCutoutPreview(null);
+    onLiveCutoutPreviewChange?.(null);
+    onCommit({
+      backdropBlend: undefined,
+      processedImageUrl: undefined,
+      originalImageUrl: undefined,
+      cutoutTolerance: undefined,
+      cutoutEdgeSoftness: undefined,
+      preserveContactShadow: undefined,
+    });
+    setCutoutStatus({
+      type: "success",
+      text: "Restored original uploaded image.",
+    });
+  };
+
   const clearMobileBackgroundOverride = () => {
     onCommit({
       mobileBackgroundMode: undefined,
@@ -260,8 +474,11 @@ export function ImageFrameBackgroundFields({
     });
   };
 
-  const parsedGrad = parseLinearGradientStops(eff.backgroundGradient);
-  const normalizedSectionHex = normalizeHexColor(sectionBackground);
+  const parsedGrad = parseGradientStops(eff.backgroundGradient);
+  const canShowCutoutTool = Boolean(
+    sourceImageForAnalysis &&
+      (analysis?.canAutoRemove || activeCutout)
+  );
 
   return (
     <div
@@ -272,7 +489,7 @@ export function ImageFrameBackgroundFields({
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-slate-800">
           <Palette size={12} className="text-[#b17d12] shrink-0" />
-          <span>Image Frame Background &amp; Blending ({isMobile ? "Mobile" : "Desktop"})</span>
+          <span>Image Background &amp; Blending ({isMobile ? "Mobile" : "Desktop"})</span>
         </div>
         {isMobile && norm.backgroundMode !== "inherit" && !eff.isMobileOverride && (
           <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[9.5px] font-semibold">
@@ -292,11 +509,12 @@ export function ImageFrameBackgroundFields({
       </div>
 
       <p className="text-[10px] text-slate-500 leading-snug">
-        Styles <strong>only this image&apos;s frame</strong> — the surrounding website section background remains separate and untouched.
+        Actual section surface: <strong>{parsedSection.label}</strong>. Frame settings style{" "}
+        <strong>only this image&apos;s frame</strong> — the surrounding website section remains untouched.
       </p>
 
-      {/* Background Mode Selector — container-intrinsic auto-fit grid prevents truncation in narrow card columns */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(118px,1fr))] gap-1.5">
+      {/* 1. Six Frame Background Options */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(122px,1fr))] gap-1.5">
         {BG_MODE_OPTIONS.map((opt) => {
           const active = eff.mode === opt.value;
           return (
@@ -329,10 +547,19 @@ export function ImageFrameBackgroundFields({
                         backgroundColor:
                           WEBSITE_THEME_BACKGROUNDS[eff.themeBackground]?.hex || "#f5f5f7",
                       }
-                    : { backgroundColor: normalizedSectionHex || "#e2e8f0" }
+                    : sectionSurfaceToCssStyle(sectionBackground)
                 }
               />
-              <span>{opt.shortLabel}</span>
+              <span className="truncate">{opt.shortLabel}</span>
+              {opt.recommended && (
+                <span
+                  className={`ml-auto text-[8.5px] px-1 rounded ${
+                    active ? "bg-[#d4af37] text-[#111]" : "bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  Rec
+                </span>
+              )}
             </button>
           );
         })}
@@ -398,23 +625,24 @@ export function ImageFrameBackgroundFields({
                 className="w-24 rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] font-bold text-slate-800"
               />
             </label>
-            {normalizedSectionHex && (
+            {parsedSection.representativeHex && (
               <button
                 type="button"
-                onClick={() => setCustomHex(normalizedSectionHex)}
+                data-testid={`img-pres-bg-match-section-${slotId}`}
+                onClick={() => setCustomHex(parsedSection.representativeHex!)}
                 className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[10px] font-bold text-slate-700"
               >
-                Match Section ({normalizedSectionHex.toUpperCase()})
+                Match Section ({parsedSection.representativeHex.toUpperCase()})
               </button>
             )}
-            {inspection?.status === "solid-opaque" && inspection.detectedHex && (
+            {analysis?.detectedHex && analysis.suitability !== "already-transparent" && (
               <button
                 type="button"
                 data-testid={`img-pres-bg-match-edge-${slotId}`}
-                onClick={() => setCustomHex(inspection.detectedHex!)}
+                onClick={() => setCustomHex(analysis.detectedHex!)}
                 className="px-2 py-1 rounded-md border border-[#d4af37]/60 bg-[#fbf8ef] hover:bg-[#f5ebd0] text-[10px] font-bold text-[#8c6411]"
               >
-                Match Photo Edge ({inspection.detectedHex.toUpperCase()})
+                Match Photo Edge ({analysis.detectedHex.toUpperCase()})
               </button>
             )}
           </div>
@@ -463,7 +691,27 @@ export function ImageFrameBackgroundFields({
             ))}
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-[10px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+            <label className="flex items-center gap-1.5 font-bold text-slate-600">
+              <span>Style</span>
+              <select
+                value={parsedGrad.kind}
+                onChange={(e) =>
+                  setGradientCss(
+                    buildGradientCss(
+                      e.target.value as "linear" | "radial",
+                      parsedGrad.angle,
+                      parsedGrad.from,
+                      parsedGrad.to
+                    )
+                  )
+                }
+                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-700"
+              >
+                <option value="linear">Linear</option>
+                <option value="radial">Radial</option>
+              </select>
+            </label>
             <label className="flex items-center gap-1.5 font-bold text-slate-600">
               <span>Start</span>
               <input
@@ -471,7 +719,7 @@ export function ImageFrameBackgroundFields({
                 value={parsedGrad.from}
                 onChange={(e) =>
                   setGradientCss(
-                    `linear-gradient(${parsedGrad.angle}deg, ${e.target.value} 0%, ${parsedGrad.to} 100%)`
+                    buildGradientCss(parsedGrad.kind, parsedGrad.angle, e.target.value, parsedGrad.to)
                   )
                 }
                 className="h-6 w-8 rounded border border-slate-300 bg-white p-0.5 cursor-pointer"
@@ -484,29 +732,29 @@ export function ImageFrameBackgroundFields({
                 value={parsedGrad.to}
                 onChange={(e) =>
                   setGradientCss(
-                    `linear-gradient(${parsedGrad.angle}deg, ${parsedGrad.from} 0%, ${e.target.value} 100%)`
+                    buildGradientCss(parsedGrad.kind, parsedGrad.angle, parsedGrad.from, e.target.value)
                   )
                 }
                 className="h-6 w-8 rounded border border-slate-300 bg-white p-0.5 cursor-pointer"
               />
             </label>
-            <label className="flex items-center gap-1 font-bold text-slate-600">
-              <span>Angle</span>
-              <input
-                type="number"
-                min={0}
-                max={360}
-                value={parsedGrad.angle}
-                onChange={(e) => {
-                  const deg = Math.min(360, Math.max(0, Number(e.target.value) || 0));
-                  setGradientCss(
-                    `linear-gradient(${deg}deg, ${parsedGrad.from} 0%, ${parsedGrad.to} 100%)`
-                  );
-                }}
-                className="w-14 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10.5px]"
-              />
-              <span>°</span>
-            </label>
+            {parsedGrad.kind === "linear" && (
+              <label className="flex items-center gap-1 font-bold text-slate-600">
+                <span>Angle</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={360}
+                  value={parsedGrad.angle}
+                  onChange={(e) => {
+                    const deg = Math.min(360, Math.max(0, Number(e.target.value) || 0));
+                    setGradientCss(buildGradientCss("linear", deg, parsedGrad.from, parsedGrad.to));
+                  }}
+                  className="w-14 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10.5px]"
+                />
+                <span>°</span>
+              </label>
+            )}
           </div>
 
           <input
@@ -522,12 +770,350 @@ export function ImageFrameBackgroundFields({
         </div>
       )}
 
-      {/* Padding & Image Frame Positioning */}
+      {/* 2. Image Background Matching & Safe Non-Destructive Removal */}
+      {sourceImageForAnalysis && (
+        <div
+          data-testid={`img-pres-matching-section-${slotId}`}
+          className="rounded-lg border border-slate-200/90 bg-white p-2.5 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-slate-800">
+              <Layers size={12} className="text-[#b17d12] shrink-0" />
+              <span>Image Background Matching</span>
+              {activeCutout && (
+                <span
+                  data-testid={`img-pres-cutout-active-badge-${slotId}`}
+                  className="px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[9px] font-bold"
+                >
+                  Transparent Cutout Active
+                </span>
+              )}
+            </span>
+
+            {activeCutout && (
+              <button
+                type="button"
+                data-testid={`img-pres-restore-original-${slotId}`}
+                onClick={handleResetToOriginalImage}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[9.5px] font-bold transition"
+              >
+                <Undo2 size={10} />
+                <span>Reset to Original Image</span>
+              </button>
+            )}
+          </div>
+
+          {/* Pixel Blending Modes (always available for fast non-destructive matching) */}
+          <div className="flex flex-wrap items-center gap-1">
+            {BLEND_MODE_OPTIONS.map((opt) => {
+              const selected = !activeCutout && (norm.backdropBlend || "none") === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  data-testid={`img-pres-blend-${opt.value}-${slotId}`}
+                  title={opt.hint}
+                  onClick={() => setBlendMode(opt.value)}
+                  className={`px-2 py-1 rounded-md border text-[9.5px] font-bold transition ${
+                    selected
+                      ? "bg-slate-900 border-slate-900 text-white"
+                      : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+            {canShowCutoutTool && (
+              <button
+                type="button"
+                data-testid={`img-pres-cutout-toggle-${slotId}`}
+                onClick={() => {
+                  setCutoutOpen((prev) => !prev);
+                  setCutoutStatus(null);
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[9.5px] font-bold transition ${
+                  cutoutOpen || activeCutout
+                    ? "bg-[#fbf8ef] border-[#d4af37] text-[#8c6411]"
+                    : "bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100"
+                }`}
+              >
+                <Eraser size={10} />
+                <span>
+                  {cutoutOpen
+                    ? "Close Removal Studio"
+                    : activeCutout
+                    ? "Refine Cutout"
+                    : "Remove Solid Background"}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Honest Diagnostic Notice */}
+          {analysis && analysis.suitability !== "unknown" && (
+            <div
+              data-testid={`img-pres-backdrop-notice-${slotId}`}
+              className={`rounded-md border px-2.5 py-1.5 text-[10px] leading-relaxed flex items-start gap-2 ${
+                activeCutout || analysis.suitability === "already-transparent"
+                  ? "bg-emerald-50/80 border-emerald-200 text-emerald-900"
+                  : analysis.canAutoRemove
+                  ? "bg-amber-50/85 border-amber-200 text-amber-950"
+                  : "bg-slate-50 border-slate-200 text-slate-700"
+              }`}
+            >
+              {activeCutout || analysis.suitability === "already-transparent" ? (
+                <CheckCircle2 size={13} className="text-emerald-600 shrink-0 mt-0.5" />
+              ) : analysis.canAutoRemove ? (
+                <AlertCircle size={13} className="text-amber-600 shrink-0 mt-0.5" />
+              ) : (
+                <Info size={13} className="text-slate-500 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-1 min-w-0 flex-1">
+                <div>
+                  {activeCutout
+                    ? "Derived transparent cutout is active. Your original uploaded image is preserved and can be restored at any time."
+                    : analysis.reason}
+                </div>
+                {!activeCutout && analysis.detectedHex && analysis.suitability !== "already-transparent" && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {analysis.canAutoRemove && !cutoutOpen && (
+                      <button
+                        type="button"
+                        data-testid={`img-pres-quick-remove-bg-${slotId}`}
+                        onClick={() => setCutoutOpen(true)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 text-white font-bold text-[9.5px] hover:bg-slate-800"
+                      >
+                        <Eraser size={10} />
+                        <span>Preview Background Removal</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setCustomHex(analysis.detectedHex!)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-950 font-bold text-[9.5px] hover:bg-amber-100"
+                    >
+                      <Sparkles size={10} />
+                      <span>Match Frame to {analysis.detectedHex.toUpperCase()}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Safe Non-Destructive Background Removal Interactive Preview Studio */}
+          {cutoutOpen && (
+            <div
+              data-testid={`img-pres-cutout-studio-${slotId}`}
+              className="rounded-lg border border-[#d4af37]/50 bg-[#fbf8ef]/60 p-2.5 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold text-slate-900 inline-flex items-center gap-1">
+                  <Eye size={11} className="text-[#b17d12]" />
+                  <span>Preview Before Saving (Non-Destructive)</span>
+                </span>
+                <div className="inline-flex rounded-md bg-white border border-slate-200 p-0.5 text-[9.5px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewBackdrop("section")}
+                    className={`px-2 py-0.5 rounded ${
+                      previewBackdrop === "section"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    On Section BG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewBackdrop("checkerboard")}
+                    className={`px-2 py-0.5 rounded ${
+                      previewBackdrop === "checkerboard"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Transparency Grid
+                  </button>
+                </div>
+              </div>
+
+              {/* Side-by-Side Original vs Cutout Comparison */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <div className="text-[9.5px] font-bold text-slate-500 text-center">
+                    Original Upload
+                  </div>
+                  <div
+                    className="h-28 rounded-md border border-slate-200 overflow-hidden flex items-center justify-center p-1.5"
+                    style={
+                      previewBackdrop === "checkerboard"
+                        ? CHECKERBOARD_BG
+                        : sectionSurfaceToCssStyle(sectionBackground)
+                    }
+                  >
+                    <img
+                      src={sourceImageForAnalysis}
+                      alt="Original upload comparison"
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="text-[9.5px] font-bold text-slate-800 text-center">
+                    Matched Cutout Preview
+                  </div>
+                  <div
+                    data-testid={`img-pres-cutout-preview-box-${slotId}`}
+                    className="h-28 rounded-md border border-[#d4af37]/70 overflow-hidden flex items-center justify-center p-1.5 relative"
+                    style={
+                      previewBackdrop === "checkerboard"
+                        ? CHECKERBOARD_BG
+                        : sectionSurfaceToCssStyle(sectionBackground)
+                    }
+                  >
+                    {previewBusy ? (
+                      <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white/90 text-[10px] font-bold text-slate-700">
+                        <Loader2 size={12} className="animate-spin" />
+                        <span>Processing...</span>
+                      </div>
+                    ) : cutoutPreview?.success && cutoutPreview.previewDataUrl ? (
+                      <img
+                        src={cutoutPreview.previewDataUrl}
+                        alt="Background removed preview"
+                        data-testid={`img-pres-cutout-preview-img-${slotId}`}
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[10px] text-rose-700 bg-white/95 px-2 py-1 rounded border border-rose-200 text-center">
+                        {cutoutPreview?.error || "Adjust tolerance to isolate background"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Tolerance, Edge Softness & Shadow Controls */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]">
+                <div className="space-y-0.5">
+                  <div className="flex justify-between font-bold text-slate-700">
+                    <span>Color Tolerance</span>
+                    <span className="font-mono text-slate-500">{tolerance}</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Background removal tolerance"
+                    data-testid={`img-pres-cutout-tolerance-${slotId}`}
+                    min={CUTOUT_TOLERANCE_MIN}
+                    max={CUTOUT_TOLERANCE_MAX}
+                    step={1}
+                    value={tolerance}
+                    onChange={(e) => setTolerance(Number(e.target.value))}
+                    className="w-full accent-[#d4af37]"
+                  />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex justify-between font-bold text-slate-700">
+                    <span>Edge Smoothness</span>
+                    <span className="font-mono text-slate-500">{edgeSoftness}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Background removal edge smoothness"
+                    data-testid={`img-pres-cutout-softness-${slotId}`}
+                    min={CUTOUT_EDGE_SOFTNESS_MIN}
+                    max={CUTOUT_EDGE_SOFTNESS_MAX}
+                    step={0.5}
+                    value={edgeSoftness}
+                    onChange={(e) => setEdgeSoftness(Number(e.target.value))}
+                    className="w-full accent-slate-900"
+                  />
+                </div>
+              </div>
+
+              {analysis?.backdropLuminance !== undefined && analysis.backdropLuminance >= 0.84 && (
+                <label className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={preserveShadow}
+                    onChange={(e) => setPreserveShadow(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Preserve soft natural floor shadow beneath product</span>
+                </label>
+              )}
+
+              {cutoutPreview?.warning && (
+                <p className="text-[9.5px] text-amber-800 font-semibold">{cutoutPreview.warning}</p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#d4af37]/30">
+                <span className="text-[9.5px] text-slate-600">
+                  Saves as a separate transparent copy — original upload is never overwritten.
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCutoutOpen(false);
+                      onLiveCutoutPreviewChange?.(null);
+                    }}
+                    className="px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-700 text-[10px] font-bold hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`img-pres-cutout-apply-${slotId}`}
+                    disabled={applyingCutout || previewBusy || !cutoutPreview?.success}
+                    onClick={() => void handleApplyCutout()}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold disabled:opacity-40"
+                  >
+                    {applyingCutout ? (
+                      <>
+                        <Loader2 size={11} className="animate-spin" />
+                        <span>Saving Cutout...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={11} className="text-[#d4af37]" />
+                        <span>Apply Background Removal</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {cutoutStatus && (
+            <div
+              data-testid={`img-pres-cutout-status-${slotId}`}
+              className={`rounded-md border px-2.5 py-1.5 text-[10px] font-semibold flex items-center gap-1.5 ${
+                cutoutStatus.type === "success"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-rose-50 border-rose-200 text-rose-800"
+              }`}
+            >
+              {cutoutStatus.type === "success" ? (
+                <CheckCircle2 size={12} className="shrink-0" />
+              ) : (
+                <AlertCircle size={12} className="shrink-0" />
+              )}
+              <span>{cutoutStatus.text}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3. Padding & Image Frame Positioning */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(195px,1fr))] gap-3 pt-1.5 border-t border-slate-200/70">
         {/* Background Padding */}
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-1 text-[10px]">
-            <span className="font-bold text-slate-700 whitespace-nowrap">Background Padding</span>
+            <span className="font-bold text-slate-700 whitespace-nowrap">Image Frame Padding</span>
             <span className="font-mono text-slate-500 whitespace-nowrap">
               {eff.paddingPx !== undefined ? `${eff.paddingPx}px` : "Auto"}
             </span>
@@ -619,41 +1205,6 @@ export function ImageFrameBackgroundFields({
           </div>
         </div>
       </div>
-
-      {/* Honest Transparency & Source Image Backdrop Notice */}
-      {inspection && inspection.status !== "unknown" && (
-        <div
-          data-testid={`img-pres-backdrop-notice-${slotId}`}
-          className={`rounded-md border px-2.5 py-2 text-[10px] leading-relaxed flex items-start gap-2 ${
-            inspection.status === "transparent"
-              ? "bg-emerald-50/80 border-emerald-200 text-emerald-900"
-              : inspection.status === "solid-opaque"
-              ? "bg-amber-50/85 border-amber-200 text-amber-950"
-              : "bg-white border-slate-200 text-slate-700"
-          }`}
-        >
-          {inspection.status === "transparent" ? (
-            <CheckCircle2 size={13} className="text-emerald-600 shrink-0 mt-0.5" />
-          ) : inspection.status === "solid-opaque" ? (
-            <AlertCircle size={13} className="text-amber-600 shrink-0 mt-0.5" />
-          ) : (
-            <Info size={13} className="text-slate-500 shrink-0 mt-0.5" />
-          )}
-          <div className="space-y-1 min-w-0 flex-1">
-            <div>{inspection.reason}</div>
-            {inspection.status === "solid-opaque" && inspection.detectedHex && (
-              <button
-                type="button"
-                onClick={() => setCustomHex(inspection.detectedHex!)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-950 font-bold text-[10px] hover:bg-amber-100"
-              >
-                <Sparkles size={10} />
-                <span>Match frame to {inspection.detectedHex.toUpperCase()}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -664,12 +1215,14 @@ export function AdminImagePresentationControls({
   value,
   preset = "card",
   defaultFit = "contain",
-  label = "Image Scale, Framing & Background",
+  label = "Image Background, Scale & Framing",
   sectionBackground,
+  onUploadProcessedImage,
   onChange,
 }: AdminImagePresentationControlsProps) {
   const [open, setOpen] = useState(false);
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+  const [liveCutoutPreviewUrl, setLiveCutoutPreviewUrl] = useState<string | null>(null);
 
   const norm = normalizeImagePresentation(value);
   const isCustom = hasCustomImagePresentation(value, "any");
@@ -681,9 +1234,9 @@ export function AdminImagePresentationControls({
   const activeWidthPct = isMobile ? norm.mobileWidthPct : norm.desktopWidthPct;
   const activeMaxHeightPx = isMobile ? norm.mobileMaxHeightPx : norm.desktopMaxHeightPx;
   const effBg = getEffectiveFrameBackgroundForViewport(norm, isMobile);
+  const activeCutout = hasActiveImageCutout(norm, imageUrl);
 
-  const showDimensions = preset !== "hero";
-  const showAspectRatio = preset === "banner" || preset === "editorial" || preset === "card";
+  const showAspectRatio = preset === "banner" || preset === "editorial" || preset === "card" || preset === "hero";
 
   const commit = (patch: Partial<ImagePresentationConfig>) => {
     const next = sanitizeImagePresentationForStorage({
@@ -709,18 +1262,23 @@ export function AdminImagePresentationControls({
     });
   };
 
+  const effectivePreviewImgUrl = liveCutoutPreviewUrl || resolveEffectiveImageUrl(imageUrl, norm);
   const previewStyle = resolveImagePresentationStyle(norm, {
     isMobile,
     defaultFit,
+    sectionBackground,
   });
 
   const previewFrameStyle = resolveImageFrameStyle(norm, {
     isMobile,
   });
 
-  const sectionBgCss = normalizeHexColor(sectionBackground) || "#f5f5f7";
+  const parsedSection = parseSectionBackgroundCss(sectionBackground);
+  const sectionStageStyle = sectionSurfaceToCssStyle(sectionBackground);
 
   const summaryParts: string[] = [];
+  if (activeCutout) summaryParts.push("Cutout");
+  else if (norm.backdropBlend && norm.backdropBlend !== "none") summaryParts.push(`Blend:${norm.backdropBlend}`);
   if (norm.desktopScale !== IMG_SCALE_DEFAULT) summaryParts.push(`D ${norm.desktopScale}%`);
   if (norm.mobileScale !== IMG_SCALE_DEFAULT) summaryParts.push(`M ${norm.mobileScale}%`);
   if (norm.desktopWidthPct) summaryParts.push(`W ${norm.desktopWidthPct}%`);
@@ -763,7 +1321,7 @@ export function AdminImagePresentationControls({
                 : "bg-white border-slate-200 text-slate-500"
             }`}
           >
-            {isCustom ? summaryParts.join(" · ") || "Custom" : "Default"}
+            {isCustom ? summaryParts.join(" · ") || "Custom" : "Inherit Section"}
           </span>
         </span>
         <ChevronDown
@@ -779,7 +1337,7 @@ export function AdminImagePresentationControls({
           data-testid={`img-presentation-body-${slotId}`}
           className="px-3 pb-3 pt-2.5 border-t border-slate-200/80 bg-white space-y-3"
         >
-          {/* Viewport Switcher & Quick Actions */}
+          {/* Viewport Switcher (Desktop Preview / Mobile Preview) & Reset to Default */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
               <button
@@ -793,7 +1351,7 @@ export function AdminImagePresentationControls({
                 }`}
               >
                 <Monitor size={11} />
-                <span>Desktop</span>
+                <span>Desktop Preview</span>
               </button>
               <button
                 type="button"
@@ -806,7 +1364,7 @@ export function AdminImagePresentationControls({
                 }`}
               >
                 <Smartphone size={11} />
-                <span>Mobile</span>
+                <span>Mobile Preview</span>
               </button>
             </div>
 
@@ -825,35 +1383,44 @@ export function AdminImagePresentationControls({
                 type="button"
                 data-testid={`img-pres-reset-${slotId}`}
                 disabled={!isCustom}
-                onClick={() => onChange(undefined)}
+                onClick={() => {
+                  setLiveCutoutPreviewUrl(null);
+                  onChange(undefined);
+                }}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-600 text-[10px] font-bold disabled:opacity-40"
               >
                 <RotateCcw size={10} />
-                <span>Reset</span>
+                <span>Reset to Default</span>
               </button>
             </div>
           </div>
 
           {/* Live Admin Preview — Image Frame shown directly against Actual Website Section Background */}
-          {imageUrl && (
+          {effectivePreviewImgUrl && (
             <div
               data-testid={`img-pres-preview-section-${slotId}`}
               className="rounded-lg border border-slate-200 p-3 flex flex-col items-center gap-1.5 transition-colors"
-              style={{ backgroundColor: sectionBgCss }}
+              style={sectionStageStyle}
             >
-              <div className="w-full flex items-center justify-between text-[9.5px] font-semibold">
-                <span className="px-1.5 py-0.5 rounded bg-white/85 text-slate-700 border border-slate-200/80">
-                  Section BG ({sectionBgCss.toUpperCase()})
+              <div className="w-full flex flex-wrap items-center justify-between gap-1 text-[9.5px] font-semibold">
+                <span className="px-1.5 py-0.5 rounded bg-white/90 text-slate-700 border border-slate-200/80">
+                  Section BG: {parsedSection.label}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-white/85 text-slate-700 border border-slate-200/80">
-                  Frame: {effBg.mode === "custom" ? effBg.backgroundColor.toUpperCase() : effBg.mode}
+                <span className="px-1.5 py-0.5 rounded bg-white/90 text-slate-700 border border-slate-200/80">
+                  Frame:{" "}
+                  {effBg.mode === "custom"
+                    ? effBg.backgroundColor.toUpperCase()
+                    : effBg.mode === "inherit"
+                    ? "Inherit Section"
+                    : effBg.mode}
+                  {liveCutoutPreviewUrl ? " · Cutout Preview" : activeCutout ? " · Cutout" : ""}
                 </span>
               </div>
 
               <div
                 data-testid={`img-pres-preview-frame-${slotId}`}
-                className={`relative overflow-hidden rounded-md border border-slate-300/60 flex items-center justify-center transition-colors ${
-                  isMobile ? "w-44 h-36" : "w-full h-40"
+                className={`relative overflow-hidden rounded-md border border-slate-300/40 flex items-center justify-center transition-colors ${
+                  isMobile ? "w-44 h-36" : "w-full h-44"
                 }`}
                 style={{
                   ...(effBg.mode === "inherit"
@@ -865,7 +1432,7 @@ export function AdminImagePresentationControls({
                 }}
               >
                 <img
-                  src={imageUrl}
+                  src={effectivePreviewImgUrl}
                   alt="Live image presentation preview"
                   data-testid={`img-pres-preview-${slotId}`}
                   className="max-h-full max-w-full transition-transform duration-200"
@@ -874,6 +1441,7 @@ export function AdminImagePresentationControls({
                     height: "100%",
                     objectFit: defaultFit === "natural" ? "none" : defaultFit,
                     ...(previewStyle || {}),
+                    ...(liveCutoutPreviewUrl ? { mixBlendMode: "normal" } : {}),
                   }}
                 />
               </div>
@@ -889,13 +1457,15 @@ export function AdminImagePresentationControls({
             </div>
           )}
 
-          {/* 1. Image Frame Background & Visual Blending Controls */}
+          {/* 1. Image Frame Background & Safe Background Matching Controls */}
           <ImageFrameBackgroundFields
             slotId={slotId}
             viewport={viewport}
             value={norm}
             imageUrl={imageUrl}
             sectionBackground={sectionBackground}
+            onUploadProcessedImage={onUploadProcessedImage}
+            onLiveCutoutPreviewChange={setLiveCutoutPreviewUrl}
             onCommit={commit}
           />
 
@@ -1018,45 +1588,45 @@ export function AdminImagePresentationControls({
             </div>
           </div>
 
-          {/* 4. Width, Max Height, Object-Fit & Aspect Ratio */}
+          {/* 4. Image Width, Maximum Image Height, Object Fit & Aspect Ratio */}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(115px,1fr))] gap-2 text-[10.5px]">
-            {showDimensions && (
-              <div>
-                <label className="block font-bold text-slate-600 mb-0.5">Width (%)</label>
-                <input
-                  type="number"
-                  min={IMG_WIDTH_MIN}
-                  max={IMG_WIDTH_MAX}
-                  placeholder="Auto"
-                  value={activeWidthPct ?? ""}
-                  onChange={(e) => {
-                    const val = e.target.value === "" ? undefined : Number(e.target.value);
-                    commit(isMobile ? { mobileWidthPct: val } : { desktopWidthPct: val });
-                  }}
-                  className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
-                />
-              </div>
-            )}
+            <div>
+              <label className="block font-bold text-slate-600 mb-0.5">Image Width (%)</label>
+              <input
+                type="number"
+                aria-label={`${viewport} image width percentage`}
+                data-testid={`img-pres-width-${slotId}`}
+                min={IMG_WIDTH_MIN}
+                max={IMG_WIDTH_MAX}
+                placeholder="Auto"
+                value={activeWidthPct ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value === "" ? undefined : Number(e.target.value);
+                  commit(isMobile ? { mobileWidthPct: val } : { desktopWidthPct: val });
+                }}
+                className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+              />
+            </div>
 
-            {showDimensions && (
-              <div>
-                <label className="block font-bold text-slate-600 mb-0.5">Max Height (px)</label>
-                <input
-                  type="number"
-                  min={IMG_MAX_HEIGHT_MIN}
-                  max={IMG_MAX_HEIGHT_MAX}
-                  placeholder="Auto"
-                  value={activeMaxHeightPx ?? ""}
-                  onChange={(e) => {
-                    const val = e.target.value === "" ? undefined : Number(e.target.value);
-                    commit(
-                      isMobile ? { mobileMaxHeightPx: val } : { desktopMaxHeightPx: val }
-                    );
-                  }}
-                  className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
-                />
-              </div>
-            )}
+            <div>
+              <label className="block font-bold text-slate-600 mb-0.5">Max Height (px)</label>
+              <input
+                type="number"
+                aria-label={`${viewport} maximum image height`}
+                data-testid={`img-pres-max-height-${slotId}`}
+                min={IMG_MAX_HEIGHT_MIN}
+                max={IMG_MAX_HEIGHT_MAX}
+                placeholder="Auto"
+                value={activeMaxHeightPx ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value === "" ? undefined : Number(e.target.value);
+                  commit(
+                    isMobile ? { mobileMaxHeightPx: val } : { desktopMaxHeightPx: val }
+                  );
+                }}
+                className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs bg-white"
+              />
+            </div>
 
             <div>
               <label className="block font-bold text-slate-600 mb-0.5">Object Fit</label>

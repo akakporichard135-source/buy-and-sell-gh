@@ -5,7 +5,12 @@ import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { intentWhatsAppUrl } from "../../utils/whatsapp";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 
 export function StoreHeroIntro({
   section,
@@ -51,6 +56,8 @@ export function StoreHeroIntro({
   const isShowroomExternal = /^https?:\/\//i.test(showroomUrl);
 
   const bgStyle = resolveBuiltInSectionBgStyle(section?.backgroundColor);
+  const resolvedSectionBg = section?.backgroundColor || "#f5f5f7";
+  const resolvedEmblemSrc = resolveEffectiveImageUrl(emblemSrc, effectivePresentation);
 
   return (
     <section
@@ -71,9 +78,9 @@ export function StoreHeroIntro({
           aria-hidden={!emblemSrc}
           style={resolveImageFrameStyle(effectivePresentation, { isMobile })}
         >
-          {emblemSrc && (
+          {resolvedEmblemSrc && (
             <img
-              src={emblemSrc}
+              src={resolvedEmblemSrc}
               alt={emblemAlt}
               loading="eager"
               decoding="async"
@@ -82,6 +89,7 @@ export function StoreHeroIntro({
               style={resolveImagePresentationStyle(effectivePresentation, {
                 isMobile,
                 defaultFit: "contain",
+                sectionBackground: resolvedSectionBg,
               })}
             />
           )}

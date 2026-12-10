@@ -1,5 +1,6 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { createContext, createElement, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type {
+  ImageBackdropBlendMode,
   ImageBackgroundMode,
   ImageFramePosition,
   ImagePresentationAspect,
@@ -7,6 +8,16 @@ import type {
   ImagePresentationFit,
   WebsiteThemeBgKey,
 } from "./types";
+import {
+  clampCutoutEdgeSoftness,
+  clampCutoutTolerance,
+  CUTOUT_EDGE_SOFTNESS_DEFAULT,
+  CUTOUT_TOLERANCE_DEFAULT,
+  hexToRgb,
+  isDarkCssSurface,
+  parseSectionBackgroundCss,
+  rgbLuminance,
+} from "./imageBackgroundProcessor";
 
 export const IMG_SCALE_MIN = 50;
 export const IMG_SCALE_MAX = 180;
@@ -160,6 +171,37 @@ const VALID_BG_MODES: ReadonlyArray<ImageBackgroundMode> = [
   "gradient",
 ];
 
+const VALID_BACKDROP_BLENDS: ReadonlyArray<ImageBackdropBlendMode> = [
+  "auto",
+  "none",
+  "multiply",
+  "screen",
+  "cutout",
+];
+
+function sanitizeSafeMediaUrl(input?: unknown): string | undefined {
+  if (typeof input !== "string") return undefined;
+  const trimmed = input.trim();
+  if (!trimmed || trimmed.length > 4_500_000) return undefined;
+  if (/^\s*javascript:/i.test(trimmed)) return undefined;
+  if (
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("data:image/")
+  ) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+function normalizeBackdropBlend(val: unknown): ImageBackdropBlendMode | undefined {
+  if (typeof val !== "string") return undefined;
+  return (VALID_BACKDROP_BLENDS as ReadonlyArray<string>).includes(val)
+    ? (val as ImageBackdropBlendMode)
+    : undefined;
+}
+
 const VALID_FRAME_POSITIONS: ReadonlyArray<ImageFramePosition> = [
   "center",
   "top",
@@ -199,6 +241,13 @@ export interface NormalizedImagePresentation {
   mobileBackgroundGradient?: string;
   mobileBackgroundPaddingPx?: number;
   mobileFramePosition?: ImageFramePosition;
+  backdropBlend?: ImageBackdropBlendMode;
+  originalImageUrl?: string;
+  processedImageUrl?: string;
+  cutoutTolerance?: number;
+  cutoutEdgeSoftness?: number;
+  preserveContactShadow?: boolean;
+  detectedBackdropHex?: string;
 }
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
@@ -315,6 +364,21 @@ export function normalizeImagePresentation(
   );
   const mobileFramePosition = normalizeFramePosition(raw.mobileFramePosition);
 
+  const backdropBlend = normalizeBackdropBlend(raw.backdropBlend);
+  const originalImageUrl = sanitizeSafeMediaUrl(raw.originalImageUrl);
+  const processedImageUrl = sanitizeSafeMediaUrl(raw.processedImageUrl);
+  const cutoutTolerance =
+    raw.cutoutTolerance !== undefined && raw.cutoutTolerance !== null
+      ? clampCutoutTolerance(raw.cutoutTolerance)
+      : undefined;
+  const cutoutEdgeSoftness =
+    raw.cutoutEdgeSoftness !== undefined && raw.cutoutEdgeSoftness !== null
+      ? clampCutoutEdgeSoftness(raw.cutoutEdgeSoftness)
+      : undefined;
+  const preserveContactShadow =
+    typeof raw.preserveContactShadow === "boolean" ? raw.preserveContactShadow : undefined;
+  const detectedBackdropHex = normalizeHexColor(raw.detectedBackdropHex);
+
   return {
     desktopScale: clampInt(raw.desktopScale, IMG_SCALE_MIN, IMG_SCALE_MAX, IMG_SCALE_DEFAULT),
     desktopOffsetX: clampInt(raw.desktopOffsetX, IMG_OFFSET_MIN, IMG_OFFSET_MAX, IMG_OFFSET_DEFAULT),
@@ -340,7 +404,65 @@ export function normalizeImagePresentation(
     mobileBackgroundGradient,
     mobileBackgroundPaddingPx,
     mobileFramePosition,
+    backdropBlend,
+    originalImageUrl,
+    processedImageUrl,
+    cutoutTolerance,
+    cutoutEdgeSoftness,
+    preserveContactShadow,
+    detectedBackdropHex,
   };
+}
+
+/**
+ * Returns the active display image URL for a CMS-managed image slot.
+ * When a non-destructive cutout is active AND matches the current source image
+ * (or no originalImageUrl mismatch exists), returns the derived transparent cutout URL
+ * while leaving the original uploaded image untouched.
+ */
+export function resolveEffectiveImageUrl(
+  rawUrl?: string | null,
+  presentation?: ImagePresentationConfig | NormalizedImagePresentation | null
+): string {
+  const base = (rawUrl || "").trim();
+  if (!presentation || typeof presentation !== "object") return base;
+  const processed = sanitizeSafeMediaUrl(presentation.processedImageUrl);
+  if (presentation.backdropBlend !== "cutout" || !processed) {
+    return base;
+  }
+  const orig = sanitizeSafeMediaUrl(presentation.originalImageUrl);
+  if (orig && base && orig !== base && processed !== base) {
+    // Admin replaced the underlying image with a different asset — ignore stale cutout
+    return base;
+  }
+  return processed;
+}
+
+export function hasActiveImageCutout(
+  raw?: ImagePresentationConfig | NormalizedImagePresentation | null,
+  currentSourceUrl?: string | null
+): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  if (raw.backdropBlend !== "cutout" || !sanitizeSafeMediaUrl(raw.processedImageUrl)) {
+    return false;
+  }
+  const orig = sanitizeSafeMediaUrl(raw.originalImageUrl);
+  const src = (currentSourceUrl || "").trim();
+  if (orig && src && orig !== src && sanitizeSafeMediaUrl(raw.processedImageUrl) !== src) {
+    return false;
+  }
+  return true;
+}
+
+export function hasCustomImageBackdropMatching(
+  raw?: ImagePresentationConfig | null
+): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const n = normalizeImagePresentation(raw);
+  return Boolean(
+    n.backdropBlend !== undefined ||
+      (n.processedImageUrl && n.backdropBlend === "cutout")
+  );
 }
 
 export function hasCustomImageFrameBackground(
@@ -384,7 +506,10 @@ export function hasCustomImagePresentation(
     n.mobileWidthPct !== undefined ||
     n.mobileMaxHeightPx !== undefined ||
     hasCustomImageFrameBackground(n, "mobile");
-  const sharedChanged = n.objectFit !== undefined || n.aspectRatio !== undefined;
+  const sharedChanged =
+    n.objectFit !== undefined ||
+    n.aspectRatio !== undefined ||
+    hasCustomImageBackdropMatching(n);
 
   if (viewport === "desktop") return desktopChanged || sharedChanged;
   if (viewport === "mobile") return mobileChanged || sharedChanged;
@@ -453,6 +578,34 @@ export function sanitizeImagePresentationForStorage(
     n.framePosition !== "center"
   ) {
     out.mobileFramePosition = "center";
+  }
+
+  // Non-destructive backdrop matching & derived cutout metadata
+  if (n.backdropBlend) {
+    if (n.backdropBlend === "cutout") {
+      if (n.processedImageUrl) {
+        out.backdropBlend = "cutout";
+        out.processedImageUrl = n.processedImageUrl;
+        if (n.originalImageUrl) out.originalImageUrl = n.originalImageUrl;
+        if (n.cutoutTolerance !== undefined && n.cutoutTolerance !== CUTOUT_TOLERANCE_DEFAULT) {
+          out.cutoutTolerance = n.cutoutTolerance;
+        }
+        if (n.cutoutEdgeSoftness !== undefined && n.cutoutEdgeSoftness !== CUTOUT_EDGE_SOFTNESS_DEFAULT) {
+          out.cutoutEdgeSoftness = n.cutoutEdgeSoftness;
+        }
+        if (n.preserveContactShadow === false) {
+          out.preserveContactShadow = false;
+        }
+      }
+    } else {
+      out.backdropBlend = n.backdropBlend;
+      // Preserve previously generated cutout if user temporarily switches blend mode
+      if (n.processedImageUrl) out.processedImageUrl = n.processedImageUrl;
+      if (n.originalImageUrl) out.originalImageUrl = n.originalImageUrl;
+    }
+  }
+  if (n.detectedBackdropHex && (out.backdropBlend || out.processedImageUrl)) {
+    out.detectedBackdropHex = n.detectedBackdropHex;
   }
 
   return Object.keys(out).length > 0 ? out : undefined;
@@ -548,15 +701,47 @@ export function resolveImageFrameAlignment(position?: ImageFramePosition): {
 }
 
 /**
+ * Determines the effective CSS surface (HEX or CSS gradient) sitting directly behind
+ * the image for dark/light blend decisions.
+ */
+export function resolveEffectiveSurfaceBehindImage(
+  raw: ImagePresentationConfig | NormalizedImagePresentation | null | undefined,
+  options?: { isMobile?: boolean; sectionBackground?: string }
+): { css: string; isDark: boolean; isExplicitCustomFrame: boolean } {
+  const eff = getEffectiveFrameBackgroundForViewport(raw, Boolean(options?.isMobile));
+  if (eff.mode === "white") {
+    return { css: "#ffffff", isDark: false, isExplicitCustomFrame: true };
+  }
+  if (eff.mode === "theme") {
+    const def = WEBSITE_THEME_BACKGROUNDS[eff.themeBackground] || WEBSITE_THEME_BACKGROUNDS["store-light"];
+    return { css: def.hex, isDark: def.isDark, isExplicitCustomFrame: true };
+  }
+  if (eff.mode === "custom") {
+    const hex = normalizeHexColor(eff.backgroundColor) || "#f5f5f7";
+    return { css: hex, isDark: isDarkCssSurface(hex), isExplicitCustomFrame: true };
+  }
+  if (eff.mode === "gradient") {
+    const grad = sanitizeCssGradient(eff.backgroundGradient) || IMAGE_BACKGROUND_GRADIENT_PRESETS[0].css;
+    return { css: grad, isDark: isDarkCssSurface(grad), isExplicitCustomFrame: true };
+  }
+  // inherit or transparent -> use actual surrounding section background
+  const parsed = parseSectionBackgroundCss(options?.sectionBackground);
+  return { css: parsed.cssValue, isDark: parsed.isDark, isExplicitCustomFrame: false };
+}
+
+/**
  * Computes non-destructive CSS styles for an image's immediate frame container (background,
  * padding, and alignment). Strictly independent from the parent website section background.
- * Returns `baseStyle` untouched when backgroundMode === "inherit" and no padding/position is set.
+ * Returns `baseStyle` untouched when backgroundMode === "inherit" and no padding/position is set,
+ * unless `clearContainerTintOnInherit` is enabled alongside active backdrop matching.
  */
 export function resolveImageFrameStyle(
   raw?: ImagePresentationConfig | null,
   options?: {
     isMobile?: boolean;
     baseStyle?: CSSProperties;
+    /** When true, explicitly sets transparent background in inherit mode if backdrop matching/cutout is active (clears unwanted inner grey boxes). */
+    clearContainerTintOnInherit?: boolean;
   }
 ): CSSProperties | undefined {
   const baseStyle = options?.baseStyle;
@@ -566,14 +751,21 @@ export function resolveImageFrameStyle(
   const hasCustomMode = eff.mode !== "inherit";
   const hasCustomPadding = eff.paddingPx !== undefined;
   const hasCustomPosition = eff.framePosition !== "center";
+  const shouldClearTint =
+    Boolean(options?.clearContainerTintOnInherit) &&
+    eff.mode === "inherit" &&
+    hasCustomImageBackdropMatching(raw);
 
-  if (!hasCustomMode && !hasCustomPadding && !hasCustomPosition) {
+  if (!hasCustomMode && !hasCustomPadding && !hasCustomPosition && !shouldClearTint) {
     return baseStyle;
   }
 
   const style: CSSProperties = { ...(baseStyle || {}) };
 
-  if (eff.mode === "theme") {
+  if (shouldClearTint) {
+    style.backgroundColor = "transparent";
+    style.backgroundImage = "none";
+  } else if (eff.mode === "theme") {
     const def = WEBSITE_THEME_BACKGROUNDS[eff.themeBackground] || WEBSITE_THEME_BACKGROUNDS["store-light"];
     style.backgroundColor = def.hex;
     style.backgroundImage = "none";
@@ -613,6 +805,48 @@ export function resolveImageFrameStyle(
 }
 
 /**
+ * Computes safe mix-blend-mode for an image based on explicit backdropBlend, active cutout,
+ * and effective surface luminance so page CSS `mix-blend-mode: multiply` never turns
+ * products black on dark custom frames or ruins transparent cutouts.
+ */
+export function resolveImageMixBlendMode(
+  raw?: ImagePresentationConfig | NormalizedImagePresentation | null,
+  options?: { isMobile?: boolean; sectionBackground?: string }
+): CSSProperties["mixBlendMode"] | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const n = normalizeImagePresentation(raw);
+  const surface = resolveEffectiveSurfaceBehindImage(n, options);
+
+  if (n.backdropBlend === "cutout" || n.backdropBlend === "none") {
+    return "normal";
+  }
+  if (n.backdropBlend === "multiply") {
+    // Prevent invisible product if user switched frame to dark while multiply was selected
+    return surface.isDark ? "normal" : "multiply";
+  }
+  if (n.backdropBlend === "screen") {
+    return surface.isDark ? "screen" : "normal";
+  }
+  if (n.backdropBlend === "auto") {
+    const detRgb = hexToRgb(n.detectedBackdropHex);
+    const detLum = detRgb ? rgbLuminance(detRgb[0], detRgb[1], detRgb[2]) : undefined;
+    if (!surface.isDark && (detLum === undefined || detLum >= 0.91)) {
+      return "multiply";
+    }
+    if (surface.isDark && detLum !== undefined && detLum <= 0.12) {
+      return "screen";
+    }
+    return "normal";
+  }
+  // Even without explicit backdropBlend, protect against page CSS `mix-blend-mode: multiply`
+  // turning images black when an admin selects a dark custom/theme/gradient frame!
+  if (surface.isExplicitCustomFrame && surface.isDark) {
+    return "normal";
+  }
+  return undefined;
+}
+
+/**
  * Computes aspect-ratio-safe CSS inline styles for any CMS-managed image element.
  * Returns `baseStyle` untouched when default so existing public images render identically.
  */
@@ -622,6 +856,7 @@ export function resolveImagePresentationStyle(
     isMobile?: boolean;
     defaultFit?: ImagePresentationFit;
     defaultPosition?: string;
+    sectionBackground?: string;
     baseStyle?: CSSProperties;
   }
 ): CSSProperties | undefined {
@@ -632,6 +867,10 @@ export function resolveImagePresentationStyle(
   const n = normalizeImagePresentation(raw);
   const isMobile = Boolean(options?.isMobile);
   const effFrame = getEffectiveFrameBackgroundForViewport(n, isMobile);
+  const resolvedBlend = resolveImageMixBlendMode(n, {
+    isMobile,
+    sectionBackground: options?.sectionBackground,
+  });
 
   const scale = isMobile ? n.mobileScale : n.desktopScale;
   const offsetX = isMobile ? n.mobileOffsetX : n.desktopOffsetX;
@@ -647,7 +886,8 @@ export function resolveImagePresentationStyle(
     maxHeightPx !== undefined ||
     n.objectFit !== undefined ||
     n.aspectRatio !== undefined ||
-    effFrame.framePosition !== "center";
+    effFrame.framePosition !== "center" ||
+    resolvedBlend !== undefined;
 
   if (!hasImgSpecificChange) {
     return baseStyle;
@@ -655,6 +895,10 @@ export function resolveImagePresentationStyle(
 
   const effectiveFit = n.objectFit || options?.defaultFit;
   const style: CSSProperties = { ...(baseStyle || {}) };
+
+  if (resolvedBlend) {
+    style.mixBlendMode = resolvedBlend;
+  }
 
   if (effectiveFit === "natural") {
     style.objectFit = "none";
@@ -841,10 +1085,29 @@ export function inspectImageBackdrop(imageUrl?: string | null): Promise<ImageBac
   });
 }
 
+const PreviewViewportContext = createContext<"desktop" | "mobile" | null>(null);
+
+/**
+ * Wraps Admin Desktop/Mobile preview frames so every nested Store, Category, Homepage,
+ * and Product renderer automatically receives the active preview viewport without prop drilling.
+ */
+export function PreviewViewportProvider({
+  device,
+  children,
+}: {
+  device: "desktop" | "mobile" | "none" | null;
+  children: ReactNode;
+}) {
+  const val = device === "desktop" || device === "mobile" ? device : null;
+  return createElement(PreviewViewportContext.Provider, { value: val }, children);
+}
+
 /**
  * Shared SSR-safe responsive mobile viewport hook (<= 768px) for CMS image presentation.
+ * Automatically honors an enclosing `PreviewViewportProvider` when inside Admin previews.
  */
 export function useIsMobileViewport(): boolean {
+  const previewOverride = useContext(PreviewViewportContext);
   const [isMobile, setIsMobile] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return window.matchMedia("(max-width: 768px)").matches;
@@ -859,5 +1122,7 @@ export function useIsMobileViewport(): boolean {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  if (previewOverride === "mobile") return true;
+  if (previewOverride === "desktop") return false;
   return isMobile;
 }

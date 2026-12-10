@@ -2,6 +2,13 @@ import { Calendar, CheckCircle2, ChevronRight, Filter, Gift, ShieldCheck, Sparkl
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { useOptionalCms } from "../cms/CmsContext";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../cms/imagePresentation";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { SEO } from "../components/SEO";
 import { isPromotionCurrentlyActive } from "../promotions/promotionEngine";
@@ -11,6 +18,8 @@ import { formatGhs } from "../utils/format";
 
 export function OffersPage() {
   const { promotions, refreshPromotions } = useCart();
+  const cms = useOptionalCms();
+  const isMobile = useIsMobileViewport();
   const { products } = useProductCatalog();
   const location = useLocation();
   const [filterType, setFilterType] = useState<string>("all");
@@ -205,9 +214,25 @@ export function OffersPage() {
           ) : (
             <div style={{ display: "grid", gap: 32 }}>
               {filteredOffers.map((offer) => {
-                const desktopImg = offer.desktopFlyerUrl || offer.mobileFlyerUrl;
-                const mobileImg = offer.mobileFlyerUrl || offer.desktopFlyerUrl;
+                const presEntry = cms?.promotionPresentations?.[offer.id];
+                const activePres = isMobile
+                  ? presEntry?.mobile || presEntry?.desktop
+                  : presEntry?.desktop || presEntry?.mobile;
+                const desktopImg = resolveEffectiveImageUrl(
+                  offer.desktopFlyerUrl || offer.mobileFlyerUrl,
+                  presEntry?.desktop || presEntry?.mobile
+                );
+                const mobileImg = resolveEffectiveImageUrl(
+                  offer.mobileFlyerUrl || offer.desktopFlyerUrl,
+                  presEntry?.mobile || presEntry?.desktop
+                );
                 const isTarget = offer.slug === targetSlug || offer.id === targetSlug;
+                const frameStyle = resolveImageFrameStyle(activePres, { isMobile });
+                const imgStyle = resolveImagePresentationStyle(activePres, {
+                  isMobile,
+                  defaultFit: "cover",
+                  sectionBackground: "#f5f5f7",
+                });
 
                 return (
                   <article
@@ -228,7 +253,7 @@ export function OffersPage() {
                     }}
                   >
                     {/* Flyer Visual */}
-                    <div style={{ background: "#f5f5f7", position: "relative" }}>
+                    <div style={{ background: "#f5f5f7", position: "relative", ...frameStyle }}>
                       {desktopImg ? (
                         <picture>
                           {mobileImg && mobileImg !== desktopImg && (
@@ -245,6 +270,7 @@ export function OffersPage() {
                               maxHeight: 420,
                               objectFit: "cover",
                               display: "block",
+                              ...imgStyle,
                             }}
                           />
                         </picture>

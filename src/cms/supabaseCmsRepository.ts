@@ -102,11 +102,13 @@ import type {
   MainStoreConfig,
   MediaItem,
   PageContentRegistry,
+  PromotionFlyerPresentationMap,
   SiteSettings,
   StorePageSection,
 } from "./types";
 
 const CMS_STORAGE_KEY_SETTINGS = "buyandsell_cms_settings_v1";
+const CMS_STORAGE_KEY_PROMOTION_PRESENTATIONS = "buyandsell_cms_promotion_presentations_v1";
 const CMS_STORAGE_KEY_HOMEPAGE = "buyandsell_cms_homepage_v1";
 export const CMS_STORAGE_KEY_HOMEPAGE_DRAFT = "buyandsell_cms_homepage_draft_v1";
 export const CMS_STORAGE_KEY_HOMEPAGE_LEGACY_DRAFT = "buyandsell_cms_homepage_legacy_draft_v1";
@@ -281,6 +283,12 @@ const normalizeHomepageBentoTile = (
     imageAlt: tile.imageAlt !== undefined ? tile.imageAlt : (def?.imageAlt || tile.title || "Campaign tile image"),
     focalPoint: tile.focalPoint || def?.focalPoint || "bottom",
     objectFit: tile.objectFit || def?.objectFit || "contain",
+    imageTransform: sanitizeHeroImageTransformForStorage(
+      tile.imageTransform !== undefined ? tile.imageTransform : def?.imageTransform
+    ),
+    imagePresentation: sanitizeImagePresentationForStorage(
+      tile.imagePresentation !== undefined ? tile.imagePresentation : def?.imagePresentation
+    ),
     caption: tile.caption !== undefined ? tile.caption : (def?.caption || ""),
     copyPlacement: tile.copyPlacement || def?.copyPlacement || "top",
     primaryLabel: tile.primaryLabel !== undefined ? tile.primaryLabel : (def?.primaryLabel || "Learn more"),
@@ -316,6 +324,12 @@ const normalizeHomepageCarouselCard = (
     imageAlt: card.imageAlt !== undefined ? card.imageAlt : (def?.imageAlt || card.title || "Storytelling card image"),
     focalPoint: card.focalPoint || def?.focalPoint || "center",
     objectFit: card.objectFit || def?.objectFit || "cover",
+    imageTransform: sanitizeHeroImageTransformForStorage(
+      card.imageTransform !== undefined ? card.imageTransform : def?.imageTransform
+    ),
+    imagePresentation: sanitizeImagePresentationForStorage(
+      card.imagePresentation !== undefined ? card.imagePresentation : def?.imagePresentation
+    ),
     tone: card.tone || def?.tone || "dark",
     backgroundColor: card.backgroundColor || def?.backgroundColor || "#000000",
     ctaLabel: card.ctaLabel !== undefined ? card.ctaLabel : (def?.ctaLabel || "Explore"),
@@ -346,6 +360,12 @@ const normalizeHomepagePromoPanel = (
     imageAlt: panel.imageAlt !== undefined ? panel.imageAlt : (def?.imageAlt || panel.label || "Campaign panel visual"),
     focalPoint: panel.focalPoint || def?.focalPoint || "bottom",
     objectFit: panel.objectFit || def?.objectFit || "contain",
+    imageTransform: sanitizeHeroImageTransformForStorage(
+      panel.imageTransform !== undefined ? panel.imageTransform : def?.imageTransform
+    ),
+    imagePresentation: sanitizeImagePresentationForStorage(
+      panel.imagePresentation !== undefined ? panel.imagePresentation : def?.imagePresentation
+    ),
     backgroundColor: panel.backgroundColor || def?.backgroundColor,
     destination: panel.destination !== undefined ? panel.destination : (def?.destination || "/store"),
     visible: panel.visible !== false,
@@ -415,6 +435,9 @@ const normalizeHomepageSection = (
     objectFit: section.objectFit || def?.objectFit || "contain",
     imageTransform: sanitizeHeroImageTransformForStorage(
       section.imageTransform !== undefined ? section.imageTransform : def?.imageTransform
+    ),
+    imagePresentation: sanitizeImagePresentationForStorage(
+      section.imagePresentation !== undefined ? section.imagePresentation : def?.imagePresentation
     ),
     caption: section.caption !== undefined ? section.caption : (def?.caption || ""),
     copyPlacement: section.copyPlacement || def?.copyPlacement || "top",
@@ -1315,6 +1338,17 @@ export const saveHomepageContent = async (
   }
   if (!verifyRow) {
     throw new Error("Published homepage verification returned empty row.");
+  }
+  const expectedHomepageTs = cleanContent.updatedAt ? Date.parse(cleanContent.updatedAt) : NaN;
+  const actualHomepageTs = verifyRow.updated_at ? Date.parse(String(verifyRow.updated_at)) : NaN;
+  if (
+    Number.isFinite(expectedHomepageTs) &&
+    Number.isFinite(actualHomepageTs) &&
+    Math.abs(actualHomepageTs - expectedHomepageTs) > 5000
+  ) {
+    throw new Error(
+      "Published homepage verification failed: live record timestamp does not match saved payload."
+    );
   }
   if (verifyRow.content) {
     const verifyMedia = collectHomepageMediaReferences(verifyRow.content as HomepageContent);
@@ -2518,15 +2552,37 @@ export const savePageContent = async <K extends keyof PageContentRegistry>(
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
 
+  const savedAt = new Date().toISOString();
   const { error } = await client.from("page_content").upsert({
     id: key,
     content,
-    updated_at: new Date().toISOString(),
+    updated_at: savedAt,
   });
 
   if (error) {
     throw new Error(
       `Failed to save ${String(key)} page content to Supabase (${error.message}, code: ${error.code || "ERR"}). Ensure migration 016 has been run in Supabase SQL Editor.`
+    );
+  }
+
+  const { data: verifyPage, error: verifyPageErr } = await client
+    .from("page_content")
+    .select("id, updated_at")
+    .eq("id", key)
+    .maybeSingle();
+
+  const expectedPageTs = Date.parse(savedAt);
+  const actualPageTs = verifyPage?.updated_at ? Date.parse(String(verifyPage.updated_at)) : NaN;
+  const pageTsMismatch =
+    Number.isFinite(expectedPageTs) &&
+    Number.isFinite(actualPageTs) &&
+    Math.abs(actualPageTs - expectedPageTs) > 5000;
+
+  if (verifyPageErr || !verifyPage || pageTsMismatch) {
+    throw new Error(
+      `Page content write completed for ${String(key)}, but live verification read failed (${
+        verifyPageErr?.message || (pageTsMismatch ? "stale timestamp readback" : "empty row")
+      }).`
     );
   }
 
@@ -2592,10 +2648,13 @@ export const saveStorefrontContent = async (
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
 
+  const savedAt = new Date().toISOString();
+  assertNoTransientStorefrontUrls(departments, "Storefront Departments");
+
   const { error } = await client.from("storefront_content").upsert({
     key: "departments",
     config: departments,
-    updated_at: new Date().toISOString(),
+    updated_at: savedAt,
   });
 
   if (error) {
@@ -2608,6 +2667,25 @@ export const saveStorefrontContent = async (
     throw new Error(
       `Failed to save storefront departments to Supabase (${error.message}, code: ${error.code || "ERR"}). Ensure migration 016 has been run in Supabase SQL Editor.`
     );
+  }
+
+  if (!isLocalAdminActive()) {
+    const { data: verifyDept, error: verifyDeptErr } = await client
+      .from("storefront_content")
+      .select("key, updated_at")
+      .eq("key", "departments")
+      .maybeSingle();
+    const expectedTs = Date.parse(savedAt);
+    const actualTs = verifyDept?.updated_at ? Date.parse(String(verifyDept.updated_at)) : NaN;
+    const tsMismatch =
+      Number.isFinite(expectedTs) && Number.isFinite(actualTs) && Math.abs(actualTs - expectedTs) > 5000;
+    if (verifyDeptErr || !verifyDept || tsMismatch) {
+      throw new Error(
+        `Storefront departments write completed, but live verification read failed (${
+          verifyDeptErr?.message || (tsMismatch ? "stale timestamp readback" : "empty row")
+        }).`
+      );
+    }
   }
 
   writeLocal(CMS_STORAGE_KEY_STOREFRONT, departments);
@@ -3085,9 +3163,18 @@ export const saveMainStoreContent = async (
     .eq("key", "main_store")
     .maybeSingle();
 
-  if (verifyErr || !verifyRow) {
+  const expectedMainTs = normalized.updatedAt ? Date.parse(normalized.updatedAt) : NaN;
+  const actualMainTs = verifyRow?.updated_at ? Date.parse(String(verifyRow.updated_at)) : NaN;
+  const mainTsMismatch =
+    Number.isFinite(expectedMainTs) &&
+    Number.isFinite(actualMainTs) &&
+    Math.abs(actualMainTs - expectedMainTs) > 5000;
+
+  if (verifyErr || !verifyRow || mainTsMismatch) {
     throw new Error(
-      `Store Page write completed, but live verification read failed (${verifyErr?.message || "empty row"}). Your draft was preserved.`
+      `Store Page write completed, but live verification read failed (${
+        verifyErr?.message || (mainTsMismatch ? "stale timestamp readback" : "empty row")
+      }). Your draft was preserved.`
     );
   }
 
@@ -3419,9 +3506,18 @@ export const saveMacPageContent = async (config: MacPageConfig): Promise<MacPage
     .eq("key", "mac_page")
     .maybeSingle();
 
-  if (verifyMacErr || !verifyMac) {
+  const expectedMacTs = normalized.updatedAt ? Date.parse(normalized.updatedAt) : NaN;
+  const actualMacTs = verifyMac?.updated_at ? Date.parse(String(verifyMac.updated_at)) : NaN;
+  const macTsMismatch =
+    Number.isFinite(expectedMacTs) &&
+    Number.isFinite(actualMacTs) &&
+    Math.abs(actualMacTs - expectedMacTs) > 5000;
+
+  if (verifyMacErr || !verifyMac || macTsMismatch) {
     throw new Error(
-      `Mac Page write completed, but live verification read failed (${verifyMacErr?.message || "empty row"}). Your draft was preserved.`
+      `Mac Page write completed, but live verification read failed (${
+        verifyMacErr?.message || (macTsMismatch ? "stale timestamp readback" : "empty row")
+      }). Your draft was preserved.`
     );
   }
 
@@ -3749,9 +3845,18 @@ export const saveIpadPageContent = async (config: IpadPageConfig): Promise<IpadP
     .eq("key", "ipad_page")
     .maybeSingle();
 
-  if (verifyIpadErr || !verifyIpad) {
+  const expectedIpadTs = normalized.updatedAt ? Date.parse(normalized.updatedAt) : NaN;
+  const actualIpadTs = verifyIpad?.updated_at ? Date.parse(String(verifyIpad.updated_at)) : NaN;
+  const ipadTsMismatch =
+    Number.isFinite(expectedIpadTs) &&
+    Number.isFinite(actualIpadTs) &&
+    Math.abs(actualIpadTs - expectedIpadTs) > 5000;
+
+  if (verifyIpadErr || !verifyIpad || ipadTsMismatch) {
     throw new Error(
-      `iPad Page write completed, but live verification read failed (${verifyIpadErr?.message || "empty row"}). Your draft was preserved.`
+      `iPad Page write completed, but live verification read failed (${
+        verifyIpadErr?.message || (ipadTsMismatch ? "stale timestamp readback" : "empty row")
+      }). Your draft was preserved.`
     );
   }
 
@@ -4203,6 +4308,86 @@ export const saveShopExperienceDraft = shopExperienceStore.saveDraft;
 export const discardShopExperienceDraft = shopExperienceStore.discardDraft;
 export const saveShopExperienceContent = shopExperienceStore.saveContent;
 
+// ============================================================================
+// PROMOTION FLYER IMAGE PRESENTATIONS (storefront_content key = 'promotion_presentations')
+// ============================================================================
+const sanitizePromotionPresentations = (
+  raw?: PromotionFlyerPresentationMap | null
+): PromotionFlyerPresentationMap => {
+  if (!raw || typeof raw !== "object") return {};
+  const next: PromotionFlyerPresentationMap = {};
+  for (const [promoId, entry] of Object.entries(raw)) {
+    if (!promoId || !entry || typeof entry !== "object") continue;
+    const desktop = sanitizeImagePresentationForStorage(entry.desktop);
+    const mobile = sanitizeImagePresentationForStorage(entry.mobile);
+    if (desktop || mobile) {
+      next[promoId] = {
+        ...(desktop ? { desktop } : {}),
+        ...(mobile ? { mobile } : {}),
+      };
+    }
+  }
+  return next;
+};
+
+export const getInitialPromotionPresentations = (): PromotionFlyerPresentationMap =>
+  sanitizePromotionPresentations(
+    readLocal<PromotionFlyerPresentationMap>(CMS_STORAGE_KEY_PROMOTION_PRESENTATIONS, {})
+  );
+
+export const savePromotionPresentations = async (
+  map: PromotionFlyerPresentationMap
+): Promise<PromotionFlyerPresentationMap> => {
+  await assertAdminAal2();
+  const clean = sanitizePromotionPresentations(map);
+  assertNoTransientStorefrontUrls(clean, "Promotion Flyer Presentations");
+
+  if (isLocalAdminActive()) {
+    writeLocal(CMS_STORAGE_KEY_PROMOTION_PRESENTATIONS, clean);
+    broadcastPublishedUpdate("storefront");
+    notifyListeners();
+    return clean;
+  }
+
+  const client = getSupabaseOrThrow();
+  const savedAt = new Date().toISOString();
+  const { error } = await client.from("storefront_content").upsert({
+    key: "promotion_presentations",
+    config: clean,
+    updated_at: savedAt,
+  });
+
+  if (error) {
+    throw new Error(
+      `Failed to save promotion flyer image settings to Supabase (${error.message}, code: ${error.code || "ERR"}).`
+    );
+  }
+
+  const { data: verifyPromoPres, error: verifyErr } = await client
+    .from("storefront_content")
+    .select("key, updated_at")
+    .eq("key", "promotion_presentations")
+    .maybeSingle();
+
+  const expectedTs = Date.parse(savedAt);
+  const actualTs = verifyPromoPres?.updated_at ? Date.parse(String(verifyPromoPres.updated_at)) : NaN;
+  const tsMismatch =
+    Number.isFinite(expectedTs) && Number.isFinite(actualTs) && Math.abs(actualTs - expectedTs) > 5000;
+
+  if (verifyErr || !verifyPromoPres || tsMismatch) {
+    throw new Error(
+      `Promotion image settings write completed, but verification read failed (${
+        verifyErr?.message || (tsMismatch ? "stale timestamp readback" : "empty row")
+      }).`
+    );
+  }
+
+  writeLocal(CMS_STORAGE_KEY_PROMOTION_PRESENTATIONS, clean);
+  broadcastPublishedUpdate("storefront");
+  notifyListeners();
+  return clean;
+};
+
 export interface PublicStorefrontSlices {
   departments: Record<string, CategoryDepartmentConfig>;
   mainStore: MainStoreConfig;
@@ -4213,6 +4398,7 @@ export interface PublicStorefrontSlices {
   airpodsPage: AirpodsPageConfig;
   accessoriesPage: AccessoriesPageConfig;
   shopExperience: ShopExperienceConfig;
+  promotionPresentations: PromotionFlyerPresentationMap;
 }
 
 const PUBLIC_STOREFRONT_KEYS = [
@@ -4225,6 +4411,7 @@ const PUBLIC_STOREFRONT_KEYS = [
   "airpods_page",
   "accessories_page",
   "shop_experience",
+  "promotion_presentations",
 ] as const;
 
 export const getInitialPublicStorefrontSlices = (): PublicStorefrontSlices => ({
@@ -4237,6 +4424,7 @@ export const getInitialPublicStorefrontSlices = (): PublicStorefrontSlices => ({
   airpodsPage: getInitialAirpodsPageContent(),
   accessoriesPage: getInitialAccessoriesPageContent(),
   shopExperience: getInitialShopExperienceContent(),
+  promotionPresentations: getInitialPromotionPresentations(),
 });
 
 /**
@@ -4331,6 +4519,16 @@ export const fetchAllPublicStorefrontSlices = async (): Promise<PublicStorefront
         )
       : initial.shopExperience;
 
+    const promotionPresentations = byKey.has("promotion_presentations")
+      ? (() => {
+          const clean = sanitizePromotionPresentations(
+            byKey.get("promotion_presentations") as PromotionFlyerPresentationMap
+          );
+          writeLocal(CMS_STORAGE_KEY_PROMOTION_PRESENTATIONS, clean);
+          return clean;
+        })()
+      : initial.promotionPresentations;
+
     return {
       departments,
       mainStore,
@@ -4341,6 +4539,7 @@ export const fetchAllPublicStorefrontSlices = async (): Promise<PublicStorefront
       airpodsPage,
       accessoriesPage,
       shopExperience,
+      promotionPresentations,
     };
   } catch {
     return initial;

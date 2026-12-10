@@ -1,4 +1,5 @@
 import type { ProductFamilyKey } from "../../../catalog/productExperience";
+import type { ImagePresentationConfig } from "../../../cms/types";
 import macStudioLaunchImage from "../../../assets/homepage/homepage-mac-studio-m5-launch.webp";
 import { localCatalogueImageBySlug } from "../../../utils/catalogueProductImages";
 import adapter20W from "../../../assets/catalogue-products/apple-20w-usb-c-power-adapter-premium.webp";
@@ -26,6 +27,7 @@ export interface CategoryFeaturedCardData {
   badge?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   buyPath: string;
   buyLabel?: string;
   storyPath?: string;
@@ -40,6 +42,7 @@ export interface CategoryAccessoryOverride {
   image?: string;
   alt?: string;
   price?: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface CategoryDepartmentConfig {

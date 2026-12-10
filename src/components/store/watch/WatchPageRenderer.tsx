@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, ShoppingBag, X } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../../cms/imagePresentation";
 import { defaultWatchPageConfig } from "../../../cms/watchPageDefaults";
 import type { WatchBenefitCard, WatchPageConfig, WatchPageSection } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
@@ -173,11 +178,12 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                           })}
                         >
                           <img
-                            src={item.image}
+                            src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                             alt={item.alt}
                             style={resolveImagePresentationStyle(item.imagePresentation, {
                               isMobile: isMobileViewport,
                               defaultFit: "contain",
+                              sectionBackground: "#ffffff",
                             })}
                           />
                         </span>
@@ -268,6 +274,13 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                     card.buyLabel || "Buy"
                   );
 
+                  const tileBg =
+                    card.tileTone === "obsidian"
+                      ? "#000000"
+                      : card.tileTone === "cream"
+                      ? "linear-gradient(180deg, #f8f1dc 0%, #fcfaf3 100%)"
+                      : "linear-gradient(180deg, #d7e9f9 0%, #eef6fd 100%)";
+
                   return (
                     <article
                       key={card.id}
@@ -283,12 +296,13 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                         })}
                       >
                         <img
-                          src={card.image}
+                          src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                           alt={card.alt}
                           loading="lazy"
                           style={resolveImagePresentationStyle(card.imagePresentation, {
                             isMobile: isMobileViewport,
                             defaultFit: "contain",
+                            sectionBackground: tileBg,
                           })}
                         />
                       </Link>
@@ -361,12 +375,13 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                       })}
                     >
                       <img
-                        src={card.image}
+                        src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                         alt={card.alt}
                         loading="lazy"
                         style={resolveImagePresentationStyle(card.imagePresentation, {
                           isMobile: isMobileViewport,
                           defaultFit: "contain",
+                          sectionBackground: "#ffffff",
                         })}
                       />
                     </div>
@@ -461,12 +476,13 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                   })}
                 >
                   <img
-                    src={b.image}
+                    src={resolveEffectiveImageUrl(b.image, b.imagePresentation)}
                     alt={b.alt}
                     loading="lazy"
                     style={resolveImagePresentationStyle(b.imagePresentation, {
                       isMobile: isMobileViewport,
                       defaultFit: "cover",
+                      sectionBackground: "#f5f5f7",
                     })}
                   />
                 </div>
@@ -518,12 +534,13 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                               })}
                             >
                               <img
-                                src={item.image}
+                                src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                                 alt={item.alt}
                                 className="watch-eco-inline-img"
                                 style={resolveImagePresentationStyle(item.imagePresentation, {
                                   isMobile: true,
                                   defaultFit: "contain",
+                                  sectionBackground: "#f5f5f7",
                                 })}
                               />
                             </div>
@@ -542,12 +559,16 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                     })}
                   >
                     <img
-                      src={activeEcoItem.image}
+                      src={resolveEffectiveImageUrl(
+                        activeEcoItem.image,
+                        activeEcoItem.imagePresentation
+                      )}
                       alt={activeEcoItem.alt}
                       data-testid="watch-eco-desktop-image"
                       style={resolveImagePresentationStyle(activeEcoItem.imagePresentation, {
                         isMobile: isMobileViewport,
                         defaultFit: "contain",
+                        sectionBackground: "#f5f5f7",
                       })}
                     />
                   </div>
@@ -610,6 +631,14 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
       }
 
       default: {
+        const customCardBg =
+          section.backgroundColor &&
+          section.backgroundColor !== "#ffffff" &&
+          section.backgroundColor !== "#f5f5f7"
+            ? section.backgroundColor
+            : section.backgroundColor === "#f5f5f7"
+            ? "#ffffff"
+            : "#f5f5f7";
         return (
           <section
             key={section.id}
@@ -620,7 +649,7 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                 style={{
                   borderRadius: 28,
                   padding: 36,
-                  background: section.backgroundColor === "#f5f5f7" ? "#ffffff" : "#f5f5f7",
+                  background: customCardBg,
                   display: "grid",
                   gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
                   gap: 28,
@@ -652,11 +681,12 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                     })}
                   >
                     <img
-                      src={section.desktopImage}
+                      src={resolveEffectiveImageUrl(section.desktopImage, section.imagePresentation)}
                       alt={section.imageAlt || section.heading}
                       style={resolveImagePresentationStyle(section.imagePresentation, {
                         isMobile: isMobileViewport,
                         defaultFit: "cover",
+                        sectionBackground: customCardBg,
                         baseStyle: { width: "100%", maxHeight: 340, objectFit: "cover", borderRadius: 20 },
                       })}
                     />

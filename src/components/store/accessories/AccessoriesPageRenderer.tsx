@@ -13,7 +13,12 @@ import {
   X,
 } from "lucide-react";
 import { useCms } from "../../../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../../cms/imagePresentation";
 import { defaultAccessoriesPageConfig } from "../../../cms/accessoriesPageDefaults";
 import type {
   AccessoriesPageConfig,
@@ -163,11 +168,12 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                         style={resolveImageFrameStyle(item.imagePresentation, { isMobile: isMobileViewport })}
                       >
                         <img
-                          src={item.image}
+                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                           alt={item.alt}
                           style={resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: isMobileViewport,
                             defaultFit: "contain",
+                            sectionBackground: "#ffffff",
                           })}
                         />
                       </span>
@@ -234,14 +240,16 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                   className="acc-hero-slide-media"
                   style={resolveImageFrameStyle(activeSlide.imagePresentation, {
                     isMobile: isMobileViewport,
+                    clearContainerTintOnInherit: true,
                   })}
                 >
                   <img
-                    src={activeSlide.image}
+                    src={resolveEffectiveImageUrl(activeSlide.image, activeSlide.imagePresentation)}
                     alt={activeSlide.alt}
                     style={resolveImagePresentationStyle(activeSlide.imagePresentation, {
                       isMobile: isMobileViewport,
                       defaultFit: "cover",
+                      sectionBackground: activeSlide.theme === "dark-split" ? "#141824" : "#f5f5f7",
                     })}
                   />
                 </div>
@@ -342,7 +350,12 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                           const editorialImgStyle = resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: isMobileViewport,
                             defaultFit: "cover",
+                            sectionBackground: "#141824",
                           });
+                          const resolvedEditorialSrc = resolveEffectiveImageUrl(
+                            item.image,
+                            item.imagePresentation
+                          );
                           return editorialFrameStyle ? (
                             <div
                               className="acc-bento-editorial-img overflow-hidden"
@@ -350,7 +363,7 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                               style={editorialFrameStyle}
                             >
                               <img
-                                src={item.image}
+                                src={resolvedEditorialSrc}
                                 alt={item.alt}
                                 className="w-full h-full max-w-full max-h-full"
                                 style={editorialImgStyle}
@@ -358,7 +371,7 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                             </div>
                           ) : (
                             <img
-                              src={item.image}
+                              src={resolvedEditorialSrc}
                               alt={item.alt}
                               className="acc-bento-editorial-img"
                               style={editorialImgStyle}
@@ -411,11 +424,12 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                         })}
                       >
                         <img
-                          src={item.image}
+                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                           alt={item.alt}
                           style={resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: isMobileViewport,
                             defaultFit: "contain",
+                            sectionBackground: item.tintColor || "#ffffff",
                           })}
                         />
                       </Link>
@@ -587,12 +601,13 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                     style={resolveImageFrameStyle(section.imagePresentation, { isMobile: isMobileViewport })}
                   >
                     <img
-                      src={section.desktopImage}
+                      src={resolveEffectiveImageUrl(section.desktopImage, section.imagePresentation)}
                       alt={section.imageAlt || section.heading}
                       className="w-full max-h-[420px] rounded-2xl"
                       style={resolveImagePresentationStyle(section.imagePresentation, {
                         isMobile: isMobileViewport,
                         defaultFit: "cover",
+                        sectionBackground: "#f5f5f7",
                       })}
                     />
                   </div>

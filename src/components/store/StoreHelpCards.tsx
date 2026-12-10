@@ -5,7 +5,12 @@ import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 
 export function StoreHelpCards({
   section,
@@ -48,6 +53,8 @@ export function StoreHelpCards({
         {helpCards.map((card) => {
           const isExternal = Boolean(card.isExternal || /^https?:\/\//i.test(card.actionPath || ""));
           const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
+          const cardSectionBg = card.backgroundColor || (card.theme === "dark" ? "#1d1d1f" : "#ffffff");
+          const resolvedHelpImg = resolveEffectiveImageUrl(card.image, card.imagePresentation);
 
           const cardContent = (
             <>
@@ -61,15 +68,16 @@ export function StoreHelpCards({
                 className="store-help-card-media"
                 style={resolveImageFrameStyle(card.imagePresentation, { isMobile })}
               >
-                {card.image && (
+                {resolvedHelpImg && (
                   <img
-                    src={card.image}
+                    src={resolvedHelpImg}
                     alt={card.alt || card.title}
                     loading="eager"
                     decoding="sync"
                     style={resolveImagePresentationStyle(card.imagePresentation, {
                       isMobile,
                       defaultFit: "cover",
+                      sectionBackground: cardSectionBg,
                       baseStyle: card.imagePosition ? { objectPosition: card.imagePosition } : undefined,
                     })}
                     className="store-help-card-img"

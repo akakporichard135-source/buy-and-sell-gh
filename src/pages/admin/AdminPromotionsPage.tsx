@@ -62,7 +62,14 @@ import type {
 import type { Product, ProductCategory, ProductCondition } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
-import type { MediaItem } from "../../cms/types";
+import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
+import { useCms } from "../../cms/CmsContext";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../../cms/imagePresentation";
+import type { ImagePresentationConfig, MediaItem } from "../../cms/types";
 import { uploadProductImage } from "../../catalog/supabaseProductRepository";
 
 type TabKey = "all" | "active" | "scheduled" | "draft" | "expired" | "archived";
@@ -78,7 +85,12 @@ interface BundleItem {
 
 export function AdminPromotionsPage() {
   const { products, saveProduct, refreshProducts } = useProductCatalog();
+  const { promotionPresentations, updatePromotionPresentations } = useCms();
   const [promotions, setPromotions] = useState<PromotionCampaign[]>(defaultPromotions);
+  const [editingFlyerPres, setEditingFlyerPres] = useState<{
+    desktop?: ImagePresentationConfig;
+    mobile?: ImagePresentationConfig;
+  }>({});
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -271,6 +283,7 @@ export function AdminPromotionsPage() {
     setNewTierPercent("");
     setNewTierLabel("");
     setActiveStep("basics");
+    setEditingFlyerPres({});
     setEditorError("");
     setSaveSuccess("");
     setValidationErrors([]);
@@ -347,6 +360,7 @@ export function AdminPromotionsPage() {
     }
 
     setActiveStep("basics");
+    setEditingFlyerPres(promotionPresentations[campaign.id] || {});
     setEditorError("");
     setSaveSuccess("");
     setValidationErrors([]);
@@ -772,7 +786,24 @@ export function AdminPromotionsPage() {
         updatedAt: new Date().toISOString(),
       };
 
-      await savePromotion(toSave);
+      const savedPromo = await savePromotion(toSave);
+      const promoKey = savedPromo?.id || editingCampaign.id;
+      if (promoKey) {
+        const prevEntry = promotionPresentations[promoKey];
+        const nextHasPres = Boolean(editingFlyerPres.desktop || editingFlyerPres.mobile);
+        if (nextHasPres || prevEntry) {
+          const nextMap = { ...promotionPresentations };
+          if (nextHasPres) {
+            nextMap[promoKey] = {
+              ...(editingFlyerPres.desktop ? { desktop: editingFlyerPres.desktop } : {}),
+              ...(editingFlyerPres.mobile ? { mobile: editingFlyerPres.mobile } : {}),
+            };
+          } else {
+            delete nextMap[promoKey];
+          }
+          await updatePromotionPresentations(nextMap);
+        }
+      }
       setSaveSuccess(publishLive ? "Promotion published live successfully!" : "Promotion draft saved successfully.");
       await loadData();
 
@@ -2703,12 +2734,26 @@ export function AdminPromotionsPage() {
                       </div>
 
                       {/* Preview Box */}
-                      <div className="w-full aspect-[2.4/1] bg-slate-100 rounded-xl border border-slate-200 overflow-hidden relative grid place-items-center">
+                      <div
+                        className="w-full aspect-[2.4/1] rounded-xl border border-slate-200 overflow-hidden relative flex items-center justify-center"
+                        style={{
+                          background: "#fbfbfd",
+                          ...resolveImageFrameStyle(editingFlyerPres.desktop, { isMobile: false }),
+                        }}
+                      >
                         {editingCampaign.desktopFlyerUrl ? (
                           <img
-                            src={editingCampaign.desktopFlyerUrl}
+                            src={resolveEffectiveImageUrl(
+                              editingCampaign.desktopFlyerUrl,
+                              editingFlyerPres.desktop
+                            )}
                             alt="Desktop flyer preview"
                             className={`w-full h-full object-cover object-${editingCampaign.imagePosition || "center"}`}
+                            style={resolveImagePresentationStyle(editingFlyerPres.desktop, {
+                              isMobile: false,
+                              defaultFit: "cover",
+                              sectionBackground: "#fbfbfd",
+                            })}
                           />
                         ) : (
                           <div className="text-center p-4">
@@ -2754,6 +2799,26 @@ export function AdminPromotionsPage() {
                           </button>
                         )}
                       </div>
+
+                      <AdminImagePresentationControls
+                        slotId={`promo-desktop-${editingCampaign.id || "draft"}`}
+                        imageUrl={editingCampaign.desktopFlyerUrl}
+                        value={editingFlyerPres.desktop}
+                        preset="banner"
+                        defaultFit="cover"
+                        sectionBackground="#fbfbfd"
+                        label="Desktop Flyer Scale, Framing & Background"
+                        onUploadProcessedImage={async (file) => {
+                          const uploaded = await uploadProductImage(
+                            file,
+                            `campaigns/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`
+                          );
+                          return uploaded.src;
+                        }}
+                        onChange={(nextPres) =>
+                          setEditingFlyerPres((prev) => ({ ...prev, desktop: nextPres }))
+                        }
+                      />
                     </div>
 
                     {/* MOBILE FLYER */}
@@ -2771,12 +2836,26 @@ export function AdminPromotionsPage() {
                       </div>
 
                       {/* Preview Box */}
-                      <div className="w-full aspect-[2.4/1] bg-slate-100 rounded-xl border border-slate-200 overflow-hidden relative grid place-items-center">
+                      <div
+                        className="w-full aspect-[2.4/1] rounded-xl border border-slate-200 overflow-hidden relative flex items-center justify-center"
+                        style={{
+                          background: "#fbfbfd",
+                          ...resolveImageFrameStyle(editingFlyerPres.mobile, { isMobile: true }),
+                        }}
+                      >
                         {editingCampaign.mobileFlyerUrl ? (
                           <img
-                            src={editingCampaign.mobileFlyerUrl}
+                            src={resolveEffectiveImageUrl(
+                              editingCampaign.mobileFlyerUrl,
+                              editingFlyerPres.mobile
+                            )}
                             alt="Mobile flyer preview"
                             className={`w-full h-full object-cover object-${editingCampaign.imagePosition || "center"}`}
+                            style={resolveImagePresentationStyle(editingFlyerPres.mobile, {
+                              isMobile: true,
+                              defaultFit: "cover",
+                              sectionBackground: "#fbfbfd",
+                            })}
                           />
                         ) : (
                           <div className="text-center p-4">
@@ -2822,6 +2901,26 @@ export function AdminPromotionsPage() {
                           </button>
                         )}
                       </div>
+
+                      <AdminImagePresentationControls
+                        slotId={`promo-mobile-${editingCampaign.id || "draft"}`}
+                        imageUrl={editingCampaign.mobileFlyerUrl}
+                        value={editingFlyerPres.mobile}
+                        preset="card"
+                        defaultFit="cover"
+                        sectionBackground="#fbfbfd"
+                        label="Mobile Flyer Scale, Framing & Background"
+                        onUploadProcessedImage={async (file) => {
+                          const uploaded = await uploadProductImage(
+                            file,
+                            `campaigns/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`
+                          );
+                          return uploaded.src;
+                        }}
+                        onChange={(nextPres) =>
+                          setEditingFlyerPres((prev) => ({ ...prev, mobile: nextPres }))
+                        }
+                      />
                     </div>
                   </div>
 

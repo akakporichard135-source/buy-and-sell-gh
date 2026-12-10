@@ -21,7 +21,12 @@ import type {
 } from "../../cms/types";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 
 const MINI_ICON_MAP = {
   trade: RefreshCw,
@@ -142,11 +147,13 @@ export function StoreDifferenceCards({
           const cardStyle = item.backgroundColor
             ? { backgroundColor: item.backgroundColor }
             : undefined;
+          const itemSectionBg = item.backgroundColor || (isDark ? "#121214" : "#ffffff");
+          const resolvedItemImg = resolveEffectiveImageUrl(item.image, item.imagePresentation);
           const imgFrameStyle = resolveImageFrameStyle(item.imagePresentation, { isMobile });
 
           const inner = (
             <>
-              {item.image &&
+              {resolvedItemImg &&
                 (imgFrameStyle ? (
                   <div
                     className="store-editorial-tile-bg overflow-hidden"
@@ -154,7 +161,7 @@ export function StoreDifferenceCards({
                     style={imgFrameStyle}
                   >
                     <img
-                      src={item.image}
+                      src={resolvedItemImg}
                       alt={item.alt || item.title || "Buy & Sell GH highlight"}
                       loading="eager"
                       decoding="async"
@@ -162,12 +169,13 @@ export function StoreDifferenceCards({
                       style={resolveImagePresentationStyle(item.imagePresentation, {
                         isMobile,
                         defaultFit: "cover",
+                        sectionBackground: itemSectionBg,
                       })}
                     />
                   </div>
                 ) : (
                   <img
-                    src={item.image}
+                    src={resolvedItemImg}
                     alt={item.alt || item.title || "Buy & Sell GH highlight"}
                     loading="eager"
                     decoding="async"
@@ -175,6 +183,7 @@ export function StoreDifferenceCards({
                     style={resolveImagePresentationStyle(item.imagePresentation, {
                       isMobile,
                       defaultFit: "cover",
+                      sectionBackground: itemSectionBg,
                     })}
                   />
                 ))}

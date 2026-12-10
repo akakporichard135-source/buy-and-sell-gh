@@ -13,6 +13,8 @@ import {
 import type { ReactNode } from "react";
 import type { ImagePresentationConfig, ImagePresentationFit, MediaItem } from "../../cms/types";
 import {
+  PreviewViewportProvider,
+  resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   type ImagePresentationPreset,
@@ -195,7 +197,9 @@ export function CategoryAdminToolbar({
                 overflowY: "auto",
               }}
             >
-              {previewRenderer}
+              <PreviewViewportProvider device={previewMode}>
+                {previewRenderer}
+              </PreviewViewportProvider>
             </div>
           </div>
         </div>
@@ -246,10 +250,12 @@ export function ImageFieldControl({
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "") ||
     "image-slot";
+  const effectiveThumbUrl = resolveEffectiveImageUrl(imageUrl, presentation);
   const thumbFrameStyle = resolveImageFrameStyle(presentation, { isMobile: false });
   const thumbImgStyle = resolveImagePresentationStyle(presentation, {
     isMobile: false,
     defaultFit,
+    sectionBackground,
   });
   const canResetImage = Boolean(defaultUrl && imageUrl && imageUrl !== defaultUrl);
   return (
@@ -268,9 +274,9 @@ export function ImageFieldControl({
           className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden p-1"
           style={thumbFrameStyle}
         >
-          {imageUrl ? (
+          {effectiveThumbUrl ? (
             <img
-              src={imageUrl}
+              src={effectiveThumbUrl}
               alt={altText || label}
               data-testid={`cat-img-preview-${safeSlotId}`}
               className="max-h-full max-w-full object-contain"

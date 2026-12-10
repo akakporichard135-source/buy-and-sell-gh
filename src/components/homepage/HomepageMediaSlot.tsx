@@ -5,11 +5,13 @@ import {
   resolveResponsiveVideoPlayback,
 } from "../../cms/homepageBuilderUtils";
 import { resolveHeroImagePresentationStyle } from "../../cms/heroImageTransform";
+import { resolveEffectiveImageUrl, useIsMobileViewport } from "../../cms/imagePresentation";
 import { useResolvedMediaUrl } from "../../cms/localMediaStore";
 import type {
   HomepageMediaFit,
   HomepageMediaFocalPoint,
   HomepageMediaMode,
+  ImagePresentationConfig,
   ResponsiveImageTransform,
   Tone,
 } from "../../cms/types";
@@ -30,7 +32,7 @@ export interface HomepageMediaSlotProps {
   imageAlt?: string;
   focalPoint?: HomepageMediaFocalPoint;
   objectFit?: HomepageMediaFit;
-  imageTransform?: ResponsiveImageTransform;
+  imageTransform?: ImagePresentationConfig | ResponsiveImageTransform;
   tone?: Tone;
   backgroundColor?: string;
   caption?: string;
@@ -81,11 +83,7 @@ export const HomepageMediaSlot: React.FC<HomepageMediaSlotProps> = ({
   const { resolvedUrl: resolvedPoster } = useResolvedMediaUrl(posterUrl);
   const { resolvedUrl: resolvedMobilePoster } = useResolvedMediaUrl(mobilePosterUrl);
 
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(max-width: 734px)").matches
-      : false
-  );
+  const isMobileViewport = useIsMobileViewport();
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -112,19 +110,11 @@ export const HomepageMediaSlot: React.FC<HomepageMediaSlotProps> = ({
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mobileQuery = window.matchMedia("(max-width: 734px)");
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-    setIsMobileViewport(mobileQuery.matches);
     setPrefersReducedMotion(motionQuery.matches);
-
-    const onMobileChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
     const onMotionChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-
-    mobileQuery.addEventListener?.("change", onMobileChange);
     motionQuery.addEventListener?.("change", onMotionChange);
     return () => {
-      mobileQuery.removeEventListener?.("change", onMobileChange);
       motionQuery.removeEventListener?.("change", onMotionChange);
     };
   }, []);
@@ -184,11 +174,13 @@ export const HomepageMediaSlot: React.FC<HomepageMediaSlotProps> = ({
   const isEmpty = !hasRenderableVideo && !hasImage;
 
   const objectPosition = FOCAL_POINT_MAP[focalPoint] || "center bottom";
+  const resolvedSectionBg = backgroundColor || (tone === "dark" ? "#000000" : "#f5f5f7");
   const imagePresentation = resolveHeroImagePresentationStyle({
     transform: imageTransform,
     isMobile: isMobileViewport,
     mediaFit: objectFit,
     mediaPosition: focalPoint,
+    sectionBackground: resolvedSectionBg,
   });
 
   const handleToggleVideo = (e: React.MouseEvent) => {
@@ -207,9 +199,16 @@ export const HomepageMediaSlot: React.FC<HomepageMediaSlotProps> = ({
     }
   };
 
-  const displayImageSrc = fallbackPosterForBrokenVideo
+  const rawDisplayImageSrc = fallbackPosterForBrokenVideo
     ? videoPlayback.activePosterUrl
     : resolvedDesktop || resolvedMobile;
+  const effectivePres = imageTransform as ImagePresentationConfig | undefined;
+  const displayImageSrc = fallbackPosterForBrokenVideo
+    ? rawDisplayImageSrc
+    : resolveEffectiveImageUrl(rawDisplayImageSrc, effectivePres);
+  const displayMobileSrc = resolvedMobile
+    ? resolveEffectiveImageUrl(resolvedMobile, effectivePres)
+    : undefined;
 
   return (
     <div
@@ -257,8 +256,8 @@ export const HomepageMediaSlot: React.FC<HomepageMediaSlotProps> = ({
           data-image-frame-bg={imagePresentation.frameStyle ? "custom" : undefined}
           style={imagePresentation.frameStyle}
         >
-          {!fallbackPosterForBrokenVideo && resolvedMobile ? (
-            <source media="(max-width: 734px)" srcSet={resolvedMobile} />
+          {!fallbackPosterForBrokenVideo && displayMobileSrc ? (
+            <source media="(max-width: 734px)" srcSet={displayMobileSrc} />
           ) : null}
           <img
             className="apple-media-slot__img"

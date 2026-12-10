@@ -22,6 +22,8 @@ import {
 import { useMemo, useState } from "react";
 import { defaultMacPageConfig, defaultMacPageSections } from "../../cms/macPageDefaults";
 import {
+  PreviewViewportProvider,
+  resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   type ImagePresentationPreset,
@@ -187,21 +189,24 @@ export function MacPageAdminEditor({
     }
   ) => {
     const slotId = presOpts?.slotId || `mac-${key}`;
+    const slotSectionBg = presOpts?.sectionBackground || "#f5f5f7";
+    const resolvedThumbSrc = resolveEffectiveImageUrl(currentUrl, presOpts?.presentation);
     const thumbFrame = resolveImageFrameStyle(presOpts?.presentation, { isMobile: false });
     const thumbImg = resolveImagePresentationStyle(presOpts?.presentation, {
       isMobile: false,
       defaultFit: presOpts?.defaultFit || "contain",
+      sectionBackground: slotSectionBg,
     });
     return (
       <div className="space-y-2" data-testid={`cat-img-field-${slotId}`}>
         <div
           data-testid={`cat-img-preview-frame-${slotId}`}
-          className="aspect-[16/10] bg-[#f5f5f7] rounded-xl border border-slate-200 flex items-center justify-center p-2 overflow-hidden"
-          style={thumbFrame}
+          className="aspect-[16/10] rounded-xl border border-slate-200 flex items-center justify-center p-2 overflow-hidden"
+          style={{ background: slotSectionBg, ...thumbFrame }}
         >
-          {currentUrl ? (
+          {resolvedThumbSrc ? (
             <img
-              src={currentUrl}
+              src={resolvedThumbSrc}
               alt={currentAlt}
               data-testid={`cat-img-preview-${slotId}`}
               className="max-h-full max-w-full object-contain"
@@ -393,11 +398,13 @@ export function MacPageAdminEditor({
                 maxHeight: 740,
               }}
             >
-              <MacPageRenderer
-                configOverride={config}
-                productsOverride={products}
-                previewDevice={previewMode}
-              />
+              <PreviewViewportProvider device={previewMode}>
+                <MacPageRenderer
+                  configOverride={config}
+                  productsOverride={products}
+                  previewDevice={previewMode}
+                />
+              </PreviewViewportProvider>
             </div>
           </div>
         </div>
@@ -1003,7 +1010,7 @@ export function MacPageAdminEditor({
                     presentation: card.imagePresentation,
                     preset: "card",
                     defaultFit: "contain",
-                    sectionBackground: "#f5f5f7",
+                    sectionBackground: "#ffffff",
                     label: "Lineup Image Scale, Framing & Background",
                     onPresentationChange: (nextPres) =>
                       setConfig((prev) => ({
@@ -1481,7 +1488,7 @@ export function MacPageAdminEditor({
                           presentation: card.imagePresentation,
                           preset: "editorial",
                           defaultFit: "contain",
-                          sectionBackground: "#f5f5f7",
+                          sectionBackground: "#ffffff",
                           label: "Promo Card Image Scale, Framing & Background",
                           onPresentationChange: (nextPres) =>
                             setConfig((prev) => ({

@@ -22,7 +22,12 @@ import {
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getEffectiveCondition } from "../catalog/shopClassification";
 import { useCms } from "../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../cms/imagePresentation";
 import type { ImagePresentationConfig } from "../cms/types";
 import { defaultHomeViewShopConfig } from "../cms/shopExperienceDefaults";
 import { SEO } from "../components/SEO";
@@ -121,13 +126,14 @@ function HomeViewProductCard({
           style={resolveImageFrameStyle(imagePresentation, { isMobile })}
         >
           <img
-            src={imageSrc}
+            src={resolveEffectiveImageUrl(imageSrc, imagePresentation)}
             alt={product.name}
             loading="lazy"
             className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
             style={resolveImagePresentationStyle(imagePresentation, {
               isMobile,
               defaultFit: "contain",
+              sectionBackground: "#fbfbfd",
             })}
           />
         </Link>
@@ -343,6 +349,7 @@ export function AppleHomeViewBuyPage() {
   const heroImgStyle = resolveImagePresentationStyle(config.heroImagePresentation, {
     isMobile,
     defaultFit: "contain",
+    sectionBackground: "#fbfbfd",
   });
 
   const showDedicatedSection = config.showDedicatedSection !== false;
@@ -474,7 +481,7 @@ export function AppleHomeViewBuyPage() {
                 style={resolveImageFrameStyle(config.heroImagePresentation, { isMobile })}
               >
                 <img
-                  src={config.heroImage}
+                  src={resolveEffectiveImageUrl(config.heroImage, config.heroImagePresentation)}
                   alt={config.heroImageAlt}
                   className="max-h-full max-w-full object-contain"
                   style={heroImgStyle}

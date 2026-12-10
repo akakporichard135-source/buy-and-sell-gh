@@ -1,6 +1,11 @@
 import { Image as ImageIcon, RotateCcw, Upload } from "lucide-react";
 import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type { ImagePresentationConfig, MainStoreFamilyItem } from "../../cms/types";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../../cms/imagePresentation";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export interface ProductFamilyStripEditorProps {
@@ -55,13 +60,21 @@ export function ProductFamilyStripEditor({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               {/* Category Identity & Current Image Thumbnail */}
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-200 p-1.5 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xs">
+                <div
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#f5f5f7] border border-slate-200 p-1.5 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xs"
+                  style={resolveImageFrameStyle(fam.imagePresentation, { isMobile: false })}
+                >
                   {fam.image ? (
                     <img
-                      src={fam.image}
+                      src={resolveEffectiveImageUrl(fam.image, fam.imagePresentation)}
                       alt={fam.alt || fam.name}
                       data-testid={`family-current-img-${fam.id || idx}`}
                       className="max-h-full max-w-full object-contain"
+                      style={resolveImagePresentationStyle(fam.imagePresentation, {
+                        isMobile: false,
+                        defaultFit: "contain",
+                        sectionBackground: "#f5f5f7",
+                      })}
                     />
                   ) : (
                     <span className="text-[0.65rem] text-slate-400">
@@ -154,7 +167,8 @@ export function ProductFamilyStripEditor({
                   value={fam.imagePresentation}
                   preset="product"
                   defaultFit="contain"
-                  label={`${fam.name} Icon Scale & Position`}
+                  sectionBackground="#f5f5f7"
+                  label={`${fam.name} Icon Background, Scale & Position`}
                   onChange={(nextPres) => onUpdatePresentation(idx, nextPres)}
                 />
               )}

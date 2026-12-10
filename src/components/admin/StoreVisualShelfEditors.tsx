@@ -23,6 +23,11 @@ import type {
 } from "../../cms/types";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage } from "../../utils/productImages";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../../cms/imagePresentation";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
 export type MainStoreSubTabKey =
@@ -120,12 +125,20 @@ export function StoreHeroRibbonAdminEditor({
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="space-y-2.5">
-            <div className="aspect-square max-h-48 w-full rounded-xl bg-[#f5f5f7] border border-slate-200 flex items-center justify-center p-3 overflow-hidden">
+            <div
+              className="aspect-square max-h-48 w-full rounded-xl bg-[#f5f5f7] border border-slate-200 flex items-center justify-center p-3 overflow-hidden"
+              style={resolveImageFrameStyle(hero.emblemPresentation, { isMobile: false })}
+            >
               {hero.emblemImage ? (
                 <img
-                  src={hero.emblemImage}
+                  src={resolveEffectiveImageUrl(hero.emblemImage, hero.emblemPresentation)}
                   alt={hero.emblemAlt}
                   className="max-h-full max-w-full object-contain"
+                  style={resolveImagePresentationStyle(hero.emblemPresentation, {
+                    isMobile: false,
+                    defaultFit: "contain",
+                    sectionBackground: "#f5f5f7",
+                  })}
                 />
               ) : (
                 <span className="text-xs text-slate-400">No emblem set</span>
@@ -185,7 +198,8 @@ export function StoreHeroRibbonAdminEditor({
               value={hero.emblemPresentation}
               preset="product"
               defaultFit="contain"
-              label="Emblem Scale & Position"
+              sectionBackground="#f5f5f7"
+              label="Emblem Background, Scale & Position"
               onChange={(nextPres) => updateHero({ emblemPresentation: nextPres })}
             />
           </div>
@@ -489,13 +503,21 @@ export function StoreLatestCardsAdminEditor({
 
             <div
               className="aspect-[4/5] rounded-xl overflow-hidden relative border border-slate-200"
-              style={{ backgroundColor: card.backgroundColor || "#f5f5f7" }}
+              style={resolveImageFrameStyle(card.imagePresentation, {
+                isMobile: false,
+                baseStyle: { backgroundColor: card.backgroundColor || "#f5f5f7" },
+              })}
             >
               {card.image ? (
                 <img
-                  src={card.image}
+                  src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                   alt={card.alt || card.name}
                   className="w-full h-full object-cover object-bottom"
+                  style={resolveImagePresentationStyle(card.imagePresentation, {
+                    isMobile: false,
+                    defaultFit: "cover",
+                    sectionBackground: card.backgroundColor || "#f5f5f7",
+                  })}
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
@@ -554,7 +576,8 @@ export function StoreLatestCardsAdminEditor({
               value={card.imagePresentation}
               preset="card"
               defaultFit="cover"
-              label="Card Image Scale & Fit"
+              sectionBackground={card.backgroundColor || "#f5f5f7"}
+              label="Card Image Background, Scale & Fit"
               onChange={(nextPres) => updateCard(idx, { imagePresentation: nextPres })}
             />
 
@@ -794,13 +817,21 @@ export function StoreMixedShelfAdminEditor({
 
               <div
                 className="aspect-[4/5] max-h-52 w-full rounded-xl overflow-hidden relative border border-slate-200"
-                style={{ backgroundColor: tile.backgroundColor || "#f5f5f7" }}
+                style={resolveImageFrameStyle(tile.imagePresentation, {
+                  isMobile: false,
+                  baseStyle: { backgroundColor: tile.backgroundColor || "#f5f5f7" },
+                })}
               >
                 {tile.image && (
                   <img
-                    src={tile.image}
+                    src={resolveEffectiveImageUrl(tile.image, tile.imagePresentation)}
                     alt={tile.alt || tile.title}
                     className="w-full h-full object-cover object-bottom"
+                    style={resolveImagePresentationStyle(tile.imagePresentation, {
+                      isMobile: false,
+                      defaultFit: "cover",
+                      sectionBackground: tile.backgroundColor || "#f5f5f7",
+                    })}
                   />
                 )}
               </div>
@@ -845,7 +876,8 @@ export function StoreMixedShelfAdminEditor({
                 value={tile.imagePresentation}
                 preset="editorial"
                 defaultFit="cover"
-                label="Editorial Image Scale & Fit"
+                sectionBackground={tile.backgroundColor || "#f5f5f7"}
+                label="Editorial Image Background, Scale & Fit"
                 onChange={(nextPres) => updateEditorial(idx, { imagePresentation: nextPres })}
               />
 
@@ -1017,12 +1049,20 @@ export function StoreMixedShelfAdminEditor({
                   </div>
                 </div>
 
-                <div className="aspect-square max-h-36 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center p-2">
+                <div
+                  className="aspect-square max-h-36 rounded-lg bg-white border border-slate-100 flex items-center justify-center p-2 overflow-hidden"
+                  style={resolveImageFrameStyle(item.imagePresentation, { isMobile: false })}
+                >
                   {previewSrc ? (
                     <img
-                      src={previewSrc}
+                      src={resolveEffectiveImageUrl(previewSrc, item.imagePresentation)}
                       alt={item.alt || prod?.name || item.id}
                       className="max-h-full max-w-full object-contain"
+                      style={resolveImagePresentationStyle(item.imagePresentation, {
+                        isMobile: false,
+                        defaultFit: "contain",
+                        sectionBackground: "#ffffff",
+                      })}
                     />
                   ) : (
                     <span className="text-[0.7rem] text-slate-400">No Image</span>
@@ -1069,7 +1109,8 @@ export function StoreMixedShelfAdminEditor({
                   value={item.imagePresentation}
                   preset="product"
                   defaultFit="contain"
-                  label="Product Card Scale & Fit"
+                  sectionBackground="#ffffff"
+                  label="Product Card Background, Scale & Fit"
                   onChange={(nextPres) => updateProductItem(idx, { imagePresentation: nextPres })}
                 />
 
@@ -1285,13 +1326,21 @@ export function StoreDifferenceBentoAdminEditor({
               <div className="space-y-2.5">
                 <div
                   className="aspect-[4/5] max-h-48 w-full rounded-xl overflow-hidden border border-slate-200"
-                  style={{ backgroundColor: item.backgroundColor || "#091e42" }}
+                  style={resolveImageFrameStyle(item.imagePresentation, {
+                    isMobile: false,
+                    baseStyle: { backgroundColor: item.backgroundColor || "#091e42" },
+                  })}
                 >
                   {item.image && (
                     <img
-                      src={item.image}
+                      src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
                       alt={item.alt || item.title}
                       className="w-full h-full object-cover object-bottom"
+                      style={resolveImagePresentationStyle(item.imagePresentation, {
+                        isMobile: false,
+                        defaultFit: "cover",
+                        sectionBackground: item.backgroundColor || "#091e42",
+                      })}
                     />
                   )}
                 </div>
@@ -1334,7 +1383,8 @@ export function StoreDifferenceBentoAdminEditor({
                   value={item.imagePresentation}
                   preset="editorial"
                   defaultFit="cover"
-                  label="Card Image Scale & Fit"
+                  sectionBackground={item.backgroundColor || "#091e42"}
+                  label="Card Image Background, Scale & Fit"
                   onChange={(nextPres) => updateItem(idx, { imagePresentation: nextPres })}
                 />
 
@@ -1504,12 +1554,26 @@ export function StoreHelpCardsAdminEditor({
               </div>
             </div>
 
-            <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+            <div
+              className="aspect-[16/10] rounded-xl overflow-hidden border border-slate-200"
+              style={resolveImageFrameStyle(card.imagePresentation, {
+                isMobile: false,
+                baseStyle: {
+                  backgroundColor: card.backgroundColor || (card.theme === "dark" ? "#0a0a0c" : "#ffffff"),
+                },
+              })}
+            >
               {card.image && (
                 <img
-                  src={card.image}
+                  src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                   alt={card.alt || card.title}
                   className="w-full h-full object-cover"
+                  style={resolveImagePresentationStyle(card.imagePresentation, {
+                    isMobile: false,
+                    defaultFit: "cover",
+                    sectionBackground:
+                      card.backgroundColor || (card.theme === "dark" ? "#0a0a0c" : "#ffffff"),
+                  })}
                 />
               )}
             </div>
@@ -1554,7 +1618,10 @@ export function StoreHelpCardsAdminEditor({
               value={card.imagePresentation}
               preset="card"
               defaultFit="cover"
-              label="Help Card Image Scale & Fit"
+              sectionBackground={
+                card.backgroundColor || (card.theme === "dark" ? "#0a0a0c" : "#ffffff")
+              }
+              label="Help Card Background, Scale & Fit"
               onChange={(nextPres) => updateCard(idx, { imagePresentation: nextPres })}
             />
 

@@ -291,7 +291,15 @@ export function IphonePageAdminEditor({
                         presentationSlotId={`iphone-custom-${sec.id}`}
                         presentationPreset="banner"
                         defaultFit="contain"
-                        sectionBackground={sec.backgroundColor === "#f5f5f7" ? "#ffffff" : "#f5f5f7"}
+                        sectionBackground={
+                          sec.backgroundColor &&
+                          sec.backgroundColor !== "#ffffff" &&
+                          sec.backgroundColor !== "#f5f5f7"
+                            ? sec.backgroundColor
+                            : sec.backgroundColor === "#f5f5f7"
+                            ? "#ffffff"
+                            : "#f5f5f7"
+                        }
                         onImageChange={(url, alt) =>
                           updateSections(
                             config.sections.map((s, i) =>
@@ -482,8 +490,12 @@ export function IphonePageAdminEditor({
                     onPresentationChange={(next) => patchSlide({ imagePresentation: next })}
                     presentationSlotId={`iphone-hero-${slide.id}`}
                     presentationPreset="banner"
-                    defaultFit="cover"
-                    sectionBackground={slide.theme === "dark" ? "#0d1222" : "#f5f5f7"}
+                    defaultFit="contain"
+                    sectionBackground={
+                      slide.theme === "dark"
+                        ? "#000000"
+                        : "linear-gradient(180deg, #f8f8fa 0%, #ffffff 55%, #f5f5f7 100%)"
+                    }
                   />
                 </div>
               );
@@ -779,7 +791,19 @@ export function IphonePageAdminEditor({
                     presentationSlotId={`iphone-lineup-${card.id}`}
                     presentationPreset="card"
                     defaultFit="contain"
-                    sectionBackground={card.tileTone === "burgundy" ? "#f5e6e8" : "#f5f5f7"}
+                    sectionBackground={
+                      card.tileTone === "burgundy"
+                        ? "linear-gradient(180deg, #f3e8eb 0%, #fbf7f8 100%)"
+                        : card.tileTone === "sky"
+                        ? "linear-gradient(180deg, #dceaf7 0%, #eef5fc 100%)"
+                        : card.tileTone === "lavender"
+                        ? "linear-gradient(180deg, #ece8f6 0%, #f6f4fb 100%)"
+                        : card.tileTone === "sand"
+                        ? "linear-gradient(180deg, #f4efe4 0%, #faf8f3 100%)"
+                        : card.tileTone === "pearl"
+                        ? "linear-gradient(180deg, #eceef2 0%, #f7f7f9 100%)"
+                        : "linear-gradient(180deg, #eef0f5 0%, #f9f9fb 100%)"
+                    }
                   />
                 </div>
               );

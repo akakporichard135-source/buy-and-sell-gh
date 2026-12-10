@@ -1,6 +1,11 @@
 import { Gift } from "lucide-react";
 import { useCms } from "../cms/CmsContext";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../cms/imagePresentation";
 import { defaultPageContent } from "../cms/defaultCmsData";
 import { FormField } from "../components/FormField";
 import { SEO } from "../components/SEO";
@@ -47,13 +52,15 @@ export function GiftCardsPage() {
           const imgStyle = resolveImagePresentationStyle(visaCard?.imagePresentation, {
             isMobile,
             defaultFit: "cover",
+            sectionBackground: "#0a0a0c",
           });
+          const resolvedImg = resolveEffectiveImageUrl(image, visaCard?.imagePresentation);
           return frameStyle ? (
             <div className="overflow-hidden rounded-2xl" data-image-frame-bg="custom" style={frameStyle}>
-              <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+              <img src={resolvedImg} alt={heading} loading="eager" decoding="async" style={imgStyle} />
             </div>
           ) : (
-            <img src={image} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+            <img src={resolvedImg} alt={heading} loading="eager" decoding="async" style={imgStyle} />
           );
         })()}
       </section>

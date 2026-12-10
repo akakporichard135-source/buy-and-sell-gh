@@ -63,6 +63,11 @@ import { formatGhs } from "../../utils/format";
 import type { Product, ProductImage } from "../../types/product";
 import { ProductFamilyStripEditor } from "../../components/admin/ProductFamilyStripEditor";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../../cms/imagePresentation";
 import { StorePageSectionBuilder } from "../../components/admin/StorePageSectionBuilder";
 import { MacPageAdminEditor, type MacAdminSubTab } from "../../components/admin/MacPageAdminEditor";
 import { IpadPageAdminEditor, type IpadAdminSubTab } from "../../components/admin/IpadPageAdminEditor";
@@ -1653,12 +1658,20 @@ export function AdminStorefrontManager() {
                       </div>
 
                       {/* Live Preview Box */}
-                      <div className="aspect-[16/10] bg-slate-50 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200 relative p-2">
+                      <div
+                        className="aspect-[16/10] bg-white rounded-xl overflow-hidden flex items-center justify-center border border-slate-200 relative p-2"
+                        style={resolveImageFrameStyle(cat.imagePresentation, { isMobile: false })}
+                      >
                         {cat.image ? (
                           <img
-                            src={cat.image}
+                            src={resolveEffectiveImageUrl(cat.image, cat.imagePresentation)}
                             alt={cat.alt || cat.title}
                             className="max-h-full max-w-full object-contain"
+                            style={resolveImagePresentationStyle(cat.imagePresentation, {
+                              isMobile: false,
+                              defaultFit: "contain",
+                              sectionBackground: "#ffffff",
+                            })}
                           />
                         ) : (
                           <span className="text-xs text-slate-400">No Image Assigned</span>
@@ -1716,7 +1729,8 @@ export function AdminStorefrontManager() {
                           value={cat.imagePresentation}
                           preset="card"
                           defaultFit="contain"
-                          label="Category Image Scale & Fit"
+                          sectionBackground="#ffffff"
+                          label="Category Image Background, Scale & Fit"
                           onChange={(nextPres) =>
                             updateMainStoreCategory(idx, { imagePresentation: nextPres })
                           }
@@ -2131,12 +2145,23 @@ export function AdminStorefrontManager() {
                 </div>
 
                 {/* Live Preview Stage */}
-                <div className="aspect-[16/10] bg-slate-50 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200 relative p-2">
+                <div
+                  className="aspect-[16/10] bg-slate-50 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200 relative p-2"
+                  style={resolveImageFrameStyle(card.imagePresentation, {
+                    isMobile: false,
+                    baseStyle: { backgroundColor: card.isDark ? "#000000" : "#ffffff" },
+                  })}
+                >
                   {card.image ? (
                     <img
-                      src={card.image}
+                      src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
                       alt={card.alt || card.title}
                       className="max-h-full max-w-full object-contain"
+                      style={resolveImagePresentationStyle(card.imagePresentation, {
+                        isMobile: false,
+                        defaultFit: "contain",
+                        sectionBackground: card.isDark ? "#000000" : "#ffffff",
+                      })}
                     />
                   ) : (
                     <span className="text-xs text-slate-400">No Image Assigned</span>
@@ -2176,6 +2201,17 @@ export function AdminStorefrontManager() {
                     <span>Media Library</span>
                   </button>
                 </div>
+
+                <AdminImagePresentationControls
+                  slotId={`dept-featured-${selectedDeptKey}-${card.id || idx}`}
+                  imageUrl={card.image}
+                  value={card.imagePresentation}
+                  preset="card"
+                  defaultFit="contain"
+                  sectionBackground={card.isDark ? "#000000" : "#ffffff"}
+                  label="Card Image Background, Scale & Framing"
+                  onChange={(nextPres) => updateFeaturedCard(idx, { imagePresentation: nextPres })}
+                />
 
                 {/* Card Fields */}
                 <div className="space-y-2 text-xs pt-1 border-t border-slate-100">
@@ -2407,21 +2443,29 @@ export function AdminStorefrontManager() {
                             <span>Currently displaying the built-in clean catalogue render. Upload or select an image from the Media Library above to override it.</span>
                           </div>
                         ) : (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             {imgState.images.map((img, imgIdx) => {
                               const isPrimary = imgState.primaryIndex === imgIdx;
                               return (
                                 <div
                                   key={imgIdx}
-                                  className={`p-2 rounded-xl bg-white border relative ${
+                                  className={`p-2.5 rounded-xl bg-white border relative space-y-2 ${
                                     isPrimary ? "border-[#d4af37] ring-2 ring-[#d4af37]/20" : "border-slate-200"
                                   }`}
                                 >
-                                  <div className="aspect-square rounded-lg bg-slate-50 overflow-hidden flex items-center justify-center p-1 mb-2">
+                                  <div
+                                    className="aspect-square max-h-40 mx-auto rounded-lg bg-[#fbfbfd] overflow-hidden flex items-center justify-center p-1"
+                                    style={resolveImageFrameStyle(img.imagePresentation, { isMobile: false })}
+                                  >
                                     <img
-                                      src={img.src}
+                                      src={resolveEffectiveImageUrl(img.src, img.imagePresentation)}
                                       alt={img.alt || product.name}
                                       className="max-h-full max-w-full object-contain"
+                                      style={resolveImagePresentationStyle(img.imagePresentation, {
+                                        isMobile: false,
+                                        defaultFit: "contain",
+                                        sectionBackground: "#fbfbfd",
+                                      })}
                                     />
                                   </div>
 
@@ -2483,6 +2527,26 @@ export function AdminStorefrontManager() {
                                       </button>
                                     </div>
                                   </div>
+
+                                  <AdminImagePresentationControls
+                                    slotId={`listing-prod-${product.slug}-${imgIdx}`}
+                                    imageUrl={img.src}
+                                    value={img.imagePresentation}
+                                    preset="product"
+                                    defaultFit="contain"
+                                    sectionBackground="#fbfbfd"
+                                    label="Image Background & Framing"
+                                    onUploadProcessedImage={async (file) => {
+                                      const uploaded = await uploadProductImage(file, product.id);
+                                      return uploaded.src;
+                                    }}
+                                    onChange={(nextPres) => {
+                                      const next = imgState.images.map((item, i) =>
+                                        i === imgIdx ? { ...item, imagePresentation: nextPres } : item
+                                      );
+                                      setProductImageStateFor(product.id, next, imgState.primaryIndex);
+                                    }}
+                                  />
                                 </div>
                               );
                             })}
@@ -2558,12 +2622,20 @@ export function AdminStorefrontManager() {
                   </div>
 
                   {/* Live Visual Stage */}
-                  <div className="aspect-square bg-slate-50 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200 relative p-3">
+                  <div
+                    className="aspect-square bg-white rounded-xl overflow-hidden flex items-center justify-center border border-slate-200 relative p-3"
+                    style={resolveImageFrameStyle(override?.imagePresentation, { isMobile: false })}
+                  >
                     {resolvedImageSrc ? (
                       <img
-                        src={resolvedImageSrc}
+                        src={resolveEffectiveImageUrl(resolvedImageSrc, override?.imagePresentation)}
                         alt={override?.alt || acc.name}
                         className="max-h-full max-w-full object-contain"
+                        style={resolveImagePresentationStyle(override?.imagePresentation, {
+                          isMobile: false,
+                          defaultFit: "contain",
+                          sectionBackground: "#ffffff",
+                        })}
                       />
                     ) : (
                       <div className="text-center p-3 text-slate-400">
@@ -2622,6 +2694,19 @@ export function AdminStorefrontManager() {
                         Reset to Default Image
                       </button>
                     )}
+
+                    <AdminImagePresentationControls
+                      slotId={`dept-acc-${selectedDeptKey}-${acc.slug}`}
+                      imageUrl={resolvedImageSrc}
+                      value={override?.imagePresentation}
+                      preset="product"
+                      defaultFit="contain"
+                      sectionBackground="#ffffff"
+                      label="Accessory Background & Framing"
+                      onChange={(nextPres) =>
+                        updateAccessoryOverride(acc.slug, { imagePresentation: nextPres })
+                      }
+                    />
                   </div>
                 </div>
               );

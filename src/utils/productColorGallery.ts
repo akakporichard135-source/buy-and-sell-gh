@@ -1596,6 +1596,7 @@ export function resolveColorGallery({
           alt: alt || `${productName} in ${primaryColor}`,
           colorVariantId,
           colorFinish: primaryColor,
+          imagePresentation: img.imagePresentation,
         });
       }
     }
@@ -1689,6 +1690,7 @@ export function resolveColorGallery({
           title: it.title,
           colorVariantId,
           colorFinish: primaryColor,
+          imagePresentation: it.imagePresentation,
         });
       }
     }
@@ -1704,6 +1706,7 @@ export function resolveColorGallery({
           alt: img.alt || `${productName} in ${primaryColor}`,
           colorVariantId,
           colorFinish: primaryColor,
+          imagePresentation: img.imagePresentation,
         });
       }
     }
@@ -1745,6 +1748,7 @@ export function resolveColorGallery({
         src: it.src,
         alt: it.alt || `${productName}${primaryColor ? ` — ${primaryColor}` : ""}`,
         title: it.title,
+        imagePresentation: it.imagePresentation,
       });
     }
   }
@@ -1761,6 +1765,7 @@ export function resolveColorGallery({
       neutralCandidates.push({
         src: img.src,
         alt: img.alt || `${productName}${primaryColor ? ` — ${primaryColor}` : ""}`,
+        imagePresentation: img.imagePresentation,
       });
     }
   }

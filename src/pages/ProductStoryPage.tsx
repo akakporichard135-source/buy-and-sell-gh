@@ -25,7 +25,12 @@ import {
 import { SEO } from "../components/SEO";
 import { MinimalEditorialProductStory } from "../components/MinimalEditorialProductStory";
 import { LearnMoreSections } from "../components/LearnMoreSections";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../cms/imagePresentation";
 import type { ImagePresentationConfig } from "../cms/types";
 import type { Product } from "../types/product";
 import { resolveProductImage } from "../utils/productImages";
@@ -538,6 +543,7 @@ function StoryMedia({
       isMobile,
       defaultFit: media.fit === "cover" ? "cover" : "contain",
       defaultPosition: media.position,
+      sectionBackground: "#000000",
       baseStyle: { objectFit: media.fit, objectPosition: media.position },
     });
     return (
@@ -547,7 +553,7 @@ function StoryMedia({
         style={frameStyle}
       >
         <img
-          src={media.src}
+          src={resolveEffectiveImageUrl(media.src, presentation)}
           alt={media.alt}
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : undefined}

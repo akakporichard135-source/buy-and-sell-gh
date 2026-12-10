@@ -6,7 +6,12 @@ import { familyMatchesProduct, type ProductFamilyKey } from "../../catalog/produ
 import type { Product } from "../../types/product";
 import { StoreCarousel } from "./StoreCarousel";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 
 const CATEGORY_ID_TO_FAMILY: Record<string, ProductFamilyKey> = {
   phones: "iphone",
@@ -82,7 +87,7 @@ export function StoreCategoryCards({
                 style={resolveImageFrameStyle(category.imagePresentation, { isMobile })}
               >
                 <img
-                  src={category.image}
+                  src={resolveEffectiveImageUrl(category.image, category.imagePresentation)}
                   alt={category.alt}
                   loading="eager"
                   decoding="async"
@@ -90,6 +95,7 @@ export function StoreCategoryCards({
                   style={resolveImagePresentationStyle(category.imagePresentation, {
                     isMobile,
                     defaultFit: "contain",
+                    sectionBackground: "#ffffff",
                   })}
                 />
               </div>

@@ -2,7 +2,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
-import { resolveImageFrameStyle, resolveImagePresentationStyle } from "../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../cms/imagePresentation";
 import type { LearnMoreSection, LearnMoreSectionItem } from "../cms/learnMoreRepository";
 import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
 import "../styles/learn-more-sections.css";
@@ -61,10 +65,18 @@ function SectionImage({
       ? section.mobilePosition
       : section.position || "center";
 
+  const sectionBg =
+    section.backgroundColor === "dark" || section.tone === "dark"
+      ? "#000000"
+      : section.backgroundColor === "soft-gray"
+      ? "#f5f5f7"
+      : "#ffffff";
+
   const imgStyle = resolveImagePresentationStyle(section.imagePresentation, {
     isMobile,
     defaultFit: section.fit || "contain",
     defaultPosition: objectPos,
+    sectionBackground: sectionBg,
     baseStyle: {
       objectFit: section.fit || "contain",
       objectPosition: objectPos,
@@ -72,12 +84,16 @@ function SectionImage({
     },
   });
   const frameStyle = resolveImageFrameStyle(section.imagePresentation, { isMobile });
+  const effectiveDesktop = resolveEffectiveImageUrl(resolvedDesktop, section.imagePresentation);
+  const effectiveMobile = resolvedMobile
+    ? resolveEffectiveImageUrl(resolvedMobile, section.imagePresentation)
+    : undefined;
 
-  const rawImgEl = resolvedMobile ? (
-    <picture key={resolvedDesktop || resolvedMobile}>
-      <source media="(max-width: 768px)" srcSet={resolvedMobile} />
+  const rawImgEl = effectiveMobile ? (
+    <picture key={effectiveDesktop || effectiveMobile}>
+      <source media="(max-width: 768px)" srcSet={effectiveMobile} />
       <img
-        src={resolvedDesktop || resolvedMobile}
+        src={effectiveDesktop || effectiveMobile}
         alt={alt}
         loading="lazy"
         decoding="async"
@@ -86,8 +102,8 @@ function SectionImage({
     </picture>
   ) : (
     <img
-      key={resolvedDesktop}
-      src={resolvedDesktop}
+      key={effectiveDesktop}
+      src={effectiveDesktop}
       alt={alt}
       loading="lazy"
       decoding="async"

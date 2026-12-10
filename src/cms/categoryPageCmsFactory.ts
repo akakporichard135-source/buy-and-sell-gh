@@ -230,16 +230,25 @@ export function createCategoryPageCmsStore<T extends { hasDraft?: boolean; updat
       );
     }
 
-    // Verify published row can be read back from Supabase before clearing draft state
+    // Verify published row can be read back from Supabase and reflects this write before clearing draft state
     const { data: verifyRow, error: verifyErr } = await client
       .from("storefront_content")
       .select("key, updated_at")
       .eq("key", opts.supabaseKey)
       .maybeSingle();
 
-    if (verifyErr || !verifyRow) {
+    const expectedTs = normalized.updatedAt ? Date.parse(normalized.updatedAt) : NaN;
+    const actualTs = verifyRow?.updated_at ? Date.parse(String(verifyRow.updated_at)) : NaN;
+    const timestampMismatch =
+      Number.isFinite(expectedTs) &&
+      Number.isFinite(actualTs) &&
+      Math.abs(actualTs - expectedTs) > 5000;
+
+    if (verifyErr || !verifyRow || timestampMismatch) {
       throw new Error(
-        `Publish write completed, but live verification read failed for ${opts.label} (${verifyErr?.message || "empty row"}). Your draft was preserved.`
+        `Publish write completed, but live verification read failed for ${opts.label} (${
+          verifyErr?.message || (timestampMismatch ? "stale timestamp readback" : "empty row")
+        }). Your draft was preserved.`
       );
     }
 

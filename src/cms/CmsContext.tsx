@@ -61,6 +61,7 @@ import {
   getInitialMainStoreDraft,
   getInitialMediaLibrary,
   getInitialPageContent,
+  getInitialPromotionPresentations,
   getInitialSiteSettings,
   getInitialStorefrontContent,
   hasVerifiedLocalHomepageContent,
@@ -86,6 +87,7 @@ import {
   saveMainStoreContent,
   saveMainStoreDraft,
   savePageContent,
+  savePromotionPresentations,
   saveSiteSettings,
   saveStorefrontContent,
   subscribeToCms,
@@ -107,6 +109,7 @@ import type {
   MainStoreConfig,
   MediaItem,
   PageContentRegistry,
+  PromotionFlyerPresentationMap,
   SiteSettings,
 } from "./types";
 
@@ -135,6 +138,7 @@ interface CmsContextValue {
   faqs: FaqItem[];
   pages: PageContentRegistry;
   departments: Record<string, CategoryDepartmentConfig>;
+  promotionPresentations: PromotionFlyerPresentationMap;
   loading: boolean;
   hasVerifiedHomepage: boolean;
   refreshCms: () => Promise<void>;
@@ -195,6 +199,9 @@ interface CmsContextValue {
   updateStorefront: (
     departments: Record<string, CategoryDepartmentConfig>
   ) => Promise<Record<string, CategoryDepartmentConfig>>;
+  updatePromotionPresentations: (
+    map: PromotionFlyerPresentationMap
+  ) => Promise<PromotionFlyerPresentationMap>;
 }
 
 const CmsContext = createContext<CmsContextValue | null>(null);
@@ -272,6 +279,9 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
   const [faqs, setFaqs] = useState<FaqItem[]>(() => getInitialFaqs());
   const [pages, setPages] = useState<PageContentRegistry>(() => getInitialPageContent());
   const [departments, setDepartments] = useState<Record<string, CategoryDepartmentConfig>>(() => getInitialStorefrontContent());
+  const [promotionPresentations, setPromotionPresentations] = useState<PromotionFlyerPresentationMap>(() =>
+    getInitialPromotionPresentations()
+  );
   const [loading, setLoading] = useState(() => !hasVerifiedLocalHomepageContent());
   const [, startTransition] = useTransition();
 
@@ -313,6 +323,7 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
         setAirpodsPage(slices.airpodsPage);
         setAccessoriesPage(slices.accessoriesPage);
         setShopExperience(slices.shopExperience);
+        setPromotionPresentations(slices.promotionPresentations);
       });
     };
 
@@ -730,6 +741,12 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
     setShopExperienceDraft(null);
   };
 
+  const handleUpdatePromotionPresentations = async (map: PromotionFlyerPresentationMap) => {
+    const updated = await savePromotionPresentations(map);
+    setPromotionPresentations(updated);
+    return updated;
+  };
+
   return (
     <CmsContext.Provider
       value={{
@@ -757,6 +774,7 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
         faqs,
         pages,
         departments,
+        promotionPresentations,
         loading,
         hasVerifiedHomepage: hasVerifiedLocalHomepageContent(),
         refreshCms: loadAll,
@@ -798,6 +816,7 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
         updateFaqs: handleUpdateFaqs,
         updatePage: handleUpdatePage,
         updateStorefront: handleUpdateStorefront,
+        updatePromotionPresentations: handleUpdatePromotionPresentations,
       }}
     >
       {children}
@@ -811,4 +830,8 @@ export function useCms(): CmsContextValue {
     throw new Error("useCms must be used within a CmsProvider");
   }
   return ctx;
+}
+
+export function useOptionalCms(): CmsContextValue | null {
+  return useContext(CmsContext);
 }

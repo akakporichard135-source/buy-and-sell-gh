@@ -8,6 +8,12 @@ import { getProductFamily, productBuyPath } from "../../../catalog/productExperi
 import { hasUsableLearnMoreContent } from "../../../cms/learnMoreRepository";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
 import { resolveCatalogueProductImage } from "../../../utils/productImages";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../../cms/imagePresentation";
 import { whatsappUrl } from "../../../utils/whatsapp";
 
 interface StoreCategoryCardProps {
@@ -15,6 +21,7 @@ interface StoreCategoryCardProps {
 }
 
 export function StoreCategoryCard({ card }: StoreCategoryCardProps) {
+  const isMobile = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const matchedProduct = activeProducts.find((p) => p.slug === card.id || card.buyPath.endsWith(`/${p.slug}`));
   const livePriceDisplay = matchedProduct ? getCardPriceDisplay(matchedProduct) : null;
@@ -49,29 +56,37 @@ export function StoreCategoryCard({ card }: StoreCategoryCardProps) {
       </div>
 
       {/* ZONE 2: MIDDLE IMAGE STAGE (Strictly contained, no collision) */}
-      <div className="store-cat-card-media">
-        {card.image ? (
-          <img
-            key={card.image}
-            src={card.image}
-            alt={card.alt || card.title}
-            loading="lazy"
-            decoding="async"
-            className="store-cat-card-img"
-          />
-        ) : matchedProduct && resolveCatalogueProductImage(matchedProduct) ? (
-          <img
-            key={resolveCatalogueProductImage(matchedProduct)!.src}
-            src={resolveCatalogueProductImage(matchedProduct)!.src}
-            alt={card.alt || card.title}
-            loading="lazy"
-            decoding="async"
-            className="store-cat-card-img"
-          />
-        ) : (
-          <ProductImagePlaceholder />
-        )}
-      </div>
+      {(() => {
+        const matchedImg = matchedProduct ? resolveCatalogueProductImage(matchedProduct) : null;
+        const effectivePres = card.imagePresentation || matchedImg?.imagePresentation;
+        const rawSrc = card.image || matchedImg?.src || "";
+        const resolvedSrc = resolveEffectiveImageUrl(rawSrc, effectivePres);
+        const cardSurface = card.isDark ? "#121214" : "#ffffff";
+        return (
+          <div
+            className="store-cat-card-media"
+            style={resolveImageFrameStyle(effectivePres, { isMobile })}
+          >
+            {resolvedSrc ? (
+              <img
+                key={resolvedSrc}
+                src={resolvedSrc}
+                alt={card.alt || card.title}
+                loading="lazy"
+                decoding="async"
+                className="store-cat-card-img"
+                style={resolveImagePresentationStyle(effectivePres, {
+                  isMobile,
+                  defaultFit: "contain",
+                  sectionBackground: cardSurface,
+                })}
+              />
+            ) : (
+              <ProductImagePlaceholder />
+            )}
+          </div>
+        );
+      })()}
 
       {/* ZONE 3: BOTTOM ACTIONS ZONE */}
       <div className="store-cat-card-actions">

@@ -1,6 +1,13 @@
 import { Headphones, Laptop, Smartphone, Sparkles, Tablet, Watch } from "lucide-react";
 import type { Product } from "../types/product";
 import { requiresRealProductPhotos, resolveCatalogueProductImage, resolveProductImage } from "../utils/productImages";
+import {
+  hasCustomImageFrameBackground,
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../cms/imagePresentation";
 
 function DeviceSilhouetteIcon({ category }: { category: string }) {
   if (category === "iPhones" || category === "Phones & Tablets") {
@@ -34,25 +41,46 @@ export function ProductVisual({
   imageVariant?: "default" | "catalogue";
   overrideImageSrc?: string;
 }) {
+  const isMobile = useIsMobileViewport();
   const resolved = imageVariant === "catalogue" ? resolveCatalogueProductImage(product) : resolveProductImage(product);
+  const matchingCatalogImage = overrideImageSrc
+    ? product.images?.find((item) => item.src === overrideImageSrc)
+    : resolved;
+  const imagePresentation = matchingCatalogImage?.imagePresentation;
   const image = overrideImageSrc
-    ? { src: overrideImageSrc, alt: product.name }
+    ? { src: overrideImageSrc, alt: product.name, imagePresentation }
     : resolved;
   const cleanProductStage = product.category === "Accessories" || product.category === "AirPods";
   if (image) {
+    const hasCustomFrame = hasCustomImageFrameBackground(
+      imagePresentation,
+      isMobile ? "mobile" : "desktop"
+    );
+    const frameStyle = resolveImageFrameStyle(imagePresentation, {
+      isMobile,
+      clearContainerTintOnInherit: Boolean(imagePresentation?.processedImageUrl),
+    });
+    const resolvedSrc = resolveEffectiveImageUrl(image.src, imagePresentation);
+    const imgStyle = resolveImagePresentationStyle(imagePresentation, {
+      isMobile,
+      defaultFit: "contain",
+      sectionBackground: "#fbfbfd",
+    });
     return (
       <div
-        className={`product-visual product-image-frame ${cleanProductStage ? "product-visual-clean" : ""} relative grid min-w-0 overflow-hidden rounded-2xl bg-gradient-to-br ${product.imageTone} ${
-          size === "large" ? "min-h-[360px]" : "min-h-[230px]"
-        } place-items-center`}
+        className={`product-visual product-image-frame ${cleanProductStage ? "product-visual-clean" : ""} relative grid min-w-0 overflow-hidden rounded-2xl ${
+          hasCustomFrame ? "" : `bg-gradient-to-br ${product.imageTone}`
+        } ${size === "large" ? "min-h-[360px]" : "min-h-[230px]"} place-items-center`}
+        style={frameStyle}
       >
         <img
-          key={image.src}
-          src={image.src}
+          key={resolvedSrc}
+          src={resolvedSrc}
           alt={image.alt}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
           className="product-render-image"
+          style={imgStyle}
         />
       </div>
     );

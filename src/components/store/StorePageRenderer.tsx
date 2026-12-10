@@ -3,7 +3,12 @@ import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
 import { defaultStorePageSections } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { whatsappUrl } from "../../utils/whatsapp";
@@ -328,14 +333,20 @@ function StoreCustomSection({
           {hasMedia && (
             <div
               className="store-custom-media-wrap"
-              style={resolveImageFrameStyle(section.imagePresentation, { isMobile })}
+              style={resolveImageFrameStyle(section.imagePresentation, {
+                isMobile,
+                clearContainerTintOnInherit: true,
+              })}
             >
               <picture>
                 {mobileSrc && mobileSrc !== desktopSrc && (
-                  <source media="(max-width: 768px)" srcSet={mobileSrc} />
+                  <source
+                    media="(max-width: 768px)"
+                    srcSet={resolveEffectiveImageUrl(mobileSrc, section.imagePresentation)}
+                  />
                 )}
                 <img
-                  src={desktopSrc}
+                  src={resolveEffectiveImageUrl(desktopSrc, section.imagePresentation)}
                   alt={section.imageAlt || section.heading}
                   loading="lazy"
                   decoding="async"
@@ -343,6 +354,7 @@ function StoreCustomSection({
                   style={resolveImagePresentationStyle(section.imagePresentation, {
                     isMobile,
                     defaultFit: layoutStyle === "full-bleed" ? "cover" : "contain",
+                    sectionBackground: section.backgroundColor || "#f5f5f7",
                   })}
                 />
               </picture>
@@ -377,11 +389,16 @@ function StoreCustomProductCard({
   product: Product;
   isDark?: boolean;
 }) {
+  const isMobile = useIsMobileViewport();
   const family = getProductFamily(product);
   const buyPath = productBuyPath(family, product.slug);
   const learnMorePath = productStoryPath(family, product.slug);
   const resolvedImage =
     resolveCatalogueProductImage(product) || resolveProductImage(product);
+  const cardBg = isDark ? "#1c1c1e" : "#ffffff";
+  const resolvedImgSrc = resolvedImage
+    ? resolveEffectiveImageUrl(resolvedImage.src, resolvedImage.imagePresentation)
+    : "";
   const priceDisplay = getCardPriceDisplay(product);
   const action = getPublicPurchaseAction(product);
   const ctaLabel =
@@ -418,14 +435,20 @@ function StoreCustomProductCard({
         to={buyPath}
         className="store-latest-card-media"
         aria-label={`${ctaLabel} ${product.name}`}
+        style={resolveImageFrameStyle(resolvedImage?.imagePresentation, { isMobile })}
       >
-        {resolvedImage ? (
+        {resolvedImage && resolvedImgSrc ? (
           <img
-            src={resolvedImage.src}
+            src={resolvedImgSrc}
             alt={resolvedImage.alt || product.name}
             loading="lazy"
             decoding="async"
             className="store-latest-card-img"
+            style={resolveImagePresentationStyle(resolvedImage.imagePresentation, {
+              isMobile,
+              defaultFit: "contain",
+              sectionBackground: cardBg,
+            })}
           />
         ) : null}
       </Link>

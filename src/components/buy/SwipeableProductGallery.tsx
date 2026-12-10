@@ -1,7 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Maximize2, X } from "lucide-react";
 import type { ImagePresentationConfig } from "../../cms/types";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 
 export interface SwipeableGalleryImage {
   src: string;
@@ -273,36 +278,41 @@ export function SwipeableProductGallery({
             transition: isDragging ? "none" : "transform 0.36s cubic-bezier(0.25, 1, 0.5, 1)",
           }}
         >
-          {images.map((img, idx) => (
-            <div
-              key={`${img.src}-${idx}`}
-              className="apple-buy-swipe-slide"
-              aria-hidden={idx !== safeIndex}
-              style={resolveImageFrameStyle(img.imagePresentation, {
-                isMobile: isMobileViewport,
-              })}
-            >
-              <img
-                src={img.src}
-                alt={img.alt || `${productName}${activeColorLabel ? ` in ${activeColorLabel}` : ""} angle ${idx + 1}`}
-                className="apple-buy-stage-img"
-                style={resolveImagePresentationStyle(img.imagePresentation, {
+          {images.map((img, idx) => {
+            const stageBg = darkStage ? "#111113" : "#f5f5f7";
+            const resolvedImgSrc = resolveEffectiveImageUrl(img.src, img.imagePresentation);
+            return (
+              <div
+                key={`${img.src}-${idx}`}
+                className="apple-buy-swipe-slide"
+                aria-hidden={idx !== safeIndex}
+                style={resolveImageFrameStyle(img.imagePresentation, {
                   isMobile: isMobileViewport,
-                  defaultFit: "contain",
                 })}
-                data-testid={idx === safeIndex ? "gallery-main-image" : undefined}
-                loading={idx === 0 ? "eager" : "lazy"}
-                fetchPriority={idx === 0 ? "high" : "low"}
-                decoding="async"
-                draggable={false}
-                onClick={() => {
-                  if (enableZoom && !didDragRef.current) {
-                    setZoomOpen(true);
-                  }
-                }}
-              />
-            </div>
-          ))}
+              >
+                <img
+                  src={resolvedImgSrc}
+                  alt={img.alt || `${productName}${activeColorLabel ? ` in ${activeColorLabel}` : ""} angle ${idx + 1}`}
+                  className="apple-buy-stage-img"
+                  style={resolveImagePresentationStyle(img.imagePresentation, {
+                    isMobile: isMobileViewport,
+                    defaultFit: "contain",
+                    sectionBackground: stageBg,
+                  })}
+                  data-testid={idx === safeIndex ? "gallery-main-image" : undefined}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  fetchPriority={idx === 0 ? "high" : "low"}
+                  decoding="async"
+                  draggable={false}
+                  onClick={() => {
+                    if (enableZoom && !didDragRef.current) {
+                      setZoomOpen(true);
+                    }
+                  }}
+                />
+              </div>
+            );
+          })}
         </div>
 
         {/* Zoom / Expand Control */}
@@ -385,7 +395,7 @@ export function SwipeableProductGallery({
                 onClick={() => onSelectIndex(idx)}
               >
                 <img
-                  src={img.src}
+                  src={resolveEffectiveImageUrl(img.src, img.imagePresentation)}
                   alt=""
                   aria-hidden="true"
                   loading="lazy"
@@ -466,7 +476,7 @@ export function SwipeableProductGallery({
                 </button>
               )}
               <img
-                src={currentImage.src}
+                src={resolveEffectiveImageUrl(currentImage.src, currentImage.imagePresentation)}
                 alt={currentImage.alt || productName}
                 className="apple-buy-lightbox-img"
               />
@@ -492,7 +502,11 @@ export function SwipeableProductGallery({
                     onClick={() => onSelectIndex(idx)}
                     aria-label={`View zoomed image ${idx + 1}`}
                   >
-                    <img src={img.src} alt="" aria-hidden="true" />
+                    <img
+                      src={resolveEffectiveImageUrl(img.src, img.imagePresentation)}
+                      alt=""
+                      aria-hidden="true"
+                    />
                   </button>
                 ))}
               </div>

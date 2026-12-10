@@ -7,6 +7,12 @@ import { resolveCatalogueProductImage, resolveProductImage } from "../../../util
 import { ProductImagePlaceholder } from "./ProductImagePlaceholder";
 import { formatGhs } from "../../../utils/format";
 import { useCms } from "../../../cms/CmsContext";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../../cms/imagePresentation";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
 import type { CategoryAccessoryOverride } from "./categoryData";
 
@@ -226,12 +232,16 @@ interface AccessoryMiniCardProps {
 }
 
 function AccessoryMiniCard({ product, override, catalogProduct }: AccessoryMiniCardProps) {
+  const isMobile = useIsMobileViewport();
   const catalogImg = catalogProduct
     ? (resolveCatalogueProductImage(catalogProduct) || resolveProductImage(catalogProduct))
     : undefined;
   const fallbackImg = resolveCatalogueProductImage(product) || resolveProductImage(product);
 
-  const displaySrc = override?.image || catalogImg?.src || fallbackImg?.src;
+  const effectivePres =
+    override?.imagePresentation || catalogImg?.imagePresentation || fallbackImg?.imagePresentation;
+  const rawSrc = override?.image || catalogImg?.src || fallbackImg?.src;
+  const displaySrc = resolveEffectiveImageUrl(rawSrc, effectivePres);
   const displayAlt = override?.alt || catalogImg?.alt || fallbackImg?.alt || product.name;
 
   const priceDisplay = override?.price || (
@@ -242,7 +252,10 @@ function AccessoryMiniCard({ product, override, catalogProduct }: AccessoryMiniC
 
   return (
     <article className="store-cat-acc-card">
-      <div className="store-cat-acc-card-media">
+      <div
+        className="store-cat-acc-card-media"
+        style={resolveImageFrameStyle(effectivePres, { isMobile })}
+      >
         {displaySrc ? (
           <img
             key={displaySrc}
@@ -251,6 +264,11 @@ function AccessoryMiniCard({ product, override, catalogProduct }: AccessoryMiniC
             loading="lazy"
             decoding="async"
             className="store-cat-acc-card-img"
+            style={resolveImagePresentationStyle(effectivePres, {
+              isMobile,
+              defaultFit: "contain",
+              sectionBackground: "#ffffff",
+            })}
           />
         ) : (
           <ProductImagePlaceholder />

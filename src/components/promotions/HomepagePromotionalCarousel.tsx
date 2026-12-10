@@ -2,12 +2,21 @@ import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
+import { useOptionalCms } from "../../cms/CmsContext";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 import type { PromotionCampaign } from "../../types/promotion";
 import { isPromotionCurrentlyActive } from "../../promotions/promotionEngine";
 import { recordPromotionClick, recordPromotionView } from "../../promotions/supabasePromotionsRepository";
 
 export function HomepagePromotionalCarousel() {
   const { promotions, refreshPromotions } = useCart();
+  const cms = useOptionalCms();
+  const isMobile = useIsMobileViewport();
   const trackRef = useRef<HTMLDivElement>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -238,9 +247,25 @@ export function HomepagePromotionalCarousel() {
         >
           {flyerCampaigns.map((campaign, idx) => {
             const isSlideActive = idx === currentIndex;
-            const desktopImg = campaign.desktopFlyerUrl || campaign.mobileFlyerUrl;
-            const mobileImg = campaign.mobileFlyerUrl || campaign.desktopFlyerUrl;
+            const presEntry = cms?.promotionPresentations?.[campaign.id];
+            const activePres = isMobile
+              ? presEntry?.mobile || presEntry?.desktop
+              : presEntry?.desktop || presEntry?.mobile;
+            const desktopImg = resolveEffectiveImageUrl(
+              campaign.desktopFlyerUrl || campaign.mobileFlyerUrl,
+              presEntry?.desktop || presEntry?.mobile
+            );
+            const mobileImg = resolveEffectiveImageUrl(
+              campaign.mobileFlyerUrl || campaign.desktopFlyerUrl,
+              presEntry?.mobile || presEntry?.desktop
+            );
             const destination = campaign.ctaDestination || `/offers#${campaign.slug}`;
+            const frameStyle = resolveImageFrameStyle(activePres, { isMobile });
+            const imgStyle = resolveImagePresentationStyle(activePres, {
+              isMobile,
+              defaultFit: "cover",
+              sectionBackground: "#fbfbfd",
+            });
 
             return (
               <div
@@ -256,6 +281,7 @@ export function HomepagePromotionalCarousel() {
                   border: "1px solid #e5e5ea",
                   transition: "transform 0.3s ease, box-shadow 0.3s ease",
                   transform: isSlideActive ? "scale(1)" : "scale(0.985)",
+                  ...frameStyle,
                 }}
               >
                 <Link
@@ -283,6 +309,7 @@ export function HomepagePromotionalCarousel() {
                         aspectRatio: "16 / 9",
                         objectFit: "cover",
                         display: "block",
+                        ...imgStyle,
                       }}
                       onError={(e) => {
                         // Fallback placeholder card if image URL fails

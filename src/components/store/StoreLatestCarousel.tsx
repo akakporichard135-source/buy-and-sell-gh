@@ -20,7 +20,12 @@ import {
   StoreWhiteProductTile,
 } from "./StoreEditorialAndProductTiles";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { resolveImageFrameStyle, resolveImagePresentationStyle, useIsMobileViewport } from "../../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../../cms/imagePresentation";
 
 function normalizeSlugToken(slug: string): string {
   return slug.replace(/-inch-/g, "-").trim().toLowerCase();
@@ -155,6 +160,8 @@ export function StoreLatestCarousel({
 
           const isExternalAction = Boolean(actionPath && /^https?:\/\//i.test(actionPath));
           const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
+          const cardSectionBg = card.backgroundColor || (theme === "dark" ? "#0b0b0d" : "#ffffff");
+          const resolvedCardImgSrc = resolveEffectiveImageUrl(imageSrc, card.imagePresentation);
           const imgFrameStyle = resolveImageFrameStyle(card.imagePresentation, { isMobile });
 
           return (
@@ -164,7 +171,7 @@ export function StoreLatestCarousel({
               style={cardStyle}
               data-product-slug={product?.slug || card.id}
             >
-              {imageSrc &&
+              {resolvedCardImgSrc &&
                 (imgFrameStyle ? (
                   <div
                     className="store-vibrant-card-bg overflow-hidden"
@@ -172,7 +179,7 @@ export function StoreLatestCarousel({
                     style={imgFrameStyle}
                   >
                     <img
-                      src={imageSrc}
+                      src={resolvedCardImgSrc}
                       alt={imageAlt}
                       loading="eager"
                       decoding="async"
@@ -181,12 +188,13 @@ export function StoreLatestCarousel({
                       style={resolveImagePresentationStyle(card.imagePresentation, {
                         isMobile,
                         defaultFit: "cover",
+                        sectionBackground: cardSectionBg,
                       })}
                     />
                   </div>
                 ) : (
                   <img
-                    src={imageSrc}
+                    src={resolvedCardImgSrc}
                     alt={imageAlt}
                     loading="eager"
                     decoding="async"
@@ -195,6 +203,7 @@ export function StoreLatestCarousel({
                     style={resolveImagePresentationStyle(card.imagePresentation, {
                       isMobile,
                       defaultFit: "cover",
+                      sectionBackground: cardSectionBg,
                     })}
                   />
                 ))}

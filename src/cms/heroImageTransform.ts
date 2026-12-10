@@ -9,6 +9,7 @@ import {
   hasCustomImageFrameBackground,
   resolveImageFrameAlignment,
   resolveImageFrameStyle,
+  resolveImageMixBlendMode,
   sanitizeImagePresentationForStorage,
 } from "./imagePresentation";
 
@@ -233,6 +234,7 @@ export function resolveHeroImagePresentationStyle(params: {
   mediaFit?: HomepageMediaFit;
   mediaPosition?: string;
   mixBlendMode?: "normal" | "multiply";
+  sectionBackground?: string;
 }): ResolvedHeroImagePresentation {
   const ext = (params.transform || {}) as ImagePresentationConfig;
   const resolvedObjectFit =
@@ -272,18 +274,25 @@ export function resolveHeroImagePresentationStyle(params: {
     offsetX !== HERO_IMAGE_OFFSET_DEFAULT ||
     offsetY !== HERO_IMAGE_OFFSET_DEFAULT;
 
+  const resolvedBlendOverride = resolveImageMixBlendMode(ext, {
+    isMobile: params.isMobile,
+    sectionBackground: params.sectionBackground,
+  });
+  const effectiveMixBlend = resolvedBlendOverride || params.mixBlendMode;
+
   const isCustomized =
     hasTransformOnly ||
     Boolean(widthPct) ||
     Boolean(maxHeightPx) ||
     Boolean(ext.objectFit) ||
     Boolean(aspectRatio) ||
+    Boolean(ext.backdropBlend) ||
     hasCustomFrameBackground;
 
   const baseStyle: CSSProperties = {
     objectFit: resolvedObjectFit,
     objectPosition: anchor.css,
-    ...(params.mixBlendMode ? { mixBlendMode: params.mixBlendMode } : {}),
+    ...(effectiveMixBlend ? { mixBlendMode: effectiveMixBlend } : {}),
     ...(widthPct ? { width: `${widthPct}%`, marginInline: "auto" } : {}),
     ...(maxHeightPx ? { maxHeight: `${maxHeightPx}px` } : {}),
     ...(aspectRatio ? { aspectRatio } : {}),

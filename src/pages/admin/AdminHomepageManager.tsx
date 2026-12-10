@@ -78,6 +78,11 @@ import { HomepageSectionBuilder } from "../../components/admin/HomepageSectionBu
 import { HeroImageTransformControls } from "../../components/admin/HeroImageTransformControls";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
 import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../../cms/imagePresentation";
+import {
   AdminActionButtonsConfigurator,
   isValidDestinationUrl,
 } from "../../components/admin/AdminActionButtonsConfigurator";
@@ -3767,12 +3772,20 @@ function FlyerEditorCard({
 
       <div
         className="aspect-[2/3] max-h-56 mx-auto rounded-lg overflow-hidden bg-slate-900 border border-slate-200 flex items-center justify-center"
-        style={flyer.backgroundColor ? { backgroundColor: flyer.backgroundColor } : undefined}
+        style={{
+          background: flyer.backgroundColor || "#0f172a",
+          ...resolveImageFrameStyle(flyer.imagePresentation, { isMobile: false }),
+        }}
       >
         <img
-          src={resolvedUrl || flyer.image}
+          src={resolveEffectiveImageUrl(resolvedUrl || flyer.image, flyer.imagePresentation)}
           alt={flyer.alt}
           className="w-full h-full object-cover"
+          style={resolveImagePresentationStyle(flyer.imagePresentation, {
+            isMobile: false,
+            defaultFit: "cover",
+            sectionBackground: flyer.backgroundColor || "#0f172a",
+          })}
         />
       </div>
 
@@ -3839,7 +3852,8 @@ function FlyerEditorCard({
           value={flyer.imagePresentation}
           preset="card"
           defaultFit="cover"
-          label="Flyer Image Scale & Position"
+          sectionBackground={flyer.backgroundColor || "#0f172a"}
+          label="Flyer Image Scale, Framing & Background"
           onChange={(nextPres) => onChange({ ...flyer, imagePresentation: nextPres })}
         />
       </div>

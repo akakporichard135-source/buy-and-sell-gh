@@ -38,6 +38,12 @@ import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
 import { getCardPriceDisplay } from "../../utils/productPricing";
 import { AdminMediaLibrary } from "../../pages/admin/AdminMediaLibrary";
+import {
+  PreviewViewportProvider,
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../../cms/imagePresentation";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 import { StorePageRenderer } from "../store/StorePageRenderer";
 import { ProductFamilyStripEditor } from "./ProductFamilyStripEditor";
@@ -833,10 +839,12 @@ export function StorePageSectionBuilder({
               }`}
             >
               <div className="store-page">
-                <StorePageRenderer
-                  config={{ ...mainStoreConfig, sections }}
-                  products={appleCatalogProducts}
-                />
+                <PreviewViewportProvider device={previewMode}>
+                  <StorePageRenderer
+                    config={{ ...mainStoreConfig, sections }}
+                    products={appleCatalogProducts}
+                  />
+                </PreviewViewportProvider>
               </div>
             </div>
           </div>
@@ -1428,12 +1436,31 @@ export function StorePageSectionBuilder({
                   )}
                 </div>
 
-                <div className="aspect-[16/9] rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden p-2">
+                <div
+                  className="aspect-[16/9] rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden p-2"
+                  style={resolveImageFrameStyle(effectivePresentation, {
+                    isMobile: false,
+                    baseStyle: {
+                      backgroundColor:
+                        editingSection.builtInKey === "store-intro"
+                          ? "#f5f5f7"
+                          : editingSection.backgroundColor || "#f5f5f7",
+                    },
+                  })}
+                >
                   {effectiveDesktopImage ? (
                     <img
-                      src={effectiveDesktopImage}
+                      src={resolveEffectiveImageUrl(effectiveDesktopImage, effectivePresentation)}
                       alt={editingSection.imageAlt || editingSection.heading}
                       className="max-h-full max-w-full object-contain"
+                      style={resolveImagePresentationStyle(effectivePresentation, {
+                        isMobile: false,
+                        defaultFit: editingSection.layoutStyle === "full-bleed" ? "cover" : "contain",
+                        sectionBackground:
+                          editingSection.builtInKey === "store-intro"
+                            ? "#f5f5f7"
+                            : editingSection.backgroundColor || "#f5f5f7",
+                      })}
                     />
                   ) : (
                     <span className="text-xs text-slate-400">No Desktop Image Set</span>
@@ -1488,7 +1515,12 @@ export function StorePageSectionBuilder({
                   value={effectivePresentation}
                   preset={editingSection.builtInKey === "store-intro" ? "product" : "banner"}
                   defaultFit={editingSection.layoutStyle === "full-bleed" ? "cover" : "contain"}
-                  label="Banner Image Scale, Size & Fit"
+                  sectionBackground={
+                    editingSection.builtInKey === "store-intro"
+                      ? "#f5f5f7"
+                      : editingSection.backgroundColor || "#f5f5f7"
+                  }
+                  label="Banner Image Background, Scale & Framing"
                   onChange={(nextPres) =>
                     updateSingleSection(editingSection.id, { imagePresentation: nextPres })
                   }

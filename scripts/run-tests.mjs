@@ -17,6 +17,7 @@ import { testPromotionsEditorAndAdminText } from "./test-promotions-editor-and-a
 import { testCompletePromotionsAdminAndTiers } from "./test-complete-promotions-admin-and-tiers.mjs";
 import { testProductDraftAndPublishWorkflow } from "./test-product-draft-and-publish-workflow.mjs";
 import { testOthersMarketplace } from "./test-others-marketplace.mjs";
+import { testImageBackgroundMatching } from "./test-image-background-matching.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -1607,6 +1608,7 @@ try {
   await testCompletePromotionsAdminAndTiers(projectRoot, bundle, outdir);
   await testProductDraftAndPublishWorkflow();
   await testOthersMarketplace();
+  await testImageBackgroundMatching(projectRoot, bundle, outdir);
 
   console.log("All tests passed");
 } finally {

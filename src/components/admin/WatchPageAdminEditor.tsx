@@ -231,7 +231,15 @@ export function WatchPageAdminEditor({
                       presentationSlotId={`watch-custom-${sec.id}`}
                       presentationPreset="banner"
                       defaultFit="cover"
-                      sectionBackground={sec.backgroundColor === "#f5f5f7" ? "#ffffff" : "#f5f5f7"}
+                      sectionBackground={
+                        sec.backgroundColor &&
+                        sec.backgroundColor !== "#ffffff" &&
+                        sec.backgroundColor !== "#f5f5f7"
+                          ? sec.backgroundColor
+                          : sec.backgroundColor === "#f5f5f7"
+                          ? "#ffffff"
+                          : "#f5f5f7"
+                      }
                       onImageChange={(url, alt) =>
                         updateSections(
                           config.sections.map((s, i) =>
@@ -469,7 +477,13 @@ export function WatchPageAdminEditor({
                   presentationSlotId={`watch-lineup-${card.id}`}
                   presentationPreset="card"
                   defaultFit="contain"
-                  sectionBackground={card.tileTone === "obsidian" ? "#11131a" : "#f5f5f7"}
+                  sectionBackground={
+                    card.tileTone === "obsidian"
+                      ? "#000000"
+                      : card.tileTone === "cream"
+                      ? "linear-gradient(180deg, #f8f1dc 0%, #fcfaf3 100%)"
+                      : "linear-gradient(180deg, #d7e9f9 0%, #eef6fd 100%)"
+                  }
                 />
               </div>
             );

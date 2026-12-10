@@ -11,7 +11,11 @@ import {
   resolveUnifiedCampaignVideoMedia,
 } from "../cms/homepageBuilderUtils";
 import { resolveHeroImagePresentationStyle } from "../cms/heroImageTransform";
-import { resolveImageFrameStyle, resolveImagePresentationStyle } from "../cms/imagePresentation";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../cms/imagePresentation";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
@@ -815,7 +819,9 @@ function ProductHero({
   const { resolvedUrl: resolvedBgImage } = useResolvedMediaUrl(campaign.backgroundImage);
   const isMobile = useResponsiveMobileFlag(768, previewViewportWidth);
 
-  const mobileImg = resolvedMobile || undefined;
+  const mobileImg = resolvedMobile
+    ? resolveEffectiveImageUrl(resolvedMobile, campaign.imageTransform)
+    : undefined;
   const hasMobileArt = Boolean(mobileImg && mobileImg !== resolvedDesktop);
 
   const tone = campaign.tone || "dark";
@@ -832,6 +838,7 @@ function ProductHero({
     mediaFit,
     mediaPosition: campaign.mediaPosition,
     mixBlendMode,
+    sectionBackground: campaign.backgroundGradient || backgroundColor,
   });
 
   const unifiedVideo = resolveUnifiedCampaignVideoMedia({
@@ -864,12 +871,17 @@ function ProductHero({
     "data-hero-transform-active": heroPresentation.isCustomized ? "true" : "false",
   };
 
+  const effectiveHeroDesktop = resolveEffectiveImageUrl(
+    resolvedDesktop || activePosterSrc,
+    campaign.imageTransform
+  );
+
   const rawImageFallback = mobileImg ? (
-    <picture key={`${campaign.id}-${resolvedDesktop}-${mobileImg}`} className="home-ref-hero-picture">
+    <picture key={`${campaign.id}-${effectiveHeroDesktop}-${mobileImg}`} className="home-ref-hero-picture">
       <source media="(max-width: 768px)" srcSet={mobileImg} />
       <img
         className={heroPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
-        src={resolvedDesktop || activePosterSrc}
+        src={effectiveHeroDesktop}
         alt={campaign.alt || headingText}
         style={heroPresentation.style}
         {...heroTransformAttrs}
@@ -880,9 +892,9 @@ function ProductHero({
     </picture>
   ) : (
     <img
-      key={`${campaign.id}-${resolvedDesktop}`}
+      key={`${campaign.id}-${effectiveHeroDesktop}`}
       className={heroPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
-      src={resolvedDesktop || activePosterSrc}
+      src={effectiveHeroDesktop}
       alt={campaign.alt || headingText}
       style={heroPresentation.style}
       {...heroTransformAttrs}
@@ -1021,14 +1033,23 @@ function ProductTile({
     mediaFit,
     mediaPosition: campaign.mediaPosition,
     mixBlendMode,
+    sectionBackground: campaign.backgroundGradient || backgroundColor,
   });
 
-  const rawTileFallback = resolvedMobile ? (
-    <picture key={`${campaign.id}-${resolvedDesktop}-${resolvedMobile}`} className="home-ref-hero-picture">
-      <source media="(max-width: 768px)" srcSet={resolvedMobile} />
+  const effectiveTileDesktop = resolveEffectiveImageUrl(
+    resolvedDesktop || activePosterSrc,
+    campaign.imageTransform
+  );
+  const effectiveTileMobile = resolvedMobile
+    ? resolveEffectiveImageUrl(resolvedMobile, campaign.imageTransform)
+    : undefined;
+
+  const rawTileFallback = effectiveTileMobile ? (
+    <picture key={`${campaign.id}-${effectiveTileDesktop}-${effectiveTileMobile}`} className="home-ref-hero-picture">
+      <source media="(max-width: 768px)" srcSet={effectiveTileMobile} />
       <img
         className={tilePresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-tile-image"}
-        src={resolvedDesktop || activePosterSrc}
+        src={effectiveTileDesktop}
         alt={campaign.alt || headingText}
         style={tilePresentation.style}
         loading="lazy"
@@ -1037,9 +1058,9 @@ function ProductTile({
     </picture>
   ) : (
     <img
-      key={`${campaign.id}-${resolvedDesktop}`}
+      key={`${campaign.id}-${effectiveTileDesktop}`}
       className={tilePresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-tile-image"}
-      src={resolvedDesktop || activePosterSrc}
+      src={effectiveTileDesktop}
       alt={campaign.alt || headingText}
       style={tilePresentation.style}
       loading="lazy"
@@ -1194,6 +1215,7 @@ function CustomHomepageSectionView({
     mediaFit,
     mediaPosition: section.mediaPosition,
     mixBlendMode,
+    sectionBackground: section.backgroundGradient || backgroundColor,
   });
   const variant = section.layoutVariant || "full-hero";
 
@@ -1241,12 +1263,20 @@ function CustomHomepageSectionView({
     "data-hero-transform-active": sectionPresentation.isCustomized ? "true" : "false",
   };
 
-  const rawSectionFallback = resolvedMobile ? (
-    <picture key={`${section.id}-${resolvedDesktop}-${resolvedMobile}`} className="home-ref-hero-picture">
-      <source media="(max-width: 768px)" srcSet={resolvedMobile} />
+  const effectiveSectionDesktop = resolveEffectiveImageUrl(
+    resolvedDesktop || activePosterSrc,
+    section.imageTransform
+  );
+  const effectiveSectionMobile = resolvedMobile
+    ? resolveEffectiveImageUrl(resolvedMobile, section.imageTransform)
+    : undefined;
+
+  const rawSectionFallback = effectiveSectionMobile ? (
+    <picture key={`${section.id}-${effectiveSectionDesktop}-${effectiveSectionMobile}`} className="home-ref-hero-picture">
+      <source media="(max-width: 768px)" srcSet={effectiveSectionMobile} />
       <img
         className={sectionPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
-        src={resolvedDesktop || activePosterSrc}
+        src={effectiveSectionDesktop}
         alt={section.alt || headingText}
         style={sectionPresentation.style}
         {...sectionTransformAttrs}
@@ -1256,9 +1286,9 @@ function CustomHomepageSectionView({
     </picture>
   ) : (
     <img
-      key={`${section.id}-${resolvedDesktop}`}
+      key={`${section.id}-${effectiveSectionDesktop}`}
       className={sectionPresentation.frameStyle ? "w-full h-full max-w-full max-h-full" : "home-ref-hero-image"}
-      src={resolvedDesktop || activePosterSrc}
+      src={effectiveSectionDesktop}
       alt={section.alt || headingText}
       style={sectionPresentation.style}
       {...sectionTransformAttrs}
@@ -1367,12 +1397,14 @@ function ServiceFlyerCard({
 }) {
   const { resolvedUrl } = useResolvedMediaUrl(flyer.image);
   const isMobile = useResponsiveMobileFlag(768, previewViewportWidth);
-  const src = resolvedUrl || flyer.image;
+  const rawSrc = resolvedUrl || flyer.image;
+  const src = resolveEffectiveImageUrl(rawSrc, flyer.imagePresentation);
   const isLocalPublicPng = !src.startsWith("blob:") && src.endsWith(".png") && !src.startsWith("http");
   const webpSrc = isLocalPublicPng ? src.replace(/\.png$/, ".webp") : src;
   const flyerStyle = resolveImagePresentationStyle(flyer.imagePresentation, {
     isMobile,
     defaultFit: "cover",
+    sectionBackground: flyer.backgroundColor || "#0f172a",
   });
   const flyerFrameStyle = resolveImageFrameStyle(flyer.imagePresentation, {
     isMobile,

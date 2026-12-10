@@ -47,6 +47,8 @@ function extractMediaSlotProps(
     focalPoint?: HomepageSection["focalPoint"];
     objectFit?: HomepageSection["objectFit"];
     imageTransform?: HomepageSection["imageTransform"];
+    imagePresentation?: HomepageSection["imagePresentation"];
+    backgroundColor?: string;
   }
 ) {
   return {
@@ -63,7 +65,8 @@ function extractMediaSlotProps(
     imageAlt: entity.imageAlt,
     focalPoint: entity.focalPoint,
     objectFit: entity.objectFit,
-    imageTransform: entity.imageTransform,
+    imageTransform: entity.imageTransform || entity.imagePresentation,
+    backgroundColor: entity.backgroundColor,
     caption: entity.caption,
   };
 }
