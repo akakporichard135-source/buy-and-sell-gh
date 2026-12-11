@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -47,6 +47,7 @@ import { getSelectableStorageOptions, normalizeSpecToken } from "../../utils/var
 import { productWhatsAppUrl } from "../../utils/whatsapp";
 import { ProductPromotionalBadge } from "../promotions/ProductPromotionalBadge";
 import { SEO } from "../SEO";
+import { buildProductVariantsJsonLd } from "../../utils/structuredData";
 import { SwipeableProductGallery } from "./SwipeableProductGallery";
 import { SmoothDisclosure } from "../ui/SmoothDisclosure";
 import { useScrollReveal } from "../../hooks/useScrollReveal";
@@ -82,7 +83,7 @@ export function AppleDeviceConfigurator({
   const { activeProducts } = useProductCatalog();
   const { addConfiguredItem, editingItem } = useBuyJourney();
   const { addItem } = useCart();
-  const { storage: entryStorage, color: entryColor } = useBuyEntrySelection();
+  const { storage: entryStorage, color: entryColor, size: entrySize } = useBuyEntrySelection();
 
   const catMeta = CATEGORY_META[category];
 
@@ -102,13 +103,25 @@ export function AppleDeviceConfigurator({
       (p) => p.slug.replace(/-inch-/g, "-").toLowerCase() === normSlug
     );
     if (normMatch) return normMatch;
-    // Family prefix match (e.g. "macbook-pro" -> newest in-stock MacBook Pro)
+    // Family prefix match (e.g. "macbook-pro" -> newest in-stock MacBook Pro matching entrySize when provided)
     const familyMatches = categoryDevices.filter((p) => p.slug.startsWith(slug) || getProductFamilyBucket(p, category).id === slug);
+    if (entrySize && familyMatches.length > 1) {
+      const sizeMatches = familyMatches.filter((m) => {
+        const mSize = extractScreenSize(m, category);
+        if (mSize && normalizeSpecToken(mSize) === normalizeSpecToken(entrySize)) return true;
+        return (m.variants ?? []).some(
+          (v) => v.screenSize && normalizeSpecToken(v.screenSize) === normalizeSpecToken(entrySize)
+        );
+      });
+      const inStockSize = sizeMatches.find((p) => isProductOrderable(p));
+      if (inStockSize) return inStockSize;
+      if (sizeMatches[0]) return sizeMatches[0];
+    }
     const inStockFamily = familyMatches.find((p) => isProductOrderable(p));
     if (inStockFamily) return inStockFamily;
     if (familyMatches[0]) return familyMatches[0];
     return categoryDevices.find((p) => isProductOrderable(p)) || categoryDevices[0];
-  }, [initialProduct, categoryDevices, slug, category]);
+  }, [initialProduct, categoryDevices, slug, category, entrySize]);
 
   const [selectedSlug, setSelectedSlug] = useState<string>(resolvedInitialProduct?.slug || slug);
 
@@ -177,8 +190,22 @@ export function AppleDeviceConfigurator({
   );
 
   const [selectedScreenSize, setSelectedScreenSize] = useState<string>(currentModelScreenSize || "");
+  const appliedEntrySizeRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (entrySize && appliedEntrySizeRef.current !== entrySize && familyScreenSizes.length > 0) {
+      const matched = familyScreenSizes.find(
+        (sz) => normalizeSpecToken(sz) === normalizeSpecToken(entrySize)
+      );
+      if (matched) {
+        appliedEntrySizeRef.current = entrySize;
+        setSelectedScreenSize(matched);
+        return;
+      }
+    }
+    if (!entrySize) {
+      appliedEntrySizeRef.current = null;
+    }
     if (currentModelScreenSize && !currentModelScreenSize.includes("/")) {
       setSelectedScreenSize(currentModelScreenSize);
     } else if (familyScreenSizes.length > 0) {
@@ -186,7 +213,7 @@ export function AppleDeviceConfigurator({
     } else {
       setSelectedScreenSize("");
     }
-  }, [activeProduct?.slug, currentModelScreenSize]);
+  }, [activeProduct?.slug, currentModelScreenSize, entrySize, familyScreenSizes]);
 
   // Models in family filtered by screen size (for Mac laptops / iPad)
   const modelsMatchingSize = useMemo(() => {
@@ -278,7 +305,7 @@ export function AppleDeviceConfigurator({
     setSelectedBandStyle(isUltraWatch ? WATCH_BAND_STYLES_ULTRA[0] : WATCH_BAND_STYLES_STANDARD[0]);
     setActiveThumb(0);
     setNotice("");
-  }, [activeProduct?.id]);
+  }, [activeProduct?.id, entryColor, entryStorage]);
 
   // Restore selections when clicking "Edit details" from Cart
   useEffect(() => {
@@ -307,13 +334,16 @@ export function AppleDeviceConfigurator({
     setActiveThumb(0);
   }, [selectedColor, activeProduct?.slug]);
 
-  // Helper: switch active product cleanly & sync URL
-  const switchToProduct = (prod: Product) => {
+  // Helper: switch active product cleanly & sync URL (preserving selected colour when possible)
+  const switchToProduct = (prod: Product, preserveColor?: string) => {
     setSelectedSlug(prod.slug);
-    navigate(`/shop/buy-${category}/${prod.slug}`, { replace: true });
+    navigate(`/shop/buy-${category}/${prod.slug}`, {
+      replace: true,
+      state: preserveColor ? { color: preserveColor, storage: selectedStorage || undefined } : undefined,
+    });
   };
 
-  // Helper: switch screen size -> bind to matching real product in the family
+  // Helper: switch screen size -> bind to matching real product in the family while keeping selected colour
   const handleSelectScreenSize = (size: string) => {
     setSelectedScreenSize(size);
     const matching = familyModels.filter((m) => {
@@ -325,7 +355,7 @@ export function AppleDeviceConfigurator({
     });
     if (matching.length > 0 && !matching.some((m) => m.id === activeProduct?.id)) {
       const best = matching.find((m) => isProductOrderable(m)) || matching[0];
-      switchToProduct(best);
+      switchToProduct(best, selectedColor || undefined);
     }
   };
 
@@ -646,11 +676,30 @@ export function AppleDeviceConfigurator({
     return stepCounter;
   };
 
+  const productJsonLd = useMemo(() => {
+    if (!activeProduct) return undefined;
+    const published = getPublishedBuyGallerySync(activeProduct.slug);
+    return buildProductVariantsJsonLd(activeProduct, {
+      canonicalPath: `/shop/buy-${category}/${activeProduct.slug}`,
+      resolveImageForColor: (col) =>
+        resolveColorGallery({
+          product: activeProduct,
+          slug: activeProduct.slug,
+          selectedColor: col,
+          screenSize: selectedScreenSize || undefined,
+          publishedGallery: published,
+        }).mainImage?.src,
+    });
+  }, [activeProduct, category, selectedScreenSize]);
+
   return (
     <div className="bsg-cfg-root" data-testid={`configurator-${category}`}>
       <SEO
         title={`Configure ${activeProduct.name} (${activeCondition}) — Buy & Sell GH`}
         description={`Configure ${activeProduct.name} with verified specs and live GH₵ pricing at Buy & Sell GH in Accra.`}
+        image={galleryImages[activeThumb]?.src || galleryImages[0]?.src}
+        type="product"
+        jsonLd={productJsonLd}
       />
 
       {/* 1. Sticky Top Bar */}
@@ -735,7 +784,7 @@ export function AppleDeviceConfigurator({
             activeIndex={activeThumb}
             onSelectIndex={setActiveThumb}
             productName={activeProduct.name}
-            showThumbnails={false}
+            showThumbnails={true}
             enableZoom
             activeColorKey={colorVariantId}
             activeColorLabel={selectedColor || undefined}

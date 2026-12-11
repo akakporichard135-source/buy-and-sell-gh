@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
 import { defaultStorePageSections } from "../../cms/defaultCmsData";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
+import { isDarkCssSurface } from "../../cms/imageBackgroundProcessor";
 import {
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
@@ -40,28 +41,7 @@ interface StorePageRendererProps {
 
 function isDarkBackground(color?: string): boolean {
   if (!color) return false;
-  const normalized = color.trim().toLowerCase();
-  if (
-    normalized === "#000" ||
-    normalized === "#000000" ||
-    normalized === "#101012" ||
-    normalized === "#1d1d1f" ||
-    normalized === "#111111" ||
-    normalized === "#161617" ||
-    normalized === "black"
-  ) {
-    return true;
-  }
-  const hexMatch = normalized.match(/^#([0-9a-f]{6})$/i);
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance < 0.35;
-  }
-  return false;
+  return isDarkCssSurface(color);
 }
 
 export function StorePageRenderer({ config, products }: StorePageRendererProps) {
@@ -435,7 +415,10 @@ function StoreCustomProductCard({
         to={buyPath}
         className="store-latest-card-media"
         aria-label={`${ctaLabel} ${product.name}`}
-        style={resolveImageFrameStyle(resolvedImage?.imagePresentation, { isMobile })}
+        style={resolveImageFrameStyle(resolvedImage?.imagePresentation, {
+          isMobile,
+          clearContainerTintOnInherit: true,
+        })}
       >
         {resolvedImage && resolvedImgSrc ? (
           <img

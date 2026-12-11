@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { SEO } from "../SEO";
+import { buildProductVariantsJsonLd } from "../../utils/structuredData";
 import { useBuyJourney } from "../../context/BuyJourneyContext";
 import { formatGhs } from "../../utils/format";
 import { resolveConfiguredPrice, calculateTradeInBreakdown } from "../../utils/productPricing";
@@ -104,7 +105,12 @@ export function GenericBuyExperience({
       const matched = storageOptions.find((opt) => normalizeSpecToken(opt) === normalizeSpecToken(entryStorage));
       if (matched) setStorage(matched);
     }
-    if (entryColor && effectiveProduct?.colors?.includes(entryColor)) setColor(entryColor);
+    if (entryColor && effectiveProduct?.colors?.length) {
+      const matchedColor = effectiveProduct.colors.find(
+        (c) => normalizeSpecToken(c) === normalizeSpecToken(entryColor)
+      );
+      if (matchedColor) setColor(matchedColor);
+    }
   }, [entryStorage, entryColor, effectiveProduct?.slug, storageOptions]);
 
   useEffect(() => {
@@ -223,6 +229,22 @@ export function GenericBuyExperience({
     accessories: { label: "Accessories", path: "/accessories" },
   };
 
+  const productJsonLd = useMemo(() => {
+    if (!effectiveProduct) return undefined;
+    const published = getPublishedBuyGallerySync(effectiveProduct.slug || slug);
+    return buildProductVariantsJsonLd(effectiveProduct, {
+      canonicalPath: `/shop/buy-${family}/${effectiveProduct.slug || slug}`,
+      resolveImageForColor: (col) =>
+        resolveColorGallery({
+          product: effectiveProduct,
+          slug: effectiveProduct.slug || slug,
+          selectedColor: col,
+          publishedGallery: published,
+          fallbackImages,
+        }).mainImage?.src,
+    });
+  }, [effectiveProduct, family, slug, fallbackImages]);
+
   return (
     <BuyLayout
       name={name}
@@ -238,12 +260,16 @@ export function GenericBuyExperience({
       activeColorKey={colorVariantId}
       activeColorLabel={color || undefined}
       hasDedicatedColorImages={hasDedicatedColorImages}
+      showThumbnails={true}
       mobileActionLabel={purchasable ? "Add to Bag" : "Enquire"}
       onMobileAction={handleAddToBag}
     >
       <SEO
         title={`Buy ${name} | Buy & Sell GH`}
         description={`Configure and buy ${name} in Accra, Ghana. Verified condition, trusted warranty and delivery with Buy & Sell GH.`}
+        image={activeImage}
+        type="product"
+        jsonLd={productJsonLd}
       />
 
       <div className="apple-buy-intro">

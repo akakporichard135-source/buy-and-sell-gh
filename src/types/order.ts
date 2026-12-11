@@ -96,10 +96,12 @@ export interface OrderSubmissionInput {
   items: Array<{
     productId: string;
     productSlug: string;
+    productName?: string;
     selectedStorage: string;
     selectedColour: string;
     quantity: number;
     variantId?: string;
+    specifications?: Record<string, string>;
     isFreeGift?: boolean;
     promotionalDiscount?: number;
     appliedPromotionId?: string;
@@ -139,6 +141,48 @@ export const cartItemsToOrderItems = (items: CartItem[]): OrderRequestItem[] =>
       qualifyingProductId: (item as any).qualifyingProductId,
     };
   });
+
+export const ORDER_SPEC_LABELS: Record<string, string> = {
+  screenSize: "Display",
+  caseSize: "Case Size",
+  chip: "Chip",
+  memory: "Memory",
+  connectivity: "Connectivity",
+  bandStyle: "Band",
+  bandColor: "Band Colour",
+  bandSize: "Band Size",
+  tradeIn: "Trade-In",
+};
+
+const ORDER_SPEC_SKIP = new Set(["storage", "color", "finish", "model", "condition"]);
+
+/**
+ * Formats rich configured hardware specs (chip, RAM, display/case size, connectivity,
+ * watch band, trade-in) into a clean human-readable block persisted alongside the order
+ * without requiring destructive database schema changes.
+ */
+export function formatOrderConfigurationSummary(
+  items: OrderSubmissionInput["items"]
+): string {
+  const lines: string[] = [];
+  items.forEach((item, index) => {
+    const entries = Object.entries(item.specifications ?? {}).filter(([key, val]) => {
+      if (!val || !val.trim()) return false;
+      const lower = key.toLowerCase();
+      if (ORDER_SPEC_SKIP.has(lower)) return false;
+      if (lower === "tradein" && val.trim().toLowerCase() === "no") return false;
+      return true;
+    });
+    if (entries.length === 0) return;
+    const formatted = entries
+      .map(([k, v]) => `${ORDER_SPEC_LABELS[k] || k}: ${v.trim()}`)
+      .join(", ");
+    const label = item.productName || item.productSlug;
+    lines.push(`${index + 1}. ${label} (${item.selectedColour}): ${formatted}`);
+  });
+  if (lines.length === 0) return "";
+  return `[Configured Specs]\n${lines.join("\n")}`;
+}
 
 export function isTestOrder(order: StoredOrderRequest | OrderRequestPayload): boolean {
   const name = (order.customer.fullName || "").toLowerCase();

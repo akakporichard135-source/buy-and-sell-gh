@@ -1,13 +1,10 @@
 import type { EditorialStory } from "./editorialStories";
 
-const HOME_IPHONE_HERO =
-  "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/homepage/images/b37a26d2-feec-4358-9ba4-966b82029c7d-screenshot-2026-11-20-at-11-37-51-pm.png";
-const HOME_MAC_NEO_HERO =
-  "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/homepage/images/9678ce02-728d-4d59-b812-cb819ce9d905-what-the-macbook-neo-gives-up-at-599-and-the-best-.jpg";
-const HOME_HOMEVIEW_HERO =
-  "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/homepage/images/2240bb22-983d-419e-9998-2fba4b2a8904-screenshot-2026-11-20-at-9-33-02-pm.png";
-const HOME_GIFTS_HERO =
-  "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/homepage/images/646cd4d7-e617-4702-8195-a35c320ec346-apple-highlights-iphone-duo-homeview-and-more-in-2.jpg";
+const HOME_IPHONE_HERO = "/products/iphone-redesign/hero-iphone-duo-clean.png";
+const HOME_MAC_NEO_HERO = "/products/mac-redesign/lineup-macbook-neo.webp";
+const HOME_HOMEVIEW_HERO = "/products/story/homeview-studio-clean.png";
+const HOME_HOMEVIEW_LIFESTYLE = "/products/story/homeview-living-room.jpg";
+const HOME_GIFTS_HERO = "/products/story/gifts-collection-hero.jpg";
 
 export const extendedEditorialStories: Record<string, EditorialStory> = {
   // 1. Homepage Priority #1 — iPhone Lineup Learn More (/learn-more/iphone)
@@ -105,6 +102,10 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["MagSafe Cases", "Fast USB-C Adapters", "Trade-In Welcome", "Dome Pillar 2 Pickup"],
       },
     ],
+    finalImage: {
+      src: "/products/iphone-redesign/lineup-iphone-18-pro.webp",
+      alt: "iPhone lineup available at Buy & Sell GH Accra",
+    },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Find your perfect iPhone in Ghana.",
@@ -234,6 +235,10 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["iPhone Mirroring", "AirDrop & iCloud", "Migration Assistant", "Lock Key or Touch ID"],
       },
     ],
+    finalImage: {
+      src: "/products/mac-redesign/help-me-choose-hero.webp",
+      alt: "MacBook Neo expressive color finishes",
+    },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "The welcoming Mac built for students, creators, and everyday work.",
@@ -297,25 +302,25 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
       {
         label: "Room Faces",
         title: "A perfect face for any space — Photos, Weather, Clock, and playful themes.",
-        image: { src: "/products/store-redesign/editorial-customize-lavender.webp", alt: "Customizable room faces for Apple HomeView" },
+        image: { src: HOME_HOMEVIEW_LIFESTYLE, alt: "Apple HomeView displayed in a sunlit modern living room", fit: "cover" },
         tone: "plum",
       },
       {
         label: "Siri AI",
         title: "Personalized AI assistance that recognizes who is speaking and stays private.",
-        image: { src: "/products/store-redesign/editorial-audio-forest.webp", alt: "Apple HomeView with Siri AI and rich audio" },
+        image: { src: "/products/airpods-redesign/feature-adaptive.webp", alt: "Apple HomeView with Siri AI and rich audio", fit: "cover" },
         tone: "ink",
       },
       {
         label: "Smart Home Hub",
         title: "Control lights, security cameras, climate, and Apple Home Collection devices.",
-        image: { src: "/products/store-redesign/editorial-accessories-collage.webp", alt: "Connected Apple Home accessories" },
+        image: { src: HOME_HOMEVIEW_LIFESTYLE, alt: "Connected Apple HomeView smart home living room console", fit: "cover" },
         tone: "blue",
       },
       {
         label: "Stay Connected",
         title: "Hands-free FaceTime calls and whole-home Intercom across rooms.",
-        image: { src: "/products/store-redesign/editorial-featured-red.webp", alt: "Apple HomeView family communication" },
+        image: { src: HOME_HOMEVIEW_HERO, alt: "Apple HomeView 7-inch display for FaceTime and Intercom" },
         tone: "sage",
       },
     ],
@@ -336,7 +341,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         label: "Siri AI at Home",
         title: "Personal help for everyone in the household.",
         copy: "Powered by Apple Intelligence, Siri AI recognizes individual household members to surface the right calendar schedule, reminders, timers, recipes, and music — while keeping personal messages and private data completely separate for every person.",
-        image: { src: "/products/store-redesign/editorial-customize-lavender.webp", alt: "Apple HomeView personalized household view" },
+        image: { src: HOME_HOMEVIEW_LIFESTYLE, alt: "Apple HomeView personalized household console view", fit: "cover" },
         tone: "ink",
         layout: "split",
         metric: { value: "Multi-User", label: "Private Household Profiles" },
@@ -358,12 +363,16 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         label: "Entertainment & Family",
         title: "Made to be seen, heard, and enjoyed together.",
         copy: "Stream Apple Music and podcasts while cooking, catch up with loved ones abroad over crystal-clear hands-free FaceTime, or broadcast quick Intercom messages across HomeView and HomePod speakers around the house.",
-        image: { src: "/products/store-redesign/editorial-audio-forest.webp", alt: "Apple HomeView audio and family entertainment" },
+        image: { src: HOME_HOMEVIEW_LIFESTYLE, alt: "Apple HomeView audio and family entertainment in the living room", fit: "cover" },
         tone: "light",
         layout: "stage",
         pills: ["Hands-Free FaceTime", "Whole-Home Intercom", "Apple Music & Podcasts", "Customizable Faces"],
       },
     ],
+    finalImage: {
+      src: HOME_HOMEVIEW_HERO,
+      alt: "Apple HomeView smart home display on domed aluminum base",
+    },
     information: {
       eyebrow: "QUESTIONS? ANSWERS.",
       title: "Your home, brilliantly connected and strictly private.",
@@ -483,6 +492,10 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["Instant Gifting", "Zero Size Guesswork", "Redeemable In-Store", "WhatsApp Assistance"],
       },
     ],
+    finalImage: {
+      src: "/products/store-redesign/help-gift-cards.webp",
+      alt: "Buy & Sell GH Gift Cards and Apple gifts",
+    },
     information: {
       eyebrow: "GIFTING MADE SIMPLE",
       title: "Seamless gifting across Accra and Ghana.",

@@ -1,7 +1,9 @@
 import { submitOrderToSupabase } from "../orders/supabaseOrderRepository";
 import type { OrderCustomerDetails, OrderRequestPayload, OrderSubmissionInput, StoredOrderRequest } from "../types/order";
-import { cartItemsToOrderItems } from "../types/order";
+import { cartItemsToOrderItems, formatOrderConfigurationSummary } from "../types/order";
 import type { CartItem } from "../types/product";
+
+export { formatOrderConfigurationSummary };
 
 export type OrderSubmissionResult =
   | { status: "saved"; order: StoredOrderRequest }
@@ -58,10 +60,12 @@ export const buildOrderSubmissionInput = (
   items: items.map((item) => ({
     productId: item.product.id,
     productSlug: item.product.slug,
+    productName: item.variantTitle ?? item.product.name,
     selectedStorage: item.storage,
     selectedColour: item.color,
     quantity: item.quantity,
     variantId: item.variantId,
+    specifications: item.options,
     isFreeGift: Boolean((item as any).isFreeGift),
     promotionalDiscount: (item as any).promotionalDiscount || 0,
     appliedPromotionId: (item as any).appliedPromotionId,

@@ -11,8 +11,7 @@ export const defaultHomeViewShopConfig: HomeViewShopConfig = {
     "Looking for Apple HomeView or HomePod in Ghana? Reserve directly at Dome Pillar 2 or shop ready-to-deliver Apple Home ecosystem devices below.",
   promoRibbonLinkLabel: "Learn more about Apple Home View",
   promoRibbonLinkTo: "/learn-more/apple-home-view",
-  heroImage:
-    "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/homepage/images/2240bb22-983d-419e-9998-2fba4b2a8904-screenshot-2026-11-20-at-9-33-02-pm.png",
+  heroImage: "/products/story/homeview-studio-clean.png",
   heroImageAlt: "Apple Home View smart home display on domed aluminum base",
   learnMoreLabel: "Learn more",
   learnMoreTo: "/learn-more/apple-home-view",

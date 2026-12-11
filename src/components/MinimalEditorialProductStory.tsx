@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { EditorialImage, EditorialStory } from "../catalog/editorialStories";
+import type { EditorialImage, EditorialStory, EditorialTone } from "../catalog/editorialStories";
+import { getLearnMoreInteractiveExperience } from "../catalog/learnMoreModules";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import {
@@ -18,13 +19,35 @@ import {
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
 } from "../cms/imagePresentation";
-import type { LearnMoreSection } from "../cms/learnMoreRepository";
+import { sectionsAt, type LearnMoreSection } from "../cms/learnMoreRepository";
 import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
+import { buildLearnMoreJsonLd } from "../utils/structuredData";
 import { CinematicVideo } from "./CinematicVideo";
+import {
+  LearnMoreComparisonMatrix,
+  LearnMoreCuratedShelf,
+  LearnMoreFeatureTabs,
+  LearnMoreFinishStudio,
+} from "./LearnMoreInteractiveModules";
 import { LearnMoreSections } from "./LearnMoreSections";
 import { SEO } from "./SEO";
 import "../styles/editorial-product-story.css";
 import "../styles/minimal-editorial-story.css";
+
+function toneBackgroundHex(tone?: EditorialTone): string {
+  switch (tone) {
+    case "ink":
+      return "#000000";
+    case "plum":
+      return "#392b38";
+    case "blue":
+      return "#dceaf0";
+    case "sage":
+      return "#e0e9e6";
+    default:
+      return "#ffffff";
+  }
+}
 
 function StoryActionLink({
   to,
@@ -52,28 +75,47 @@ function StoryActionLink({
 function ResolvedEditorialImg({
   image,
   className,
-  loading = "lazy",
+  loading = "eager",
+  sectionBackground = "#ffffff",
+  isMobile = false,
 }: {
   image: EditorialImage;
   className?: string;
   loading?: "eager" | "lazy";
+  sectionBackground?: string;
+  isMobile?: boolean;
 }) {
   const { resolvedUrl } = useResolvedMediaUrl(image.src);
   const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(image.mobileSrc);
-  const src = resolvedUrl || image.src;
+  const rawSrc = resolvedUrl || image.src;
+  const src = resolveEffectiveImageUrl(rawSrc, image.imagePresentation);
   if (!src) return null;
+  const effectiveMobile = resolvedMobile
+    ? resolveEffectiveImageUrl(resolvedMobile, image.imagePresentation)
+    : undefined;
 
   const fitClass = image.fit === "cover" ? "editorial-image-cover" : "editorial-image-contain";
   const mergedClass = [fitClass, className].filter(Boolean).join(" ");
-  const style: React.CSSProperties = {
-    objectFit: image.fit || "contain",
-    objectPosition: image.position || "center",
-  };
+  const style: React.CSSProperties | undefined = image.imagePresentation
+    ? resolveImagePresentationStyle(image.imagePresentation, {
+        isMobile,
+        defaultFit: image.fit || "contain",
+        defaultPosition: image.position || "center",
+        sectionBackground,
+        baseStyle: {
+          objectFit: image.fit || "contain",
+          objectPosition: image.position || "center",
+        },
+      })
+    : {
+        objectFit: image.fit || "contain",
+        objectPosition: image.position || "center",
+      };
 
-  if (resolvedMobile) {
+  if (effectiveMobile) {
     return (
       <picture>
-        <source media="(max-width: 768px)" srcSet={resolvedMobile} />
+        <source media="(max-width: 768px)" srcSet={effectiveMobile} />
         <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />
       </picture>
     );
@@ -186,18 +228,59 @@ export function MinimalEditorialProductStory({
     }
   };
 
+  const interactive = useMemo(
+    () => getLearnMoreInteractiveExperience(story.slug),
+    [story.slug]
+  );
+
+  const handledPlacements = ["after-hero", "after-highlights", "after-film", "end"];
+  const afterHeroSections = useMemo(
+    () => sectionsAt(showcases, "after-hero"),
+    [showcases]
+  );
+  const afterHighlightsSections = useMemo(
+    () => sectionsAt(showcases, "after-highlights"),
+    [showcases]
+  );
+  const afterFilmSections = useMemo(
+    () => sectionsAt(showcases, "after-film"),
+    [showcases]
+  );
+  const endSections = useMemo(
+    () => sectionsAt(showcases, "end", handledPlacements),
+    [showcases]
+  );
+
   const navLinks = [
     { href: "#overview", label: "Overview" },
     ...(highlights.length > 0 ? [{ href: "#highlights", label: "Highlights" }] : []),
+    ...(interactive?.finishShowcase ? [{ href: "#finishes", label: "Finishes" }] : []),
+    ...(interactive?.featureTabs ? [{ href: "#deep-dive", label: "Deep Dive" }] : []),
     ...(chapters.length > 0 ? [{ href: "#features", label: "Features" }] : []),
-    ...(infoItems.length > 0 ? [{ href: "#details", label: "Everything to know" }] : []),
+    ...(interactive?.comparison ? [{ href: "#compare", label: "Compare" }] : []),
+    ...(interactive?.curatedShowcase ? [{ href: "#shop-related", label: "Shop" }] : []),
+    ...(infoItems.length > 0 && !interactive?.curatedShowcase
+      ? [{ href: "#details", label: "Details" }]
+      : []),
   ];
+
+  const seoImage = resolvedHeroImg || resolvedHeroPoster || story.hero?.src;
+  const canonicalPath =
+    story.customRoute ||
+    (typeof window !== "undefined" ? window.location.pathname : `/learn-more/${story.slug}`);
+  const storyJsonLd = useMemo(
+    () => buildLearnMoreJsonLd(story, canonicalPath, seoImage),
+    [story, canonicalPath, seoImage]
+  );
 
   return (
     <main className={`minimal-editorial-story editorial-story minimal-editorial-story-${story.slug}`}>
       <SEO
         title={`${story.name} | Learn More`}
         description={`${story.name}. ${story.tagline} Explore key features and shop authentic Apple hardware with Buy & Sell GH in Accra.`}
+        image={seoImage}
+        type="article"
+        jsonLd={storyJsonLd}
       />
 
       {/* Sticky Product Sub-Navigation */}
@@ -374,6 +457,9 @@ export function MinimalEditorialProductStory({
         ) : null}
       </section>
 
+      {/* Admin Custom Sections placed immediately after Hero */}
+      {afterHeroSections.length > 0 && <LearnMoreSections sections={afterHeroSections} />}
+
       {/* Get the highlights. Interactive Horizontal Carousel */}
       {highlights.length > 0 && (
         <section
@@ -426,7 +512,12 @@ export function MinimalEditorialProductStory({
                 </div>
                 {item.image?.src ? (
                   <div className="editorial-highlight-art">
-                    <ResolvedEditorialImg image={item.image} />
+                    <ResolvedEditorialImg
+                      image={item.image}
+                      loading="eager"
+                      sectionBackground={toneBackgroundHex(item.tone)}
+                      isMobile={isMobile}
+                    />
                   </div>
                 ) : null}
               </article>
@@ -445,6 +536,19 @@ export function MinimalEditorialProductStory({
             </div>
           )}
         </section>
+      )}
+
+      {/* Interactive Finish & Size Studio */}
+      {interactive?.finishShowcase && (
+        <LearnMoreFinishStudio
+          showcase={interactive.finishShowcase}
+          defaultBuyPath={story.buyPath}
+        />
+      )}
+
+      {/* Admin Custom Sections placed after Highlights */}
+      {afterHighlightsSections.length > 0 && (
+        <LearnMoreSections sections={afterHighlightsSections} />
       )}
 
       {/* Cinematic Product Video */}
@@ -480,8 +584,13 @@ export function MinimalEditorialProductStory({
         </section>
       )}
 
-      {/* Owner-Published / Admin Custom Learn More Sections */}
-      {showcases.length > 0 && <LearnMoreSections sections={showcases} />}
+      {/* Admin Custom Sections placed after Film */}
+      {afterFilmSections.length > 0 && <LearnMoreSections sections={afterFilmSections} />}
+
+      {/* Interactive Feature Deep-Dive Tabs */}
+      {interactive?.featureTabs && (
+        <LearnMoreFeatureTabs group={interactive.featureTabs} />
+      )}
 
       {/* Deep Editorial Story Chapters */}
       {chapters.length > 0 && (
@@ -521,7 +630,12 @@ export function MinimalEditorialProductStory({
                   </div>
                   {chapter.image?.src ? (
                     <div className="editorial-chapter-art">
-                      <ResolvedEditorialImg image={chapter.image} />
+                      <ResolvedEditorialImg
+                        image={chapter.image}
+                        loading="eager"
+                        sectionBackground={toneBackgroundHex(chapter.tone || (index % 2 === 0 ? "light" : "ink"))}
+                        isMobile={isMobile}
+                      />
                     </div>
                   ) : null}
                 </div>
@@ -530,6 +644,14 @@ export function MinimalEditorialProductStory({
           })}
         </div>
       )}
+
+      {/* Interactive Side-by-Side Comparison Matrix */}
+      {interactive?.comparison && (
+        <LearnMoreComparisonMatrix matrix={interactive.comparison} />
+      )}
+
+      {/* Owner-Published / Admin Custom Learn More Sections (default / end placement) */}
+      {endSections.length > 0 && <LearnMoreSections sections={endSections} />}
 
       {/* Everything to Know Information Grid */}
       {infoItems.length > 0 && (
@@ -562,6 +684,11 @@ export function MinimalEditorialProductStory({
             </div>
           </div>
         </section>
+      )}
+
+      {/* Interactive Curated Products / Gift Finder Shelf */}
+      {interactive?.curatedShowcase && (
+        <LearnMoreCuratedShelf shelf={interactive.curatedShowcase} />
       )}
 
       {/* Buy & Sell GH Accra Shopping Assurance Strip */}
@@ -600,7 +727,12 @@ export function MinimalEditorialProductStory({
       <section className="minimal-editorial-final" aria-label={`${story.name} purchase`}>
         {story.finalImage?.src ? (
           <div className="minimal-editorial-final-media">
-            <ResolvedEditorialImg image={story.finalImage} />
+            <ResolvedEditorialImg
+              image={story.finalImage}
+              loading="eager"
+              sectionBackground="#f5f5f7"
+              isMobile={isMobile}
+            />
           </div>
         ) : null}
         <p className="minimal-editorial-eyebrow">{story.eyebrow || "BUY & SELL GH"}</p>

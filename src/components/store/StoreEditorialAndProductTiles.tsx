@@ -18,6 +18,7 @@ import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
 import { getCardPriceDisplay } from "../../utils/productPricing";
 import { whatsappUrl } from "../../utils/whatsapp";
+import { useAdaptiveOverlayCardContrast } from "./storeCardContrast";
 
 export function getSwatchHex(name: string): string {
   const n = name.toLowerCase();
@@ -58,12 +59,23 @@ export function getAutoProductEyebrow(product: Product): string {
  */
 export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile }) {
   const isMobile = useIsMobileViewport();
-  const isDark = tile.theme === "dark";
   const isExternal = /^https?:\/\//i.test(tile.destination || "");
   const cardStyle = tile.backgroundColor ? { backgroundColor: tile.backgroundColor } : undefined;
-  const tileSectionBg = tile.backgroundColor || (isDark ? "#121214" : "#ffffff");
   const resolvedTileImg = resolveEffectiveImageUrl(tile.image, tile.imagePresentation);
-  const imgFrameStyle = resolveImageFrameStyle(tile.imagePresentation, { isMobile });
+  const contrast = useAdaptiveOverlayCardContrast({
+    imageUrl: resolvedTileImg,
+    configuredTheme: tile.theme === "dark" ? "dark" : "light",
+    backgroundColor: tile.backgroundColor,
+    objectFit: tile.imagePresentation?.objectFit || "cover",
+    objectPosition: "center bottom",
+    cardAspect: 400 / 500,
+  });
+  const isDark = contrast.effectiveTheme === "dark";
+  const tileSectionBg = tile.backgroundColor || (isDark ? "#121214" : "#ffffff");
+  const imgFrameStyle = resolveImageFrameStyle(tile.imagePresentation, {
+    isMobile,
+    clearContainerTintOnInherit: true,
+  });
 
   const inner = (
     <>
@@ -101,6 +113,13 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
             })}
           />
         ))}
+      {contrast.scrimCss && (
+        <div
+          className={`store-card-readability-scrim is-${contrast.scrimStrength}`}
+          style={{ background: contrast.scrimCss }}
+          aria-hidden="true"
+        />
+      )}
       <div className="store-editorial-tile-copy">
         {tile.eyebrow && <p className="store-editorial-tile-eyebrow">{tile.eyebrow}</p>}
         <h3 className="store-editorial-tile-title">{tile.title}</h3>
@@ -119,6 +138,8 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
         target="_blank"
         rel="noopener noreferrer"
         className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
+        data-contrast-theme={contrast.effectiveTheme}
+        data-contrast-reason={contrast.reason}
         style={cardStyle}
         aria-label={tile.actionLabel ? `${tile.title} — ${tile.actionLabel}` : tile.title}
       >
@@ -131,6 +152,8 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
     <Link
       to={tile.destination || "/store"}
       className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
+      data-contrast-theme={contrast.effectiveTheme}
+      data-contrast-reason={contrast.reason}
       style={cardStyle}
       aria-label={tile.actionLabel ? `${tile.title} — ${tile.actionLabel}` : tile.title}
     >
@@ -202,7 +225,10 @@ export function StoreWhiteProductTile({
         to={buyPath}
         className="store-recomm-media"
         aria-label={`Configure ${displayName}`}
-        style={resolveImageFrameStyle(productImgPres, { isMobile })}
+        style={resolveImageFrameStyle(productImgPres, {
+          isMobile,
+          clearContainerTintOnInherit: true,
+        })}
       >
         {resolvedProductImgSrc ? (
           <img

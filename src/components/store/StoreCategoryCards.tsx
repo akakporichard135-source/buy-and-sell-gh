@@ -84,7 +84,10 @@ export function StoreCategoryCards({
 
               <div
                 className="store-category-card-media"
-                style={resolveImageFrameStyle(category.imagePresentation, { isMobile })}
+                style={resolveImageFrameStyle(category.imagePresentation, {
+                  isMobile,
+                  clearContainerTintOnInherit: true,
+                })}
               >
                 <img
                   src={resolveEffectiveImageUrl(category.image, category.imagePresentation)}

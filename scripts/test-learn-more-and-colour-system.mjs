@@ -1,0 +1,423 @@
+import assert from "node:assert/strict";
+import { access, readFile } from "node:fs/promises";
+import path from "node:path";
+
+const HOMEPAGE_NINE_SLUGS = [
+  "iphone",
+  "macbook-neo",
+  "apple-watch-series-12",
+  "iphone-duo",
+  "apple-home-view",
+  "gifts-they-will-love",
+  "ipad-air",
+  "macbook-air",
+  "airpods-pro-3",
+];
+
+async function assertPublicAssetExists(projectRoot, src, label) {
+  if (!src || !src.startsWith("/products/")) return;
+  const fullPath = path.join(projectRoot, "public", src);
+  try {
+    await access(fullPath);
+  } catch {
+    assert.fail(`Missing public asset on disk for ${label}: ${src}`);
+  }
+}
+
+export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) {
+  const editorialStoriesMod = await bundle(
+    path.join(projectRoot, "src/catalog/editorialStories.ts"),
+    path.join(outdir, "editorialStories-lm.mjs")
+  );
+  const learnMoreModulesMod = await bundle(
+    path.join(projectRoot, "src/catalog/learnMoreModules.ts"),
+    path.join(outdir, "learnMoreModules.mjs")
+  );
+  const learnMoreRepoMod = await bundle(
+    path.join(projectRoot, "src/cms/learnMoreRepository.ts"),
+    path.join(outdir, "learnMoreRepo-lm.mjs"),
+    "browser"
+  );
+  const colorGalleryMod = await bundle(
+    path.join(projectRoot, "src/utils/productColorGallery.ts"),
+    path.join(outdir, "productColorGallery-lm.mjs")
+  );
+  const cartOpsMod = await bundle(
+    path.join(projectRoot, "src/context/cartOperations.ts"),
+    path.join(outdir, "cartOperations-lm.mjs")
+  );
+  const orderTypesMod = await bundle(
+    path.join(projectRoot, "src/types/order.ts"),
+    path.join(outdir, "orderTypes-lm.mjs")
+  );
+  const whatsappMod = await bundle(
+    path.join(projectRoot, "src/utils/whatsapp.ts"),
+    path.join(outdir, "whatsapp-lm.mjs")
+  );
+  const structuredDataMod = await bundle(
+    path.join(projectRoot, "src/utils/structuredData.ts"),
+    path.join(outdir, "structuredData.mjs")
+  );
+
+  // =========================================================================
+  // 1. All 9 Homepage Learn More Destinations & Asset Integrity
+  // =========================================================================
+  for (const slug of HOMEPAGE_NINE_SLUGS) {
+    const story = editorialStoriesMod.editorialStories[slug];
+    assert.ok(story, `Homepage Learn More story "${slug}" must exist`);
+    assert.ok(story.hero?.src, `"${slug}" must define hero image`);
+    assert.ok(story.finalImage?.src, `"${slug}" must define finalImage`);
+    assert.equal(
+      learnMoreRepoMod.isUnwantedAiAsset(story.hero.src),
+      false,
+      `"${slug}" hero must not reference blacklisted AI asset`
+    );
+    await assertPublicAssetExists(projectRoot, story.hero.src, `${slug} hero`);
+    await assertPublicAssetExists(projectRoot, story.finalImage.src, `${slug} finalImage`);
+
+    for (const hl of story.highlights || []) {
+      assert.equal(
+        learnMoreRepoMod.isUnwantedAiAsset(hl.image?.src),
+        false,
+        `"${slug}" highlight "${hl.label}" must not use blacklisted AI asset`
+      );
+      await assertPublicAssetExists(projectRoot, hl.image?.src, `${slug} highlight ${hl.label}`);
+    }
+    for (const ch of story.chapters || []) {
+      assert.equal(
+        learnMoreRepoMod.isUnwantedAiAsset(ch.image?.src),
+        false,
+        `"${slug}" chapter "${ch.id}" must not use blacklisted AI asset`
+      );
+      await assertPublicAssetExists(projectRoot, ch.image?.src, `${slug} chapter ${ch.id}`);
+    }
+
+    const interactive = learnMoreModulesMod.getLearnMoreInteractiveExperience(slug);
+    assert.ok(interactive, `"${slug}" must have bespoke interactive Learn More modules`);
+    const moduleCount =
+      (interactive.finishShowcase ? 1 : 0) +
+      (interactive.featureTabs ? 1 : 0) +
+      (interactive.comparison ? 1 : 0) +
+      (interactive.curatedShowcase ? 1 : 0);
+    assert.ok(
+      moduleCount >= 2,
+      `"${slug}" must expose at least 2 interactive modules (found ${moduleCount})`
+    );
+
+    if (interactive.finishShowcase) {
+      assert.ok(interactive.finishShowcase.finishes.length >= 2, `"${slug}" Finish Studio needs 2+ finishes`);
+      for (const fin of interactive.finishShowcase.finishes) {
+        await assertPublicAssetExists(projectRoot, fin.image, `${slug} finish ${fin.name}`);
+        for (const g of fin.gallery || []) {
+          await assertPublicAssetExists(projectRoot, g.src, `${slug} finish ${fin.name} angle ${g.label}`);
+        }
+        for (const [sz, szImg] of Object.entries(fin.sizeImages || {})) {
+          await assertPublicAssetExists(projectRoot, szImg.src, `${slug} finish ${fin.name} size ${sz}`);
+        }
+      }
+    }
+    if (interactive.featureTabs) {
+      assert.ok(interactive.featureTabs.tabs.length >= 3, `"${slug}" Feature Tabs need 3+ tabs`);
+      for (const tab of interactive.featureTabs.tabs) {
+        await assertPublicAssetExists(projectRoot, tab.image?.src, `${slug} tab ${tab.id}`);
+      }
+    }
+    if (interactive.comparison) {
+      assert.ok(interactive.comparison.columns.length >= 2, `"${slug}" Comparison needs 2+ models`);
+      for (const col of interactive.comparison.columns) {
+        await assertPublicAssetExists(projectRoot, col.image, `${slug} compare ${col.slug}`);
+      }
+    }
+  }
+
+  // Verify normalizeLearnMoreContent cleanses blacklisted AI assets in highlights/chapters & strips " (Copy)"
+  const dirtyLearnMore = {
+    kind: "editorial",
+    story: {
+      ...structuredClone(editorialStoriesMod.editorialStories["macbook-air"]),
+      highlights: [
+        {
+          label: "Legacy",
+          title: "Old AI",
+          image: { src: "/products/campaigns/macbook-air-cinematic.webp", alt: "Old" },
+          tone: "light",
+        },
+      ],
+      chapters: [
+        {
+          id: "dirty-ch",
+          label: "Legacy",
+          title: "Old AI Chapter",
+          image: { src: "/products/campaigns/macbook-air-cinematic.webp", alt: "Old" },
+          tone: "light",
+          layout: "split",
+        },
+      ],
+    },
+    sections: [
+      {
+        id: "sec-copy",
+        type: "text-image",
+        enabled: true,
+        eyebrow: "Test",
+        title: "iPhone 18 Pro (Copy)",
+        body: "Body",
+      },
+    ],
+  };
+  const cleanedLearnMore = learnMoreRepoMod.normalizeLearnMoreContent(dirtyLearnMore, "macbook-air");
+  assert.equal(
+    learnMoreRepoMod.isUnwantedAiAsset(cleanedLearnMore.story.highlights[0].image.src),
+    false,
+    "normalizeLearnMoreContent cleanses blacklisted AI assets from highlights"
+  );
+  assert.equal(
+    learnMoreRepoMod.isUnwantedAiAsset(cleanedLearnMore.story.chapters[0].image.src),
+    false,
+    "normalizeLearnMoreContent cleanses blacklisted AI assets from chapters"
+  );
+  assert.equal(
+    cleanedLearnMore.sections[0].title,
+    "iPhone 18 Pro",
+    "normalizeLearnMoreContent removes accidental trailing ' (Copy)' from CMS section titles"
+  );
+
+  // Architectural wiring checks for Learn More & Admin
+  const storyRendererSrc = await readFile(
+    path.join(projectRoot, "src/components/MinimalEditorialProductStory.tsx"),
+    "utf8"
+  );
+  assert.ok(storyRendererSrc.includes("LearnMoreFinishStudio"), "Story renderer mounts Finish Studio");
+  assert.ok(storyRendererSrc.includes("LearnMoreFeatureTabs"), "Story renderer mounts Feature Tabs");
+  assert.ok(storyRendererSrc.includes("LearnMoreComparisonMatrix"), "Story renderer mounts Comparison Matrix");
+  assert.ok(storyRendererSrc.includes("LearnMoreCuratedShelf"), "Story renderer mounts Curated Shelf");
+  assert.ok(storyRendererSrc.includes('sectionsAt(showcases, "after-hero")'), "Story renderer honours after-hero section placement");
+  assert.ok(storyRendererSrc.includes('loading = "eager"'), "Editorial images default to eager loading so carousels never stall blank");
+
+  const macLaunchSrc = await readFile(path.join(projectRoot, "src/pages/MacLaunchPage.tsx"), "utf8");
+  assert.equal(
+    macLaunchSrc.includes("defaultEditorialShowcases"),
+    false,
+    "MacLaunchPage does not duplicate defaultEditorialShowcases for mac-mini"
+  );
+
+  // =========================================================================
+  // 2. Device Colour Gallery Coverage & Query Pre-Selection
+  // =========================================================================
+  for (const color of ["Midnight", "Starlight", "Silver"]) {
+    const res = colorGalleryMod.resolveColorGallery({
+      slug: "apple-watch-se-2nd-generation",
+      selectedColor: color,
+    });
+    assert.equal(res.hasDedicatedColorImages, true, `Apple Watch SE 2nd Gen ${color} has dedicated studio image`);
+    await assertPublicAssetExists(projectRoot, res.mainImage?.src, `watch-se-2 ${color}`);
+  }
+
+  for (const color of ["Silver", "Space Gray", "Sky Blue", "Pink", "Green"]) {
+    const res = colorGalleryMod.resolveColorGallery({
+      slug: "airpods-max-lightning",
+      selectedColor: color,
+    });
+    assert.equal(res.hasDedicatedColorImages, true, `AirPods Max Lightning ${color} has dedicated studio image`);
+    await assertPublicAssetExists(projectRoot, res.mainImage?.src, `airpods-max-lightning ${color}`);
+  }
+
+  for (const color of ["Midnight", "Starlight", "Green", "Blue", "(PRODUCT)RED", "Silver", "Gold", "Graphite", "Titanium", "Space Black"]) {
+    const res = colorGalleryMod.resolveColorGallery({
+      slug: "apple-watch-series-7",
+      selectedColor: color,
+    });
+    assert.equal(res.hasDedicatedColorImages, true, `Apple Watch Series 7 ${color} has dedicated finish image`);
+    await assertPublicAssetExists(projectRoot, res.mainImage?.src, `watch-s7 ${color}`);
+  }
+
+  const buyPrimitivesSrc = await readFile(path.join(projectRoot, "src/components/buy/BuyPrimitives.tsx"), "utf8");
+  assert.ok(buyPrimitivesSrc.includes('params.get("color")'), "useBuyEntrySelection reads ?color= query param");
+  assert.ok(buyPrimitivesSrc.includes('params.get("size")'), "useBuyEntrySelection reads ?size= query param");
+  assert.ok(buyPrimitivesSrc.includes("showThumbnails = true"), "BuyLayout shows clickable thumbnails by default");
+
+  const configuratorSrc = await readFile(path.join(projectRoot, "src/components/buy/AppleDeviceConfigurator.tsx"), "utf8");
+  assert.ok(configuratorSrc.includes("showThumbnails={true}"), "AppleDeviceConfigurator enables clickable gallery thumbnails");
+  assert.ok(configuratorSrc.includes("buildProductVariantsJsonLd"), "AppleDeviceConfigurator emits ProductGroup JSON-LD");
+
+  const pdpSrc = await readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8");
+  assert.ok(pdpSrc.includes("showThumbnails={true}"), "ProductDetailsPage enables clickable gallery thumbnails");
+  assert.ok(pdpSrc.includes("buildProductVariantsJsonLd"), "ProductDetailsPage emits ProductGroup JSON-LD");
+
+  const adminProdSrc = await readFile(path.join(projectRoot, "src/pages/admin/AdminProductManager.tsx"), "utf8");
+  assert.ok(adminProdSrc.includes("deleteProductVariant"), "AdminProductManager supports deleting variants");
+  assert.ok(adminProdSrc.includes("New variant chip"), "AdminProductManager supports chip/RAM/size/connectivity variant specs");
+  assert.ok(adminProdSrc.includes("getPublishedBuyGallerySync"), "AdminProductManager surfaces Buy Gallery governance badge");
+
+  // =========================================================================
+  // 3. Cart Option Key Isolation & Order Spec Persistence
+  // =========================================================================
+  const watchProd = {
+    id: "watch-s12-id",
+    name: "Apple Watch Series 12",
+    slug: "apple-watch-series-12",
+    category: "Apple Watches",
+    brand: "Apple",
+    model: "Apple Watch Series 12",
+    price: 7800,
+    storage: ["GPS"],
+    condition: "Brand New",
+    colors: ["Jet Black", "Silver"],
+    stockStatus: "In Stock",
+    stockQuantity: 10,
+    imageTone: "light",
+    description: "Series 12",
+    specs: [],
+    box: [],
+    images: [],
+  };
+
+  // Backwards-compatible 4-tuple when no extra options exist
+  const basicCart = cartOpsMod.addCartItem([], watchProd, "GPS", "Jet Black", 1);
+  assert.equal(JSON.parse(cartOpsMod.cartItemKey(basicCart[0])).length, 4, "Standard cart item key keeps 4-tuple format");
+
+  // Distinct watch bands MUST remain separate cart line items
+  let multiCart = cartOpsMod.addCartItem([], watchProd, "GPS", "Jet Black", 1, undefined, undefined, {
+    bandStyle: "Sport Band",
+    bandColor: "Midnight",
+    bandSize: "S/M",
+  });
+  multiCart = cartOpsMod.addCartItem(multiCart, watchProd, "GPS", "Jet Black", 1, undefined, undefined, {
+    bandStyle: "Milanese Loop",
+    bandColor: "Natural",
+    bandSize: "M/L",
+  });
+  assert.equal(multiCart.length, 2, "Distinct watch bands on same model/colour remain separate cart items");
+
+  const firstKey = cartOpsMod.cartItemKey(multiCart[0]);
+  const secondKey = cartOpsMod.cartItemKey(multiCart[1]);
+  assert.notEqual(firstKey, secondKey, "Distinct configured option signatures produce distinct cart keys");
+
+  multiCart = cartOpsMod.updateCartQuantity(multiCart, watchProd.id, "GPS", "Jet Black", 2, undefined, secondKey);
+  assert.equal(multiCart[0].quantity, 1, "Updating second option line by itemKey leaves first line untouched");
+  assert.equal(multiCart[1].quantity, 2, "Updating second option line by itemKey updates exact target line");
+
+  multiCart = cartOpsMod.removeCartItem(multiCart, watchProd.id, "GPS", "Jet Black", undefined, firstKey);
+  assert.equal(multiCart.length, 1, "Removing by itemKey deletes only the targeted option line");
+  assert.equal(multiCart[0].options.bandStyle, "Milanese Loop", "Remaining cart line retains Milanese Loop options");
+
+  // Order configuration summary preserves rich options cleanly without DB migration
+  const specBlock = orderTypesMod.formatOrderConfigurationSummary([
+    {
+      productId: watchProd.id,
+      productSlug: watchProd.slug,
+      productName: watchProd.name,
+      selectedStorage: "GPS",
+      selectedColour: "Jet Black",
+      quantity: 1,
+      specifications: {
+        caseSize: "46mm",
+        bandStyle: "Milanese Loop",
+        bandColor: "Natural",
+        tradeIn: "No",
+      },
+    },
+  ]);
+  assert.ok(specBlock.includes("[Configured Specs]"), "Configured specs block header emitted");
+  assert.ok(specBlock.includes("Case Size: 46mm"), "Case size preserved in order notes");
+  assert.ok(specBlock.includes("Band: Milanese Loop"), "Band style preserved in order notes");
+  assert.equal(specBlock.includes("Trade-In: No"), false, "Default Trade-In: No is omitted from summary");
+
+  const waUrl = decodeURIComponent(
+    whatsappMod.orderRequestWhatsAppUrl({
+      referenceNumber: "BSG-TEST-SPEC",
+      customer: {
+        fullName: "Kofi Boateng",
+        phone: "0240000000",
+        whatsapp: "0240000000",
+        fulfilmentType: "pickup",
+        preferredPaymentMethod: "Pay on Pickup",
+      },
+      items: [
+        {
+          productId: watchProd.id,
+          productSlug: watchProd.slug,
+          productName: watchProd.name,
+          productImage: "",
+          storage: "GPS",
+          colour: "Jet Black",
+          condition: "Brand New",
+          quantity: 1,
+          unitPrice: 7800,
+          lineTotal: 7800,
+        },
+      ],
+      subtotal: 7800,
+      deliveryFee: null,
+      total: 7800,
+      paymentStatus: "Unpaid",
+      status: "Pending",
+      adminNote: "",
+      createdAt: new Date().toISOString(),
+    })
+  );
+  assert.ok(waUrl.includes("Preferred payment: Pay on Pickup"), "WhatsApp order summary includes customer payment method");
+
+  // =========================================================================
+  // 4. Google Product Variants Structured Data (ProductGroup + hasVariant)
+  // =========================================================================
+  const multiVariantProduct = {
+    ...watchProd,
+    slug: "iphone-18-pro",
+    name: "iPhone 18 Pro",
+    colors: ["Deep Burgundy", "Space Black", "Natural Titanium"],
+    storage: ["256GB", "512GB"],
+    variants: [
+      {
+        id: "v1",
+        productId: "p1",
+        title: "256GB",
+        sku: "IP18P-256",
+        storage: "256GB",
+        condition: "Brand New",
+        price: 18500,
+        stockStatus: "In Stock",
+        stockQuantity: 4,
+        available: true,
+        position: 1,
+      },
+      {
+        id: "v2",
+        productId: "p1",
+        title: "512GB",
+        sku: "IP18P-512",
+        storage: "512GB",
+        condition: "Brand New",
+        price: 21500,
+        stockStatus: "In Stock",
+        stockQuantity: 2,
+        available: true,
+        position: 2,
+      },
+    ],
+  };
+
+  const groupSchema = structuredDataMod.buildProductVariantsJsonLd(multiVariantProduct, {
+    canonicalPath: "/shop/buy-iphone/iphone-18-pro",
+    resolveImageForColor: (col) => `/products/colors/iphone-18-pro/${String(col || "").toLowerCase().replace(/\s+/g, "-")}.jpg`,
+  });
+  assert.equal(groupSchema["@type"], "ProductGroup", "Multi-variant product emits ProductGroup schema");
+  assert.equal(groupSchema.productGroupID, "iphone-18-pro");
+  assert.deepEqual(groupSchema.variesBy, ["https://schema.org/color", "https://schema.org/size"]);
+  assert.equal(groupSchema.hasVariant.length, 6, "3 colours × 2 storages emits 6 Product variants");
+  assert.equal(groupSchema.hasVariant[0].offers.priceCurrency, "GHS");
+  assert.equal(groupSchema.hasVariant[0].offers.price, 18500);
+  assert.ok(groupSchema.hasVariant[0].offers.url.includes("color=Deep%20Burgundy"), "Variant offer URL links exact colour");
+
+  const singleSchema = structuredDataMod.buildProductVariantsJsonLd(
+    { ...watchProd, colors: ["White"], storage: ["Standard"], variants: [] },
+    { canonicalPath: "/product/single-item" }
+  );
+  assert.equal(singleSchema["@type"], "Product", "Single-variant product emits Product schema");
+
+  const orgSchema = structuredDataMod.buildStoreOrganizationJsonLd();
+  assert.equal(orgSchema["@type"], "ElectronicsStore");
+  assert.equal(orgSchema.address.addressCountry, "GH");
+
+  console.log("Learn More, Colour System, Cart/Order Specs & Structured Data tests passed");
+}

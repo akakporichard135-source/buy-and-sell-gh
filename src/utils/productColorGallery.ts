@@ -643,6 +643,30 @@ const VERIFIED_COLOR_GALLERIES: Record<string, Record<string, ColorGalleryImage[
         ? [{ src: localCatalogueImageBySlug["apple-watch"], alt: "Apple Watch in Midnight", title: "Studio View" }]
         : []),
     ],
+    silver: [
+      { src: "/products/colors/watch-s10/silver-studio.jpg", alt: "Apple Watch in Silver finish", title: "Silver Studio View" },
+    ],
+    gold: [
+      { src: "/products/colors/watch-s10/gold-studio.jpg", alt: "Apple Watch in Gold finish", title: "Gold Studio View" },
+    ],
+    graphite: [
+      { src: "/products/colors/watch-s10/slate-studio.jpg", alt: "Apple Watch in Graphite finish", title: "Graphite Studio View" },
+    ],
+    titanium: [
+      { src: "/products/colors/watch-s10/natural-studio.jpg", alt: "Apple Watch in Titanium finish", title: "Titanium Studio View" },
+    ],
+    "space-black": [
+      { src: "/products/colors/watch-s10/jet-black-studio.jpg", alt: "Apple Watch in Space Black finish", title: "Space Black Studio View" },
+    ],
+    blue: [
+      { src: "/products/colors/watch-s7/blue-studio.jpg", alt: "Apple Watch in Abyss Blue finish", title: "Blue Studio View" },
+    ],
+    red: [
+      { src: "/products/colors/watch-s7/red-studio.jpg", alt: "Apple Watch in (PRODUCT)RED finish", title: "(PRODUCT)RED Studio View" },
+    ],
+    "product-red": [
+      { src: "/products/colors/watch-s7/red-studio.jpg", alt: "Apple Watch in (PRODUCT)RED finish", title: "(PRODUCT)RED Studio View" },
+    ],
   },
 
   // ===========================================================================
@@ -677,6 +701,18 @@ const VERIFIED_COLOR_GALLERIES: Record<string, Record<string, ColorGalleryImage[
       ...(localCatalogueImageBySlug["airpods-max-lightning"]
         ? [{ src: localCatalogueImageBySlug["airpods-max-lightning"], alt: "AirPods Max (Lightning) in Silver", title: "Studio View" }]
         : []),
+    ],
+    green: [
+      { src: "/products/colors/airpods-max/green-studio.jpg", alt: "AirPods Max (Lightning) in Green", title: "Green Studio View" },
+    ],
+    "sky-blue": [
+      { src: "/products/colors/airpods-max/sky-blue-studio.jpg", alt: "AirPods Max (Lightning) in Sky Blue", title: "Sky Blue Studio View" },
+    ],
+    "space-gray": [
+      { src: "/products/colors/airpods-max/space-gray-studio.jpg", alt: "AirPods Max (Lightning) in Space Gray", title: "Space Gray Studio View" },
+    ],
+    pink: [
+      { src: "/products/colors/airpods-max/pink-studio.jpg", alt: "AirPods Max (Lightning) in Pink", title: "Pink Studio View" },
     ],
   },
 
@@ -1290,7 +1326,7 @@ export function resolveVerifiedStaticColorFamily(slug: string, screenSize?: stri
   if (s === "apple-watch-series-11" || s.includes("series-11")) return "apple-watch-series-11";
   if (s === "apple-watch-series-10" || s.includes("series-10")) return "apple-watch-series-10";
   if (s === "apple-watch-se-3" || s.includes("se-3")) return "apple-watch-se-3";
-  if (s === "apple-watch-se-2" || s === "apple-watch") return "apple-watch-se-2";
+  if (s === "apple-watch-se-2" || s.startsWith("apple-watch-se-2") || s === "apple-watch") return "apple-watch-se-2";
   if (s === "apple-watch-series-7" || s === "apple-watch-series-8" || s === "apple-watch-series-9") {
     return "apple-watch-series-7-8-9";
   }

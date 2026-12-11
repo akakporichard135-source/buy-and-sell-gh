@@ -87,6 +87,7 @@ export const orderRequestWhatsAppUrl = (order: OrderRequestPayload) => {
       order.promotionSnapshot?.title ? `Promotion: ${order.promotionSnapshot.title}` : "",
       order.discountAmount && order.discountAmount > 0 ? `Promotional discount: -${formatGhs(order.discountAmount)}` : "",
       `Order total: ${formatGhs(order.total)}`,
+      order.customer.preferredPaymentMethod ? `Preferred payment: ${order.customer.preferredPaymentMethod}` : "",
       `Delivery method: ${order.customer.fulfilmentType === "delivery" ? "Delivery" : "Store Pickup"}`,
       `Location: ${location || "To confirm"}`,
       order.customer.additionalNote ? `Additional note: ${order.customer.additionalNote}` : "Additional note: None",

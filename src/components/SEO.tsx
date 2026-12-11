@@ -5,9 +5,19 @@ interface SEOProps {
   title: string;
   description: string;
   image?: string;
+  type?: "website" | "product" | "article";
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
-export function SEO({ title, description, image = "/products/story/iphone-18-pro-clean-frame.webp" }: SEOProps) {
+export function SEO({
+  title,
+  description,
+  image = "/products/story/iphone-18-pro-clean-frame.webp",
+  type = "website",
+  jsonLd,
+}: SEOProps) {
+  const serializedJsonLd = jsonLd ? JSON.stringify(jsonLd) : "";
+
   useEffect(() => {
     const fullTitle = title.includes("Buy & Sell GH") ? title : `${title} | Buy & Sell GH`;
     const canonicalUrl = new URL(window.location.pathname, `${business.siteUrl}/`).href;
@@ -16,7 +26,7 @@ export function SEO({ title, description, image = "/products/story/iphone-18-pro
     setMeta("name", "description", description);
     setMeta("property", "og:title", fullTitle);
     setMeta("property", "og:description", description);
-    setMeta("property", "og:type", "website");
+    setMeta("property", "og:type", type);
     setMeta("property", "og:url", canonicalUrl);
     setMeta("property", "og:image", socialImageUrl);
     setMeta("name", "twitter:card", "summary_large_image");
@@ -32,7 +42,32 @@ export function SEO({ title, description, image = "/products/story/iphone-18-pro
       document.head.appendChild(canonical);
     }
     canonical.href = canonicalUrl;
-  }, [title, description, image]);
+
+    const existingScripts = document.querySelectorAll('script[data-seo-jsonld="true"]');
+    existingScripts.forEach((node) => node.remove());
+
+    if (serializedJsonLd) {
+      try {
+        const parsed = JSON.parse(serializedJsonLd) as
+          | Record<string, unknown>
+          | Array<Record<string, unknown>>;
+        const entries = Array.isArray(parsed) ? parsed : [parsed];
+        entries.forEach((entry) => {
+          const script = document.createElement("script");
+          script.type = "application/ld+json";
+          script.setAttribute("data-seo-jsonld", "true");
+          script.textContent = JSON.stringify(entry);
+          document.head.appendChild(script);
+        });
+      } catch {
+        // Ignore malformed structured data
+      }
+    }
+
+    return () => {
+      document.querySelectorAll('script[data-seo-jsonld="true"]').forEach((node) => node.remove());
+    };
+  }, [title, description, image, type, serializedJsonLd]);
 
   return null;
 }

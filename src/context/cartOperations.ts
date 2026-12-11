@@ -11,8 +11,37 @@ export const getItemEffectivePrice = (item: CartItem): number => {
   return item.product.price;
 };
 
-export const cartItemKey = (item: CartItem): string =>
-  JSON.stringify([item.product.id, item.storage, item.color, item.variantId ?? ""]);
+const OPTION_KEY_FIELDS = [
+  "screenSize",
+  "caseSize",
+  "chip",
+  "memory",
+  "connectivity",
+  "bandStyle",
+  "bandColor",
+  "bandSize",
+  "tradeIn",
+] as const;
+
+export function buildCartOptionsSignature(options?: Record<string, string>): string {
+  if (!options) return "";
+  const parts: string[] = [];
+  for (const field of OPTION_KEY_FIELDS) {
+    const raw = options[field];
+    if (!raw || !raw.trim()) continue;
+    const normalized = raw.trim().toLowerCase();
+    if (field === "tradeIn" && (normalized === "no" || normalized === "false")) continue;
+    parts.push(`${field}=${normalized}`);
+  }
+  return parts.join("|");
+}
+
+export const cartItemKey = (item: CartItem): string => {
+  const optSig = buildCartOptionsSignature(item.options);
+  return optSig
+    ? JSON.stringify([item.product.id, item.storage, item.color, item.variantId ?? "", optSig])
+    : JSON.stringify([item.product.id, item.storage, item.color, item.variantId ?? ""]);
+};
 
 export const isCartItem = (item: unknown): item is CartItem => {
   if (!item || typeof item !== "object") return false;
@@ -76,12 +105,14 @@ export const addCartItem = (
     ? Math.min(product.stockQuantity, matchedVariant?.stockQuantity ?? product.stockQuantity)
     : (matchedVariant?.stockQuantity ?? product.stockQuantity);
 
+  const nextOptSig = buildCartOptionsSignature(options);
   const existing = items.find(
     (item) =>
       item.product.id === product.id &&
       item.storage === storage &&
       item.color === color &&
-      (item.variantId ?? "") === (variantId ?? "")
+      (item.variantId ?? "") === (variantId ?? "") &&
+      buildCartOptionsSignature(item.options) === nextOptSig
   );
 
   if (existing) {
@@ -141,17 +172,18 @@ export const removeCartItem = (
   productId: string,
   storage: string,
   color: string,
-  variantId?: string
+  variantId?: string,
+  itemKey?: string
 ): CartItem[] =>
-  items.filter(
-    (item) =>
-      !(
-        item.product.id === productId &&
-        item.storage === storage &&
-        item.color === color &&
-        (variantId === undefined || item.variantId === variantId)
-      )
-  );
+  items.filter((item) => {
+    if (itemKey) return cartItemKey(item) !== itemKey;
+    return !(
+      item.product.id === productId &&
+      item.storage === storage &&
+      item.color === color &&
+      (variantId === undefined || item.variantId === variantId)
+    );
+  });
 
 export const clampCartQuantity = (quantity: number) =>
   Number.isFinite(quantity) ? Math.max(1, Math.floor(quantity)) : 1;
@@ -162,20 +194,22 @@ export const updateCartQuantity = (
   storage: string,
   color: string,
   quantity: number,
-  variantId?: string
+  variantId?: string,
+  itemKey?: string
 ): CartItem[] =>
   items.map((item) => {
-    const matches =
-      item.product.id === productId &&
-      item.storage === storage &&
-      item.color === color &&
-      (variantId === undefined || item.variantId === variantId);
+    const matches = itemKey
+      ? cartItemKey(item) === itemKey
+      : item.product.id === productId &&
+        item.storage === storage &&
+        item.color === color &&
+        (variantId === undefined || item.variantId === variantId);
 
     if (!matches) return item;
     const maxStock = item.product.stockQuantity > 0 && (item.variantStockQuantity ?? 0) > 0
       ? Math.min(item.product.stockQuantity, item.variantStockQuantity ?? item.product.stockQuantity)
       : (item.variantStockQuantity ?? item.product.stockQuantity);
-    return { ...item, quantity: Math.min(maxStock, clampCartQuantity(quantity)) };
+    return { ...item, quantity: Math.min(Math.max(1, maxStock), clampCartQuantity(quantity)) };
   });
 
 export const cartSubtotal = (items: CartItem[]): number =>

@@ -194,7 +194,8 @@ export function BagReview() {
                             item.storage,
                             item.color,
                             item.quantity - 1,
-                            item.variantId
+                            item.variantId,
+                            key
                           )
                         }
                       >
@@ -212,7 +213,8 @@ export function BagReview() {
                             item.storage,
                             item.color,
                             item.quantity + 1,
-                            item.variantId
+                            item.variantId,
+                            key
                           )
                         }
                       >
@@ -238,7 +240,7 @@ export function BagReview() {
                         type="button"
                         className="apple-bag-action-btn is-danger"
                         onClick={() =>
-                          removeItem(item.product.id, item.storage, item.color, item.variantId)
+                          removeItem(item.product.id, item.storage, item.color, item.variantId, key)
                         }
                       >
                         <Trash2 size={14} /> Remove
@@ -453,7 +455,8 @@ export function BagDrawer() {
                                   item.storage,
                                   item.color,
                                   item.quantity - 1,
-                                  item.variantId
+                                  item.variantId,
+                                  key
                                 )
                               }
                             >
@@ -471,7 +474,8 @@ export function BagDrawer() {
                                   item.storage,
                                   item.color,
                                   item.quantity + 1,
-                                  item.variantId
+                                  item.variantId,
+                                  key
                                 )
                               }
                             >
@@ -497,7 +501,13 @@ export function BagDrawer() {
                               type="button"
                               className="apple-bag-action-btn is-danger"
                               onClick={() =>
-                                removeItem(item.product.id, item.storage, item.color, item.variantId)
+                                removeItem(
+                                  item.product.id,
+                                  item.storage,
+                                  item.color,
+                                  item.variantId,
+                                  key
+                                )
                               }
                             >
                               <Trash2 size={13} /> Remove

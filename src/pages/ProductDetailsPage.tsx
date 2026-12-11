@@ -16,11 +16,12 @@ import { getMacbookGeneration, getProductBadges, productBadgeClass } from "../ut
 import { preloadProductImages } from "../utils/productColorImages";
 import { resolveColorGallery } from "../utils/productColorGallery";
 import { resolveColorOptions } from "../utils/productColors";
-import { getSelectableStorageOptions } from "../utils/variantSelection";
+import { getSelectableStorageOptions, normalizeSpecToken } from "../utils/variantSelection";
 import { hasOwnerUploadedProductImages, resolveProductGallery, resolveProductImage } from "../utils/productImages";
+import { buildProductVariantsJsonLd } from "../utils/structuredData";
 import { productWhatsAppUrl } from "../utils/whatsapp";
 import { SwipeableProductGallery } from "../components/buy/SwipeableProductGallery";
-import { BuyColorSwatches } from "../components/buy/BuyPrimitives";
+import { BuyColorSwatches, useBuyEntrySelection } from "../components/buy/BuyPrimitives";
 import { getPublishedBuyGallerySync, useBuyGallery } from "../cms/buyGalleryRepository";
 
 const RECENTLY_VIEWED_KEY = "buyandsell-gh-recently-viewed";
@@ -50,6 +51,7 @@ export function ProductDetailsPage() {
   const product = getProductBySlug(slug ?? "");
   const { addItem } = useCart();
   const { setQuantity: setBuyQuantity, openBag } = useBuyJourney();
+  const { storage: entryStorage, color: entryColor } = useBuyEntrySelection();
 
   const selectableStorageOptions = useMemo(() => getSelectableStorageOptions(product), [product]);
   const colorOptions = useMemo(() => resolveColorOptions(product?.colors ?? []), [product?.colors]);
@@ -113,8 +115,14 @@ export function ProductDetailsPage() {
   useEffect(() => {
     if (product) {
       const nextStorages = getSelectableStorageOptions(product);
-      setStorage(nextStorages[0] ?? "");
-      setColor(product.colors[0] ?? "");
+      const matchedStorage =
+        entryStorage &&
+        nextStorages.find((s) => normalizeSpecToken(s) === normalizeSpecToken(entryStorage));
+      const matchedColor =
+        entryColor &&
+        (product.colors ?? []).find((c) => normalizeSpecToken(c) === normalizeSpecToken(entryColor));
+      setStorage(matchedStorage ?? nextStorages[0] ?? "");
+      setColor(matchedColor ?? product.defaultColor ?? product.colors[0] ?? "");
       setQuantity(1);
       setActiveImage(0);
       setVariantError("");
@@ -132,7 +140,7 @@ export function ProductDetailsPage() {
       const next = [product.slug, ...saved.filter((item) => item !== product.slug)].slice(0, 8);
       localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(next));
     }
-  }, [product?.id]);
+  }, [product?.id, entryColor, entryStorage]);
 
   // Reset active thumbnail to 0 whenever selected colour changes
   useEffect(() => {
@@ -304,25 +312,30 @@ export function ProductDetailsPage() {
   };
 
   const maxStepperStock = Math.max(1, configured.effectiveStock || product.stockQuantity);
+  const productJsonLd = useMemo(() => {
+    const published = getPublishedBuyGallerySync(product.slug);
+    return buildProductVariantsJsonLd(product, {
+      canonicalPath: `/product/${product.slug}`,
+      resolveImageForColor: (col) =>
+        resolveColorGallery({
+          product,
+          slug: product.slug,
+          selectedColor: col,
+          publishedGallery: published,
+          fallbackImages: baseGallery,
+        }).mainImage?.src,
+    });
+  }, [product, baseGallery]);
 
   return (
     <>
-      <SEO title={product.name} description={`${product.name} at Buy & Sell GH with price, storage, colour, condition, delivery and WhatsApp enquiry details.`} />
-      <script type="application/ld+json">
-        {JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "Product",
-          name: product.name,
-          image: gallery.map((image) => image.src),
-          brand: { "@type": "Brand", name: product.brand },
-          ...(isPriceOnRequest ? {} : { offers: {
-            "@type": "Offer",
-            priceCurrency: "GHS",
-            price: configured.price || product.price,
-            availability: isSoldOut ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
-          } }),
-        })}
-      </script>
+      <SEO
+        title={product.name}
+        description={`${product.name} at Buy & Sell GH with price, storage, colour, condition, delivery and WhatsApp enquiry details.`}
+        image={selectedColorImage}
+        type="product"
+        jsonLd={productJsonLd}
+      />
       <section
         className="section product-detail-layout"
         style={{
@@ -336,7 +349,7 @@ export function ProductDetailsPage() {
             activeIndex={activeImage}
             onSelectIndex={setActiveImage}
             productName={product.name}
-            showThumbnails={false}
+            showThumbnails={true}
             activeColorKey={colorVariantId}
             activeColorLabel={color || undefined}
           />

@@ -26,6 +26,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import { useAdaptiveOverlayCardContrast } from "./storeCardContrast";
 
 function normalizeSlugToken(slug: string): string {
   return slug.replace(/-inch-/g, "-").trim().toLowerCase();
@@ -59,6 +60,199 @@ function resolveCatalogProductForCard(
   }
 
   return undefined;
+}
+
+function StoreLatestVibrantCard({
+  card,
+  index,
+  products,
+  isMobile,
+}: {
+  card: MainStorePromoCard;
+  index: number;
+  products: Product[];
+  isMobile: boolean;
+}) {
+  const product = resolveCatalogProductForCard(card, products);
+  const catalogImg = product ? resolveCatalogueProductImage(product) : null;
+  const imageSrc = card.image?.trim() || catalogImg?.src || "";
+  const imageAlt = card.alt || catalogImg?.alt || card.name;
+  const configuredTheme = card.theme || "light";
+
+  const action = product ? getPublicPurchaseAction(product) : undefined;
+  const isPreOrderDestination = Boolean(card.actionPath?.startsWith("/pre-order"));
+
+  let actionLabel = card.actionLabel || "Buy";
+  let actionPath = card.actionPath;
+  if (action === "buy" && product) {
+    actionLabel = "Buy";
+    if (!actionPath || isPreOrderDestination) {
+      actionPath = productBuyPath(getProductFamily(product), product.slug);
+    }
+  } else if (action === "enquire") {
+    actionLabel = "Enquire";
+    actionPath = whatsappUrl(
+      `Hello Buy & Sell GH, I would like to enquire about ${product?.name || card.name}. Please confirm availability and pricing.`
+    );
+  } else if (isPreOrderDestination) {
+    actionLabel = card.actionLabel || "Pre-order";
+  } else if (product) {
+    actionLabel = "View Pricing";
+    actionPath = actionPath || productBuyPath(getProductFamily(product), product.slug);
+  }
+
+  const learnMorePath =
+    card.learnMorePath ||
+    (product ? productStoryPath(getProductFamily(product), product.slug) : actionPath || "/store");
+
+  let priceText = "";
+  let previousPriceText: string | undefined;
+  if (product) {
+    const pd = getCardPriceDisplay(product);
+    priceText = pd.isEnquiry
+      ? isPreOrderDestination
+        ? "Pre-order · Price on enquiry"
+        : "Price on enquiry"
+      : pd.current;
+    previousPriceText = pd.previous;
+  } else if (isPreOrderDestination) {
+    priceText = "Pre-order · Price on enquiry";
+  }
+
+  const isExternalAction = Boolean(actionPath && /^https?:\/\//i.test(actionPath));
+  const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
+  const resolvedCardImgSrc = resolveEffectiveImageUrl(imageSrc, card.imagePresentation);
+  const contrast = useAdaptiveOverlayCardContrast({
+    imageUrl: resolvedCardImgSrc,
+    configuredTheme,
+    backgroundColor: card.backgroundColor,
+    objectFit: card.imagePresentation?.objectFit || "cover",
+    objectPosition: "center bottom",
+    cardAspect: 400 / 500,
+  });
+  const theme = contrast.effectiveTheme;
+  const cardSectionBg = card.backgroundColor || (theme === "dark" ? "#0b0b0d" : "#ffffff");
+  const imgFrameStyle = resolveImageFrameStyle(card.imagePresentation, {
+    isMobile,
+    clearContainerTintOnInherit: true,
+  });
+
+  return (
+    <article
+      className={`store-vibrant-card is-${theme}`}
+      style={cardStyle}
+      data-product-slug={product?.slug || card.id}
+      data-contrast-theme={theme}
+      data-contrast-reason={contrast.reason}
+    >
+      {resolvedCardImgSrc &&
+        (imgFrameStyle ? (
+          <div
+            className="store-vibrant-card-bg overflow-hidden"
+            data-image-frame-bg="custom"
+            style={imgFrameStyle}
+          >
+            <img
+              src={resolvedCardImgSrc}
+              alt={imageAlt}
+              loading="eager"
+              decoding="async"
+              fetchPriority={index < 3 ? "high" : "auto"}
+              className="w-full h-full max-w-full max-h-full"
+              style={resolveImagePresentationStyle(card.imagePresentation, {
+                isMobile,
+                defaultFit: "cover",
+                sectionBackground: cardSectionBg,
+              })}
+            />
+          </div>
+        ) : (
+          <img
+            src={resolvedCardImgSrc}
+            alt={imageAlt}
+            loading="eager"
+            decoding="async"
+            fetchPriority={index < 3 ? "high" : "auto"}
+            className="store-vibrant-card-bg"
+            style={resolveImagePresentationStyle(card.imagePresentation, {
+              isMobile,
+              defaultFit: "cover",
+              sectionBackground: cardSectionBg,
+            })}
+          />
+        ))}
+
+      {contrast.scrimCss && (
+        <div
+          className={`store-card-readability-scrim is-${contrast.scrimStrength}`}
+          style={{ background: contrast.scrimCss }}
+          aria-hidden="true"
+        />
+      )}
+
+      <Link
+        to={learnMorePath}
+        className="store-vibrant-card-overlay-link"
+        aria-label={`Explore ${card.name}`}
+      />
+
+      <div className="store-vibrant-card-copy">
+        {card.eyebrow && <p className="store-vibrant-card-eyebrow">{card.eyebrow}</p>}
+        <h3 className="store-vibrant-card-title">{card.name}</h3>
+        {card.statement && <p className="store-vibrant-card-statement">{card.statement}</p>}
+        {priceText && (
+          <p className="store-vibrant-card-price">
+            <span>From {priceText.replace(/^From\s+/i, "")}</span>
+            {previousPriceText && (
+              <span className="store-vibrant-card-price-old">{previousPriceText}</span>
+            )}
+          </p>
+        )}
+      </div>
+
+      <div className="store-vibrant-card-footer">
+        {isExternalAction ? (
+          <a
+            href={actionPath}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="store-vibrant-buy-pill"
+            aria-label={`${actionLabel} ${card.name}`}
+          >
+            {actionLabel}
+          </a>
+        ) : (
+          <Link
+            to={actionPath || learnMorePath}
+            className="store-vibrant-buy-pill"
+            aria-label={`${actionLabel} ${card.name}`}
+          >
+            {actionLabel}
+          </Link>
+        )}
+
+        {isExternalAction ? (
+          <a
+            href={actionPath}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="store-tile-circle-cta is-inline"
+            aria-label={`Go to ${card.name}`}
+          >
+            <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
+          </a>
+        ) : (
+          <Link
+            to={actionPath || learnMorePath}
+            className="store-tile-circle-cta is-inline"
+            aria-label={`Go to ${card.name}`}
+          >
+            <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+    </article>
+  );
 }
 
 /**
@@ -111,167 +305,15 @@ export function StoreLatestCarousel({
         trackClassName="store-latest-track"
         headerRight={headerRight}
       >
-        {cards.map((card, index) => {
-          const product = resolveCatalogProductForCard(card, products);
-          const catalogImg = product ? resolveCatalogueProductImage(product) : null;
-          const imageSrc = card.image?.trim() || catalogImg?.src || "";
-          const imageAlt = card.alt || catalogImg?.alt || card.name;
-          const theme = card.theme || "light";
-
-          const action = product ? getPublicPurchaseAction(product) : undefined;
-          const isPreOrderDestination = Boolean(card.actionPath?.startsWith("/pre-order"));
-
-          let actionLabel = card.actionLabel || "Buy";
-          let actionPath = card.actionPath;
-          if (action === "buy" && product) {
-            actionLabel = "Buy";
-            if (!actionPath || isPreOrderDestination) {
-              actionPath = productBuyPath(getProductFamily(product), product.slug);
-            }
-          } else if (action === "enquire") {
-            actionLabel = "Enquire";
-            actionPath = whatsappUrl(
-              `Hello Buy & Sell GH, I would like to enquire about ${product?.name || card.name}. Please confirm availability and pricing.`
-            );
-          } else if (isPreOrderDestination) {
-            actionLabel = card.actionLabel || "Pre-order";
-          } else if (product) {
-            actionLabel = "View Pricing";
-            actionPath = actionPath || productBuyPath(getProductFamily(product), product.slug);
-          }
-
-          const learnMorePath =
-            card.learnMorePath ||
-            (product ? productStoryPath(getProductFamily(product), product.slug) : actionPath || "/store");
-
-          let priceText = "";
-          let previousPriceText: string | undefined;
-          if (product) {
-            const pd = getCardPriceDisplay(product);
-            priceText = pd.isEnquiry
-              ? isPreOrderDestination
-                ? "Pre-order · Price on enquiry"
-                : "Price on enquiry"
-              : pd.current;
-            previousPriceText = pd.previous;
-          } else if (isPreOrderDestination) {
-            priceText = "Pre-order · Price on enquiry";
-          }
-
-          const isExternalAction = Boolean(actionPath && /^https?:\/\//i.test(actionPath));
-          const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
-          const cardSectionBg = card.backgroundColor || (theme === "dark" ? "#0b0b0d" : "#ffffff");
-          const resolvedCardImgSrc = resolveEffectiveImageUrl(imageSrc, card.imagePresentation);
-          const imgFrameStyle = resolveImageFrameStyle(card.imagePresentation, { isMobile });
-
-          return (
-            <article
-              key={card.id}
-              className={`store-vibrant-card is-${theme}`}
-              style={cardStyle}
-              data-product-slug={product?.slug || card.id}
-            >
-              {resolvedCardImgSrc &&
-                (imgFrameStyle ? (
-                  <div
-                    className="store-vibrant-card-bg overflow-hidden"
-                    data-image-frame-bg="custom"
-                    style={imgFrameStyle}
-                  >
-                    <img
-                      src={resolvedCardImgSrc}
-                      alt={imageAlt}
-                      loading="eager"
-                      decoding="async"
-                      fetchPriority={index < 3 ? "high" : "auto"}
-                      className="w-full h-full max-w-full max-h-full"
-                      style={resolveImagePresentationStyle(card.imagePresentation, {
-                        isMobile,
-                        defaultFit: "cover",
-                        sectionBackground: cardSectionBg,
-                      })}
-                    />
-                  </div>
-                ) : (
-                  <img
-                    src={resolvedCardImgSrc}
-                    alt={imageAlt}
-                    loading="eager"
-                    decoding="async"
-                    fetchPriority={index < 3 ? "high" : "auto"}
-                    className="store-vibrant-card-bg"
-                    style={resolveImagePresentationStyle(card.imagePresentation, {
-                      isMobile,
-                      defaultFit: "cover",
-                      sectionBackground: cardSectionBg,
-                    })}
-                  />
-                ))}
-
-              <Link
-                to={learnMorePath}
-                className="store-vibrant-card-overlay-link"
-                aria-label={`Explore ${card.name}`}
-              />
-
-              <div className="store-vibrant-card-copy">
-                {card.eyebrow && <p className="store-vibrant-card-eyebrow">{card.eyebrow}</p>}
-                <h3 className="store-vibrant-card-title">{card.name}</h3>
-                {card.statement && <p className="store-vibrant-card-statement">{card.statement}</p>}
-                {priceText && (
-                  <p className="store-vibrant-card-price">
-                    <span>From {priceText.replace(/^From\s+/i, "")}</span>
-                    {previousPriceText && (
-                      <span className="store-vibrant-card-price-old">{previousPriceText}</span>
-                    )}
-                  </p>
-                )}
-              </div>
-
-              <div className="store-vibrant-card-footer">
-                {isExternalAction ? (
-                  <a
-                    href={actionPath}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="store-vibrant-buy-pill"
-                    aria-label={`${actionLabel} ${card.name}`}
-                  >
-                    {actionLabel}
-                  </a>
-                ) : (
-                  <Link
-                    to={actionPath || learnMorePath}
-                    className="store-vibrant-buy-pill"
-                    aria-label={`${actionLabel} ${card.name}`}
-                  >
-                    {actionLabel}
-                  </Link>
-                )}
-
-                {isExternalAction ? (
-                  <a
-                    href={actionPath}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="store-tile-circle-cta is-inline"
-                    aria-label={`Go to ${card.name}`}
-                  >
-                    <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
-                  </a>
-                ) : (
-                  <Link
-                    to={actionPath || learnMorePath}
-                    className="store-tile-circle-cta is-inline"
-                    aria-label={`Go to ${card.name}`}
-                  >
-                    <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
-                  </Link>
-                )}
-              </div>
-            </article>
-          );
-        })}
+        {cards.map((card, index) => (
+          <StoreLatestVibrantCard
+            key={card.id}
+            card={card}
+            index={index}
+            products={products}
+            isMobile={isMobile}
+          />
+        ))}
       </StoreCarousel>
     </section>
   );

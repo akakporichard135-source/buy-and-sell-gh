@@ -18,6 +18,7 @@ import { testCompletePromotionsAdminAndTiers } from "./test-complete-promotions-
 import { testProductDraftAndPublishWorkflow } from "./test-product-draft-and-publish-workflow.mjs";
 import { testOthersMarketplace } from "./test-others-marketplace.mjs";
 import { testImageBackgroundMatching } from "./test-image-background-matching.mjs";
+import { testLearnMoreAndColourSystem } from "./test-learn-more-and-colour-system.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -928,10 +929,10 @@ try {
   const buyPrimitivesSrc = await readFile(path.join(projectRoot, "src/components/buy/BuyPrimitives.tsx"), "utf8");
   const deviceCfgSrc = await readFile(path.join(projectRoot, "src/components/buy/AppleDeviceConfigurator.tsx"), "utf8");
   const pdpSrc = await readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8");
-  assert.match(swipeGallerySrc, /showThumbnails\s*=\s*false/, "SwipeableProductGallery hides thumbnail row by default");
-  assert.match(buyPrimitivesSrc, /showThumbnails\s*=\s*false/, "BuyLayout hides thumbnail row by default");
-  assert.match(deviceCfgSrc, /showThumbnails=\{false\}/, "AppleDeviceConfigurator hides thumbnail row underneath main product image");
-  assert.match(pdpSrc, /showThumbnails=\{false\}/, "ProductDetailsPage hides thumbnail row underneath main product image");
+  assert.match(swipeGallerySrc, /showThumbnails\s*=\s*false/, "SwipeableProductGallery defaults showThumbnails safely to false unless opted in");
+  assert.match(buyPrimitivesSrc, /showThumbnails\s*=\s*true/, "BuyLayout displays selectable colour-synced thumbnails when multiple images exist");
+  assert.match(deviceCfgSrc, /showThumbnails=\{true\}/, "AppleDeviceConfigurator displays selectable colour-synced thumbnails");
+  assert.match(pdpSrc, /showThumbnails=\{true\}/, "ProductDetailsPage displays selectable colour-synced thumbnails");
 
   for (const [relPath, forbiddenClass] of [
     ["src/components/shop/AppleShopExperience.tsx", "bsg-shop-swatch-dot"],
@@ -1609,6 +1610,7 @@ try {
   await testProductDraftAndPublishWorkflow();
   await testOthersMarketplace();
   await testImageBackgroundMatching(projectRoot, bundle, outdir);
+  await testLearnMoreAndColourSystem(projectRoot, bundle, outdir);
 
   console.log("All tests passed");
 } finally {

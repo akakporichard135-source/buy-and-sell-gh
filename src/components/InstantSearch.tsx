@@ -91,7 +91,16 @@ export function InstantSearch({ open, onClose }: { open: boolean; onClose: () =>
                   <span>
                     <b className={`instant-search-scope instant-search-scope-${resultType.toLowerCase()}`}>{resultType}</b>
                     <strong>{product.name}</strong>
-                    <small>{product.brand} | {product.condition} | {product.storage.join(", ")} | {getCardPriceDisplay(product).current}</small>
+                    <small>
+                      {[
+                        product.brand,
+                        product.condition,
+                        product.storage.filter(Boolean).join(", "),
+                        getCardPriceDisplay(product).current,
+                      ]
+                        .filter(Boolean)
+                        .join(" | ")}
+                    </small>
                   </span>
                   <em className={productBadgeClass(stockLabel)}>{stockLabel}</em>
                 </Link>

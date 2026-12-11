@@ -49,7 +49,9 @@ import {
 } from "../../catalog/productCatalog";
 import { getBrandOptions } from "../../catalog/storefrontTaxonomy";
 import { getBuyConfigurationError, getProductPurchaseAction, withProductPurchaseAction, type ProductPurchaseAction } from "../../catalog/productPurchaseAction";
-import { getProductSectionFallback, uploadProductImage, upsertProductVariants } from "../../catalog/supabaseProductRepository";
+import { deleteProductVariant, getProductSectionFallback, uploadProductImage, upsertProductVariants } from "../../catalog/supabaseProductRepository";
+import { getPublishedBuyGallerySync } from "../../cms/buyGalleryRepository";
+import { resolveColorGallery } from "../../utils/productColorGallery";
 import {
   buildIsolatedCounterpartDraft,
   findConditionCounterpart,
@@ -1816,6 +1818,12 @@ function ProductForm({
   const [newVariantStorage, setNewVariantStorage] = useState("");
   const [newVariantPrice, setNewVariantPrice] = useState("");
   const [newVariantQuantity, setNewVariantQuantity] = useState("");
+  const [newVariantChip, setNewVariantChip] = useState("");
+  const [newVariantMemory, setNewVariantMemory] = useState("");
+  const [newVariantScreenSize, setNewVariantScreenSize] = useState("");
+  const [newVariantConnectivity, setNewVariantConnectivity] = useState("");
+  const [newVariantFinish, setNewVariantFinish] = useState("");
+  const [newVariantSku, setNewVariantSku] = useState("");
   const [addingVariant, setAddingVariant] = useState(false);
   const [variantError, setVariantError] = useState("");
   const existingProduct = products.find((p) => p.id === form.id);
@@ -1823,25 +1831,66 @@ function ProductForm({
 
   const addStorageVariant = async () => {
     const storage = newVariantStorage.trim();
+    const chip = newVariantChip.trim() || undefined;
+    const memory = newVariantMemory.trim() || undefined;
+    const screenSize = newVariantScreenSize.trim() || undefined;
+    const connectivity = newVariantConnectivity.trim() || undefined;
+    const finish = newVariantFinish.trim() || undefined;
+    const sku = newVariantSku.trim() || undefined;
     const price = Number(newVariantPrice);
     const quantity = Number(newVariantQuantity);
     if (!existingProduct) return setVariantError("Save this product before adding variants.");
-    if (!storage || !textToList(form.storage).includes(storage)) return setVariantError("Select a listed storage option.");
-    if (existingVariants.some((variant) => variant.storage?.toLowerCase() === storage.toLowerCase())) return setVariantError("This storage option already has a variant.");
+    if (!storage && !chip && !memory && !screenSize && !connectivity && !finish) {
+      return setVariantError("Select a storage tier or specify at least one configuration option.");
+    }
+    const specKey = [storage, chip, memory, screenSize, connectivity, finish]
+      .map((s) => (s || "").toLowerCase())
+      .join("|");
+    if (
+      existingVariants.some(
+        (variant) =>
+          [variant.storage, variant.chip, variant.memory, variant.screenSize, variant.connectivity, variant.finish]
+            .map((s) => (s || "").toLowerCase())
+            .join("|") === specKey
+      )
+    ) {
+      return setVariantError("A variant with this exact specification already exists.");
+    }
     if (!Number.isFinite(price) || price <= 0 || !Number.isInteger(quantity) || quantity < 0) return setVariantError("Enter a confirmed price and a whole-number stock quantity.");
     setAddingVariant(true);
     setVariantError("");
     try {
+      const labelParts = [screenSize, chip, memory, storage, connectivity, finish].filter(Boolean);
       await upsertProductVariants([{
-        id: crypto.randomUUID(), productId: existingProduct.id, title: `${existingProduct.name} ${storage}`,
-        storage, condition: form.condition, price, previousPrice: null, isSale: false,
-        stockStatus: quantity > 0 ? "In Stock" : "Out of Stock", stockQuantity: quantity,
-        available: quantity > 0, position: existingVariants.length + 1,
+        id: crypto.randomUUID(),
+        productId: existingProduct.id,
+        title: `${existingProduct.name} ${labelParts.join(" ")}`.trim(),
+        sku,
+        storage: storage || undefined,
+        chip,
+        memory,
+        screenSize,
+        connectivity,
+        finish,
+        condition: form.condition,
+        price,
+        previousPrice: null,
+        isSale: false,
+        stockStatus: quantity > 0 ? "In Stock" : "Out of Stock",
+        stockQuantity: quantity,
+        available: quantity > 0,
+        position: existingVariants.length + 1,
       }]);
       await refreshProducts();
       setNewVariantStorage("");
       setNewVariantPrice("");
       setNewVariantQuantity("");
+      setNewVariantChip("");
+      setNewVariantMemory("");
+      setNewVariantScreenSize("");
+      setNewVariantConnectivity("");
+      setNewVariantFinish("");
+      setNewVariantSku("");
     } catch (error) {
       setVariantError(error instanceof Error ? error.message : "Variant could not be saved.");
     } finally {
@@ -2490,17 +2539,25 @@ function ProductForm({
                   />
                 ))}
               </div>
-              {textToList(form.storage).length > 0 && (
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-4">
+              <div className="mt-3 space-y-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                   <select aria-label="Storage for new variant" value={newVariantStorage} onChange={(event) => setNewVariantStorage(event.target.value)} className="rounded border border-slate-200 bg-white p-2 text-xs">
-                    <option value="">Select storage</option>
-                    {textToList(form.storage).filter((storage) => !existingVariants.some((variant) => variant.storage?.toLowerCase() === storage.toLowerCase())).map((storage) => <option key={storage} value={storage}>{storage}</option>)}
+                    <option value="">Storage (optional)</option>
+                    {textToList(form.storage).map((storage) => <option key={storage} value={storage}>{storage}</option>)}
                   </select>
                   <input aria-label="New variant price in Ghana cedis" type="number" min="0.01" step="0.01" value={newVariantPrice} onChange={(event) => setNewVariantPrice(event.target.value)} placeholder="Price (GH₵)" className="rounded border border-slate-200 bg-white p-2 text-xs" />
                   <input aria-label="New variant stock quantity" type="number" min="0" step="1" value={newVariantQuantity} onChange={(event) => setNewVariantQuantity(event.target.value)} placeholder="Stock quantity" className="rounded border border-slate-200 bg-white p-2 text-xs" />
-                  <button type="button" disabled={addingVariant || !newVariantStorage} onClick={() => void addStorageVariant()} className="admin-btn admin-btn-secondary admin-btn-sm">{addingVariant ? "Saving..." : "Add variant"}</button>
+                  <button type="button" disabled={addingVariant} onClick={() => void addStorageVariant()} className="admin-btn admin-btn-secondary admin-btn-sm">{addingVariant ? "Saving..." : "Add variant"}</button>
                 </div>
-              )}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <input aria-label="New variant chip" value={newVariantChip} onChange={(e) => setNewVariantChip(e.target.value)} placeholder="Chip (e.g. M4)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant memory" value={newVariantMemory} onChange={(e) => setNewVariantMemory(e.target.value)} placeholder="RAM (e.g. 16GB)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant screen or case size" value={newVariantScreenSize} onChange={(e) => setNewVariantScreenSize(e.target.value)} placeholder="Size (13-inch / 46mm)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant connectivity" value={newVariantConnectivity} onChange={(e) => setNewVariantConnectivity(e.target.value)} placeholder="Wi-Fi / GPS+Cell" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant finish" value={newVariantFinish} onChange={(e) => setNewVariantFinish(e.target.value)} placeholder="Finish / Colour" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant SKU" value={newVariantSku} onChange={(e) => setNewVariantSku(e.target.value)} placeholder="SKU (optional)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                </div>
+              </div>
               {variantError && <p role="alert" className="mt-2 text-xs text-red-700">{variantError}</p>}
             </div>
           )}
@@ -2742,114 +2799,155 @@ function ProductForm({
                   </span>
                 </div>
                 <div className="space-y-2">
-                  {textToList(form.colors).map((cName) => {
-                    const option = resolveColorOption(cName);
-                    const isDefault =
-                      (form.defaultColor || textToList(form.colors)[0] || "").toLowerCase() ===
-                      cName.toLowerCase();
-                    const customImg = form.colorImages[cName] || "";
+                  {(() => {
+                    const publishedBuyGallery = form.slug ? getPublishedBuyGallerySync(form.slug) : null;
+                    const previewProd = formToProduct(form, products);
+                    return textToList(form.colors).map((cName) => {
+                      const option = resolveColorOption(cName);
+                      const isDefault =
+                        (form.defaultColor || textToList(form.colors)[0] || "").toLowerCase() ===
+                        cName.toLowerCase();
+                      const customImg = form.colorImages[cName] || "";
+                      const resolvedColorGal = resolveColorGallery({
+                        product: previewProd,
+                        slug: form.slug || undefined,
+                        selectedColor: cName,
+                        publishedGallery: publishedBuyGallery,
+                      });
+                      const isGovernedByBuyGallery =
+                        resolvedColorGal.source === "published_color_variant";
+                      const previewSrc = customImg || resolvedColorGal.mainImage?.src || "";
 
-                    return (
-                      <div
-                        key={cName}
-                        className="p-2.5 rounded-lg border border-slate-100 bg-slate-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="flex flex-wrap items-center gap-2 min-w-[160px]">
-                          <span
-                            className="w-4 h-4 rounded-full border border-white shadow-xs shrink-0"
-                            style={{
-                              backgroundColor: option.hex,
-                              boxShadow: option.border
-                                ? "0 0 0 1px rgba(0,0,0,0.2)"
-                                : "0 0 0 1px rgba(0,0,0,0.1)",
-                            }}
-                          />
-                          <span className="font-semibold text-slate-900 break-words">{option.name}</span>
-                          {isDefault ? (
-                            <span className="px-1.5 py-0.5 text-[10px] bg-[#d4af37]/15 text-[#916b08] font-bold rounded">
-                              Default
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => update("defaultColor", cName)}
-                              className="text-[10px] text-slate-400 hover:text-slate-700 underline"
-                              title="Set this finish as the initial selection on product buy page"
-                            >
-                              Make Default
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Image Preview & Selection */}
-                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                          {customImg ? (
-                            <div className="flex items-center gap-2">
-                              <div className="w-10 h-10 rounded border border-slate-200 bg-white p-1 flex items-center justify-center shrink-0">
-                                <img
-                                  src={customImg}
-                                  alt={`${cName} preview`}
-                                  className="max-h-full max-w-full object-contain"
-                                />
-                              </div>
+                      return (
+                        <div
+                          key={cName}
+                          className="p-2.5 rounded-lg border border-slate-100 bg-slate-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center gap-2 min-w-[160px]">
+                            <span
+                              className="w-4 h-4 rounded-full border border-white shadow-xs shrink-0"
+                              style={{
+                                backgroundColor: option.hex,
+                                boxShadow: option.border
+                                  ? "0 0 0 1px rgba(0,0,0,0.2)"
+                                  : "0 0 0 1px rgba(0,0,0,0.1)",
+                              }}
+                            />
+                            <span className="font-semibold text-slate-900 break-words">{option.name}</span>
+                            {isDefault ? (
+                              <span className="px-1.5 py-0.5 text-[10px] bg-[#d4af37]/15 text-[#916b08] font-bold rounded">
+                                Default
+                              </span>
+                            ) : (
                               <button
                                 type="button"
-                                onClick={() => {
+                                onClick={() => update("defaultColor", cName)}
+                                className="text-[10px] text-slate-400 hover:text-slate-700 underline"
+                                title="Set this finish as the initial selection on product buy page"
+                              >
+                                Make Default
+                              </button>
+                            )}
+                            {isGovernedByBuyGallery && (
+                              <span
+                                className="px-1.5 py-0.5 text-[10px] bg-amber-100 text-amber-900 font-semibold rounded"
+                                title="This finish uses multi-angle photos published in Buy Page Image Gallery Manager (highest priority)."
+                              >
+                                Buy Gallery ({resolvedColorGal.images.length})
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Image Preview & Selection */}
+                          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            {previewSrc ? (
+                              <div className="flex items-center gap-2">
+                                <div className="w-10 h-10 rounded border border-slate-200 bg-white p-1 flex items-center justify-center shrink-0">
+                                  <img
+                                    src={previewSrc}
+                                    alt={`${cName} preview`}
+                                    className="max-h-full max-w-full object-contain"
+                                  />
+                                </div>
+                                {customImg ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = { ...form.colorImages };
+                                      delete next[cName];
+                                      update("colorImages", next);
+                                    }}
+                                    className="text-[11px] text-rose-500 hover:text-rose-700 font-medium"
+                                  >
+                                    Revert
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-slate-500">
+                                    {isGovernedByBuyGallery
+                                      ? "Published Buy Gallery"
+                                      : resolvedColorGal.hasDedicatedColorImages
+                                      ? `Verified Baseline (${resolvedColorGal.images.length})`
+                                      : "Fallback Photo"}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-amber-600 italic">
+                                No colour photo yet
+                              </span>
+                            )}
+
+                            {/* Quick assign from gallery photos */}
+                            {form.images.length > 0 && (
+                              <select
+                                value={customImg}
+                                onChange={(e) => {
+                                  const val = e.target.value;
                                   const next = { ...form.colorImages };
-                                  delete next[cName];
+                                  if (!val) {
+                                    delete next[cName];
+                                  } else {
+                                    next[cName] = val;
+                                  }
                                   update("colorImages", next);
                                 }}
-                                className="text-[11px] text-rose-500 hover:text-rose-700 font-medium"
+                                className="text-[11px] py-1 px-2 border border-slate-200 rounded bg-white text-slate-700 max-w-[150px]"
                               >
-                                Revert
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic">
-                              Verified Apple System Baseline
-                            </span>
-                          )}
+                                <option value="">Choose Gallery Photo</option>
+                                {form.images.map((img, i) => (
+                                  <option key={i} value={img.src}>
+                                    Gallery #{i + 1} ({img.alt?.slice(0, 16) || "Photo"})
+                                  </option>
+                                ))}
+                              </select>
+                            )}
 
-                          {/* Quick assign from gallery photos */}
-                          {form.images.length > 0 && (
-                            <select
-                              value={customImg}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                const next = { ...form.colorImages };
-                                if (!val) {
-                                  delete next[cName];
-                                } else {
-                                  next[cName] = val;
-                                }
-                                update("colorImages", next);
+                            {/* Media library button */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPickingColorFinish(cName);
+                                setShowMediaLibraryPicker(true);
                               }}
-                              className="text-[11px] py-1 px-2 border border-slate-200 rounded bg-white text-slate-700 max-w-[150px]"
+                              className="px-2 py-1 text-[11px] bg-white border border-slate-200 hover:bg-slate-100 rounded text-slate-700 font-medium"
                             >
-                              <option value="">Choose Gallery Photo</option>
-                              {form.images.map((img, i) => (
-                                <option key={i} value={img.src}>
-                                  Gallery #{i + 1} ({img.alt?.slice(0, 16) || "Photo"})
-                                </option>
-                              ))}
-                            </select>
-                          )}
+                              Media Library
+                            </button>
 
-                          {/* Media library button */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPickingColorFinish(cName);
-                              setShowMediaLibraryPicker(true);
-                            }}
-                            className="px-2 py-1 text-[11px] bg-white border border-slate-200 hover:bg-slate-100 rounded text-slate-700 font-medium"
-                          >
-                            Media Library
-                          </button>
+                            {isGovernedByBuyGallery && onOpenBuyGallery && (
+                              <button
+                                type="button"
+                                onClick={onOpenBuyGallery}
+                                className="px-2 py-1 text-[11px] bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded text-amber-900 font-semibold"
+                              >
+                                Edit Gallery
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    });
+                  })()}
                 </div>
               </div>
             )}
@@ -3147,13 +3245,21 @@ function getBackendLabel(status: string) {
 }
 
 function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
-  const { updateVariantPriceAndStock, backendStatus } = useProductCatalog();
+  const { updateVariantPriceAndStock, refreshProducts, backendStatus } = useProductCatalog();
   const [price, setPrice] = useState(String(variant.price));
   const [previousPrice, setPreviousPrice] = useState(variant.previousPrice == null ? "" : String(variant.previousPrice));
   const [quantity, setQuantity] = useState(String(variant.stockQuantity));
   const [stockStatus, setStockStatus] = useState(variant.stockStatus);
   const [available, setAvailable] = useState(variant.available);
+  const [sku, setSku] = useState(variant.sku ?? "");
+  const [chip, setChip] = useState(variant.chip ?? "");
+  const [memory, setMemory] = useState(variant.memory ?? "");
+  const [screenSize, setScreenSize] = useState(variant.screenSize ?? "");
+  const [connectivity, setConnectivity] = useState(variant.connectivity ?? "");
+  const [finish, setFinish] = useState(variant.finish ?? "");
+  const [showSpecs, setShowSpecs] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -3162,6 +3268,12 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
     setQuantity(String(variant.stockQuantity));
     setStockStatus(variant.stockStatus);
     setAvailable(variant.available);
+    setSku(variant.sku ?? "");
+    setChip(variant.chip ?? "");
+    setMemory(variant.memory ?? "");
+    setScreenSize(variant.screenSize ?? "");
+    setConnectivity(variant.connectivity ?? "");
+    setFinish(variant.finish ?? "");
   }, [variant]);
 
   const save = async () => {
@@ -3178,6 +3290,14 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
       setMessage("Enter valid non-negative prices and a whole-number quantity.");
       return;
     }
+    const specsChanged =
+      (sku.trim() || "") !== (variant.sku || "") ||
+      (chip.trim() || "") !== (variant.chip || "") ||
+      (memory.trim() || "") !== (variant.memory || "") ||
+      (screenSize.trim() || "") !== (variant.screenSize || "") ||
+      (connectivity.trim() || "") !== (variant.connectivity || "") ||
+      (finish.trim() || "") !== (variant.finish || "");
+
     const fields = {
       price: nextPrice,
       previousPrice: nextPrevious,
@@ -3189,7 +3309,23 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
     setSaving(true);
     setMessage("");
     try {
-      await updateVariantPriceAndStock(variant.id, fields);
+      if (specsChanged) {
+        await upsertProductVariants([
+          {
+            ...variant,
+            ...fields,
+            sku: sku.trim() || undefined,
+            chip: chip.trim() || undefined,
+            memory: memory.trim() || undefined,
+            screenSize: screenSize.trim() || undefined,
+            connectivity: connectivity.trim() || undefined,
+            finish: finish.trim() || undefined,
+          },
+        ]);
+        await refreshProducts();
+      } else {
+        await updateVariantPriceAndStock(variant.id, fields);
+      }
       setMessage("Saved");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Variant could not be saved.");
@@ -3198,9 +3334,52 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
     }
   };
 
+  const remove = async () => {
+    if (import.meta.env.PROD && backendStatus !== "supabase") {
+      setMessage("Supabase is required to delete production variants.");
+      return;
+    }
+    if (typeof window !== "undefined" && !window.confirm(`Delete variant "${variant.title}"?`)) {
+      return;
+    }
+    setDeleting(true);
+    setMessage("");
+    try {
+      await deleteProductVariant(variant.id);
+      await refreshProducts();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Variant could not be deleted.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="rounded border border-amber-100 bg-white p-3 text-xs">
-      <div className="mb-2 font-semibold text-slate-800">{variant.title}</div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="font-semibold text-slate-800">
+          {variant.title}
+          {variant.sku ? <span className="ml-2 text-[10px] font-normal text-slate-400">SKU: {variant.sku}</span> : null}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowSpecs((prev) => !prev)}
+            className="text-[11px] font-medium text-amber-800 hover:underline"
+          >
+            {showSpecs ? "Hide specs" : "Specs & SKU"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            disabled={deleting}
+            aria-label={`Delete ${variant.title} variant`}
+            className="text-[11px] text-rose-500 hover:text-rose-700 inline-flex items-center gap-1"
+          >
+            <Trash2 size={12} /> {deleting ? "..." : "Remove"}
+          </button>
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <label className="font-medium text-slate-600">Price (GH₵)
           <input aria-label={`${variant.title} price`} type="number" min="0" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} className="mt-1 w-full rounded border border-slate-200 p-2" />
@@ -3223,6 +3402,28 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
           <Save size={14} /> {saving ? "Saving..." : "Save variant"}
         </button>
       </div>
+      {showSpecs && (
+        <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <label className="font-medium text-slate-600">SKU
+            <input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="SKU" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+          <label className="font-medium text-slate-600">Chip
+            <input value={chip} onChange={(e) => setChip(e.target.value)} placeholder="e.g. M4 Pro" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+          <label className="font-medium text-slate-600">Memory (RAM)
+            <input value={memory} onChange={(e) => setMemory(e.target.value)} placeholder="e.g. 16GB" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+          <label className="font-medium text-slate-600">Screen / Case Size
+            <input value={screenSize} onChange={(e) => setScreenSize(e.target.value)} placeholder="e.g. 14-inch" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+          <label className="font-medium text-slate-600">Connectivity
+            <input value={connectivity} onChange={(e) => setConnectivity(e.target.value)} placeholder="Wi-Fi / Cellular" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+          <label className="font-medium text-slate-600">Finish / Colour
+            <input value={finish} onChange={(e) => setFinish(e.target.value)} placeholder="e.g. Space Black" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+        </div>
+      )}
       {message && <p role="status" className="mt-2 text-slate-700">{message}</p>}
     </div>
   );

@@ -11,6 +11,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import { resolveSolidCardTheme } from "./storeCardContrast";
 
 export function StoreHelpCards({
   section,
@@ -52,8 +53,9 @@ export function StoreHelpCards({
       >
         {helpCards.map((card) => {
           const isExternal = Boolean(card.isExternal || /^https?:\/\//i.test(card.actionPath || ""));
+          const effectiveTheme = resolveSolidCardTheme(card.theme, card.backgroundColor);
           const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
-          const cardSectionBg = card.backgroundColor || (card.theme === "dark" ? "#1d1d1f" : "#ffffff");
+          const cardSectionBg = card.backgroundColor || (effectiveTheme === "dark" ? "#1d1d1f" : "#ffffff");
           const resolvedHelpImg = resolveEffectiveImageUrl(card.image, card.imagePresentation);
 
           const cardContent = (
@@ -66,7 +68,10 @@ export function StoreHelpCards({
 
               <div
                 className="store-help-card-media"
-                style={resolveImageFrameStyle(card.imagePresentation, { isMobile })}
+                style={resolveImageFrameStyle(card.imagePresentation, {
+                  isMobile,
+                  clearContainerTintOnInherit: true,
+                })}
               >
                 {resolvedHelpImg && (
                   <img
@@ -98,7 +103,7 @@ export function StoreHelpCards({
                 href={card.actionPath}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`store-help-editorial-card store-help-editorial-${card.theme}`}
+                className={`store-help-editorial-card store-help-editorial-${effectiveTheme}`}
                 style={cardStyle}
                 aria-label={`${card.title} — ${card.actionLabel}`}
               >
@@ -111,7 +116,7 @@ export function StoreHelpCards({
             <Link
               key={card.id}
               to={card.actionPath || "/contact"}
-              className={`store-help-editorial-card store-help-editorial-${card.theme}`}
+              className={`store-help-editorial-card store-help-editorial-${effectiveTheme}`}
               style={cardStyle}
               aria-label={`${card.title} — ${card.actionLabel}`}
             >

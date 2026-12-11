@@ -102,6 +102,8 @@ const ipadAirWhite = `${campaign}/ipad-air-editorial-pure-white.png`;
 const homepage = "/products/homepage";
 const suppliedIphone = "/products/story";
 const airpodsPro3Apple = "/products/story/airpods-pro-3-apple.jpg";
+const airpodsPro3AncDark = "/products/story/airpods-pro-3-anc-dark.jpg";
+const airpodsPro3CaseStudio = "/products/story/airpods-pro-3-case-studio.jpg";
 
 export const editorialStories: Record<string, EditorialStory> = {
   "iphone-18-pro": {
@@ -336,6 +338,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Dual-Cell Power", "Ghana Showroom", "Dome Pillar 2"],
       },
     ],
+    finalImage: { src: `${campaign}/iphone-duo-pair.webp`, alt: "iPhone Duo folded and open pair" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Two ways to experience your day.",
@@ -436,6 +439,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Pearl White Ceramic", "Jet Black Aluminum", "Polished Titanium", "Interchangeable Bands"],
       },
     ],
+    finalImage: { src: `${campaign}/watch-series-12-product.webp`, alt: "Apple Watch Series 12 finishes" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "A timepiece tailored to your everyday.",
@@ -707,10 +711,10 @@ export const editorialStories: Record<string, EditorialStory> = {
     heroTone: "light",
     highlights: [
       { label: "Sound", title: "Rich audio shaped by Adaptive EQ and the H2 chip.", image: { src: airpodsPro3Apple, alt: "AirPods Pro 3 earbuds above their case" }, tone: "light" },
-      { label: "Focus", title: "Active Noise Cancellation helps quiet your surroundings.", image: { src: airpodsPro3Catalogue, alt: "AirPods Pro 3 silicone tips and acoustic vents" }, tone: "ink" },
-      { label: "Fit", title: "Five ear-tip sizes help you find a comfortable seal.", image: { src: airpodsPro3Apple, alt: "AirPods Pro 3 with silicone ear tips" }, tone: "light" },
-      { label: "Battery", title: "Up to 8 hours with ANC; up to 24 with the case.", image: { src: airpodsPro3Catalogue, alt: "AirPods Pro 3 MagSafe Charging Case" }, tone: "blue" },
-      { label: "Workouts", title: "A heart rate sensor can track supported workouts.", image: { src: airpodsPro3Apple, alt: "AirPods Pro 3 earbuds with built-in heart rate sensing" }, tone: "sage" },
+      { label: "Focus", title: "Active Noise Cancellation helps quiet your surroundings.", image: { src: airpodsPro3AncDark, alt: "AirPods Pro 3 floating in dramatic dark acoustic lighting", fit: "cover" }, tone: "ink" },
+      { label: "Fit", title: "Five ear-tip sizes help you find a comfortable seal.", image: { src: "/products/airpods-redesign/hero-airpods-pro-3.webp", alt: "AirPods Pro 3 showing contoured silicone ear tips in open case" }, tone: "light" },
+      { label: "Battery", title: "Up to 8 hours with ANC; up to 24 with the case.", image: { src: airpodsPro3CaseStudio, alt: "AirPods Pro 3 open MagSafe Charging Case with USB-C cable" }, tone: "light" },
+      { label: "Workouts", title: "A heart rate sensor can track supported workouts.", image: { src: "/products/airpods-redesign/feature-workout.webp", alt: "AirPods Pro 3 earbuds with built-in heart rate sensing", fit: "cover" }, tone: "ink" },
     ],
     cinematicVideo: {
       src: "/videos/homepage/airpods-pro-3-lifestyle.mp4",
@@ -730,7 +734,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         label: "Multiport Acoustic Architecture",
         title: "Deeper bass, wider soundstage, vivid vocal clarity.",
         copy: "Powered by the Apple-designed H2 chip and a completely redesigned multiport acoustic architecture, AirPods Pro 3 deliver breathtaking three-dimensional Personalized Spatial Audio alongside next-generation Adaptive EQ tuned to your unique ear geometry.",
-        image: { src: airpodsPro3Apple, alt: "AirPods Pro 3 earbuds and charging case on a white background" },
+        image: { src: "/products/airpods-redesign/feature-spatial.webp", alt: "AirPods Pro 3 immersive spatial soundstage" },
         tone: "light",
         layout: "stage",
         metric: { value: "Up to 2×", label: "More Active Noise Cancellation" },
@@ -741,7 +745,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         label: "Intelligent Noise Control",
         title: "The world's best in-ear Active Noise Cancellation.",
         copy: "Ultra-low-noise microphones and computational audio remove up to 2x more unwanted noise than AirPods Pro 2, while five all-new ear tips — including an XXS size — deliver a secure acoustic seal. Adaptive Audio, Voice Isolation, and Conversation Awareness adapt effortlessly to every space.",
-        image: { src: airpodsPro3Catalogue, alt: "AirPods Pro 3 earbuds showing their silicone tips" },
+        image: { src: airpodsPro3AncDark, alt: "AirPods Pro 3 earbuds in studio noise-cancellation view", fit: "cover" },
         tone: "ink",
         layout: "split",
         metric: { value: "5 Sizes", label: "All-New Tips Incl. XXS" },
@@ -763,14 +767,14 @@ export const editorialStories: Record<string, EditorialStory> = {
         label: "Live Translation & Precision Finding",
         title: "Smart everyday magic — and 1.5x Precision Finding range.",
         copy: "Bridge conversations effortlessly with Live Translation powered by Apple Intelligence, trigger camera controls from the stem, and locate your MagSafe Charging Case faster than ever thanks to next-generation Ultra Wideband technology with 1.5x Precision Finding distance.",
-        image: { src: airpodsPro3Apple, alt: "AirPods Pro 3 MagSafe Charging Case with Precision Finding" },
-        tone: "sage",
+        image: { src: airpodsPro3CaseStudio, alt: "AirPods Pro 3 MagSafe Charging Case with Precision Finding" },
+        tone: "light",
         layout: "stage",
         metric: { value: "1.5× UWB", label: "Precision Finding Range" },
         pills: ["Live Translation", "Stem Camera Control", "Built-In Case Speaker", "USB-C & MagSafe"],
       },
     ],
-    finalImage: { src: airpodsPro3Apple, alt: "AirPods Pro 3 and MagSafe Charging Case final product view" },
+    finalImage: { src: airpodsPro3CaseStudio, alt: "AirPods Pro 3 and MagSafe Charging Case final product view" },
     information: {
       eyebrow: "BEFORE YOU CHOOSE",
       title: "The details that make a difference.",
@@ -853,7 +857,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         label: "Everyday Ambition",
         title: "Engineered for Ghana's brightest creators.",
         copy: "From student lecture halls at Legon to tech hubs across Osu, Airport City, and Ridge, MacBook Air delivers all-day 18-hour battery endurance. Work untethered through power fluctuations with full confidence and trusted warranty support from Buy & Sell GH in Dome Pillar 2.",
-        image: { src: `${campaign}/macbook-air-cinematic.webp`, alt: "MacBook Air professional workstation in Accra" },
+        image: { src: "/products/mac-redesign/lineup-macbook-air-15.webp", alt: "MacBook Air professional workstation in Accra" },
         tone: "light",
         layout: "split",
         metric: { value: "18 Hours", label: "Battery Endurance" },
@@ -882,6 +886,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Six-Speaker Sound", "Force-Cancelling Woofers", "1080p FaceTime HD"],
       },
     ],
+    finalImage: { src: "/products/mac-redesign/lineup-macbook-air-13.webp", alt: "MacBook Air 13-inch and 15-inch" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Lightweight design. Heavyweight capability.",
@@ -1205,6 +1210,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Blue", "Purple", "Starlight", "Space Gray", "Touch ID Power Button"],
       },
     ],
+    finalImage: { src: `${campaign}/ipad-air-colors.webp`, alt: "iPad Air in Blue, Purple, Starlight, and Space Gray" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "The versatile powerhouse built for modern creators.",
@@ -1265,7 +1271,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         label: "Ultra Retina XDR",
         title: "Tandem OLED. The world's most advanced display.",
         copy: "Groundbreaking Tandem OLED technology combines the light of two OLED panels to achieve exceptional full-screen brightness — 1000 nits for SDR and HDR, with a sensational 1600 nits peak HDR. Enjoy sub-millisecond contrast control, true ink-like blacks, and 120Hz ProMotion for unprecedented drawing and grading accuracy.",
-        image: { src: `${campaign}/ipad-pro-cinematic.webp`, alt: "iPad Pro Ultra Retina XDR Tandem OLED contrast and dynamic range" },
+        image: { src: `${campaign}/ipad-pro-13.webp`, alt: "iPad Pro Ultra Retina XDR Tandem OLED contrast and dynamic range" },
         tone: "ink",
         layout: "split",
         metric: { value: "1600 nits", label: "Peak HDR Brightness" },
@@ -1298,7 +1304,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         label: "Camera & Audio",
         title: "Landscape 12MP Center Stage and studio mics.",
         copy: "The front camera is now centered along the landscape edge for natural eye contact on FaceTime and video meetings. On the back, a 12MP camera captures detailed 4K ProRes video, paired with a LiDAR scanner for augmented reality and a new adaptive True Tone flash for shadow-free document scanning.",
-        image: { src: `${campaign}/ipad-pro-cinematic.webp`, alt: "iPad Pro landscape camera and four-speaker audio system" },
+        image: { src: `${campaign}/ipad-pro-11.webp`, alt: "iPad Pro landscape camera and four-speaker audio system" },
         tone: "light",
         layout: "stage",
         metric: { value: "12MP", label: "Landscape Center Stage" },

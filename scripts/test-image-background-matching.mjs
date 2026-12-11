@@ -108,6 +108,11 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
     path.join(projectRoot, "src/cms/autoBackgroundMatch.ts"),
     path.join(outdir, "autoBackgroundMatch.mjs")
   );
+  const storeContrast = await bundle(
+    path.join(projectRoot, "src/components/store/storeCardContrast.ts"),
+    path.join(outdir, "storeCardContrast.mjs"),
+    "browser"
+  );
   const heroTransform = await bundle(
     path.join(projectRoot, "src/cms/heroImageTransform.ts"),
     path.join(outdir, "heroImageTransform.mjs")
@@ -1105,6 +1110,111 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       );
       assert.equal(upgraded.whyShopSection.cards[0].image, "/products/iphone-redesign/why-repairs-clean.png");
       assert.equal(upgraded.essentialsSection.cards[0].image, "/products/iphone-redesign/essentials-charging-clean.png");
+    }
+
+    // =========================================================================
+    // 12. Store Page Adaptive Card Contrast & Smart Strip Blend Safeguards
+    // =========================================================================
+    {
+      // 12a. Dark MacBook Pro photo inside an `is-light` lavender card -> automatically switches to white ink + dark scrim
+      const darkMacBookBuf = createSyntheticProductBuffer({
+        bg: [12, 12, 16, 255],
+        product: [28, 30, 36, 255],
+      });
+      const darkTopAnalysis = storeContrast.analyzeCardOverlayRegionFromPixels(
+        darkMacBookBuf.data,
+        darkMacBookBuf.width,
+        darkMacBookBuf.height,
+        { fallbackBgHex: "#dcc0f6" }
+      );
+      const macBookContrast = storeContrast.resolveAdaptiveOverlayCardContrast({
+        configuredTheme: "light",
+        backgroundColor: "#dcc0f6",
+        hasOverlayImage: true,
+        regionAnalysis: darkTopAnalysis,
+      });
+      assert.equal(macBookContrast.effectiveTheme, "dark", "Dark MacBook Pro photo overrides is-light to white ink");
+      assert.ok(macBookContrast.scrimCss, "Dark MacBook Pro card receives protective dark top scrim");
+
+      // 12b. White JPG photo (AirPods Pro 3 / iPad Air / Special Offers) inside an `is-dark` card -> switches to dark ink (no white-on-white!)
+      const whiteJpgBuf = createSyntheticProductBuffer({
+        bg: [255, 255, 255, 255],
+        product: [238, 240, 244, 255],
+      });
+      const whiteTopAnalysis = storeContrast.analyzeCardOverlayRegionFromPixels(
+        whiteJpgBuf.data,
+        whiteJpgBuf.width,
+        whiteJpgBuf.height,
+        { fallbackBgHex: "#5e102a" }
+      );
+      const airpodsContrast = storeContrast.resolveAdaptiveOverlayCardContrast({
+        configuredTheme: "dark",
+        backgroundColor: "#5e102a",
+        hasOverlayImage: true,
+        regionAnalysis: whiteTopAnalysis,
+      });
+      assert.equal(airpodsContrast.effectiveTheme, "light", "White JPG inside is-dark card switches to crisp dark ink");
+
+      // 12c. Mixed/busy photo (e.g. Dome Pillar 2 Showroom dark hair + bright wall, or Power & Workspace) -> strong scrim
+      const busyData = new Uint8ClampedArray(80 * 80 * 4);
+      for (let y = 0; y < 80; y++) {
+        for (let x = 0; x < 80; x++) {
+          const i = (y * 80 + x) * 4;
+          const dark = (x + y) % 2 === 0;
+          busyData[i] = dark ? 24 : 238;
+          busyData[i + 1] = dark ? 28 : 240;
+          busyData[i + 2] = dark ? 34 : 244;
+          busyData[i + 3] = 255;
+        }
+      }
+      const busyAnalysis = storeContrast.analyzeCardOverlayRegionFromPixels(busyData, 80, 80, {
+        fallbackBgHex: "#78d2f6",
+      });
+      const showroomContrast = storeContrast.resolveAdaptiveOverlayCardContrast({
+        configuredTheme: "light",
+        backgroundColor: "#78d2f6",
+        hasOverlayImage: true,
+        regionAnalysis: busyAnalysis,
+      });
+      assert.equal(showroomContrast.scrimStrength, "strong", "Busy photo top activates strong readability scrim");
+      assert.ok(showroomContrast.scrimCss, "Busy photo top includes scrim CSS");
+
+      // 12d. Synchronous fallback for dark solid card backgroundColor (#08080c iPhone Duo) with theme: "light"
+      const syncDarkBg = storeContrast.resolveAdaptiveOverlayCardContrast({
+        configuredTheme: "light",
+        backgroundColor: "#08080c",
+        hasOverlayImage: true,
+        regionAnalysis: null,
+      });
+      assert.equal(syncDarkBg.effectiveTheme, "dark", "Dark solid backgroundColor immediately overrides is-light");
+      assert.equal(syncDarkBg.reason, "solid-bg-override");
+
+      // 12e. Smart light-strip blend prevents off-white/grey PNG darkening while dissolving pure #FFFFFF JPEGs
+      const greyStripBuf = createSyntheticProductBuffer({ bg: [245, 245, 247, 255], product: [30, 34, 42, 255] });
+      const greyStripAnalysis = proc.analyzeBackdropFromPixels(greyStripBuf.data, greyStripBuf.width, greyStripBuf.height);
+      assert.equal(
+        storeContrast.resolveSmartLightStripBlend(greyStripAnalysis),
+        "normal",
+        "Light-grey #F5F5F7 strip icon must NOT darken under multiply"
+      );
+      const pureWhiteBuf = createSyntheticProductBuffer({ bg: [255, 255, 255, 255], product: [30, 34, 42, 255] });
+      const pureWhiteAnalysis = proc.analyzeBackdropFromPixels(pureWhiteBuf.data, pureWhiteBuf.width, pureWhiteBuf.height);
+      assert.equal(
+        storeContrast.resolveSmartLightStripBlend(pureWhiteAnalysis),
+        "multiply",
+        "Pure #FFFFFF JPEG strip icon dissolves naturally via multiply"
+      );
+      const transparentStripBuf = createSyntheticProductBuffer({ bg: [0, 0, 0, 0], product: [30, 34, 42, 255] });
+      const transparentStripAnalysis = proc.analyzeBackdropFromPixels(
+        transparentStripBuf.data,
+        transparentStripBuf.width,
+        transparentStripBuf.height
+      );
+      assert.equal(
+        storeContrast.resolveSmartLightStripBlend(transparentStripAnalysis),
+        "normal",
+        "Transparent PNG strip icon preserves alpha with normal blend"
+      );
     }
 
     // Non-regression: iPhone Duo homepage cinematic video remains intact

@@ -20,6 +20,7 @@ import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
 import { SEO } from "../components/SEO";
+import { buildStoreOrganizationJsonLd } from "../utils/structuredData";
 import { HomepageSectionRenderer } from "../components/homepage/HomepageSectionRenderer";
 import { PromotionalAnnouncementBar } from "../components/promotions/PromotionalAnnouncementBar";
 import { HomepagePromotionalCarousel } from "../components/promotions/HomepagePromotionalCarousel";
@@ -230,6 +231,7 @@ export function HomePage({
           <SEO
             title="Premium Tech Store in Accra | Buy & Sell GH"
             description="Shop original devices and get trusted trade-in, repair, installment and customer support from Buy & Sell GH in Accra."
+            jsonLd={buildStoreOrganizationJsonLd()}
           />
         )}
         <main className="storefront-home">

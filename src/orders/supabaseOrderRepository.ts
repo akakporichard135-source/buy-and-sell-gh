@@ -1,7 +1,7 @@
 import { getSupabaseOrThrow, supabase } from "../lib/supabase";
 import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization";
 import { products } from "../data/products";
-import type { OrderCustomerDetails, OrderRequestItem, OrderSubmissionInput, StoredOrderRequest } from "../types/order";
+import { formatOrderConfigurationSummary, type OrderCustomerDetails, type OrderRequestItem, type OrderSubmissionInput, type StoredOrderRequest } from "../types/order";
 import { resolveProductColorImage } from "../utils/productColorImages";
 import { resolveProductImage } from "../utils/productImages";
 
@@ -326,6 +326,15 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
     })
   );
 
+  const specsSummary = formatOrderConfigurationSummary(input.items);
+  const rawNote = (input.customer.additionalNote ?? "").trim();
+  const mergedAdditionalNote =
+    specsSummary && !rawNote.includes("[Configured Specs]")
+      ? rawNote
+        ? `${rawNote}\n\n${specsSummary}`
+        : specsSummary
+      : rawNote || null;
+
   const { data, error } = await client.rpc("create_order_request", {
     customer_payload: {
       full_name: input.customer.fullName,
@@ -338,7 +347,7 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
       delivery_address: input.customer.deliveryAddress ?? null,
       landmark: input.customer.landmark ?? null,
       delivery_notes: input.customer.deliveryNotes ?? null,
-      additional_note: input.customer.additionalNote ?? null,
+      additional_note: mergedAdditionalNote,
       payment_method: input.customer.preferredPaymentMethod,
     },
     items_payload: resolvedItems,

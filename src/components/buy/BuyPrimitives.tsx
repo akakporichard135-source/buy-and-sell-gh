@@ -5,13 +5,21 @@ import { SwipeableProductGallery } from "./SwipeableProductGallery";
 import { buildColorVariantId, normalizeColorKey } from "../../utils/variantSelection";
 import "../../styles/apple-buy-experience.css";
 
-export function useBuyEntrySelection(): { storage?: string; color?: string } {
-  const { state } = useLocation();
-  if (!state || typeof state !== "object") return {};
-  const selection = state as { storage?: unknown; color?: unknown };
+export function useBuyEntrySelection(): { storage?: string; color?: string; size?: string } {
+  const { state, search } = useLocation();
+  const params = new URLSearchParams(search);
+  const queryColor = params.get("color")?.trim() || params.get("finish")?.trim() || undefined;
+  const queryStorage = params.get("storage")?.trim() || undefined;
+  const querySize = params.get("size")?.trim() || undefined;
+
+  const stateObj = state && typeof state === "object"
+    ? (state as { storage?: unknown; color?: unknown; size?: unknown })
+    : {};
+
   return {
-    storage: typeof selection.storage === "string" ? selection.storage : undefined,
-    color: typeof selection.color === "string" ? selection.color : undefined,
+    storage: queryStorage || (typeof stateObj.storage === "string" ? stateObj.storage : undefined),
+    color: queryColor || (typeof stateObj.color === "string" ? stateObj.color : undefined),
+    size: querySize || (typeof stateObj.size === "string" ? stateObj.size : undefined),
   };
 }
 
@@ -55,7 +63,7 @@ export function BuyLayout({
   activeColorKey,
   activeColorLabel,
   hasDedicatedColorImages,
-  showThumbnails = false,
+  showThumbnails = true,
   enableZoom = true,
   children,
   mobileActionLabel = "Add to Bag",

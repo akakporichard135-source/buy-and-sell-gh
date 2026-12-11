@@ -134,6 +134,13 @@ export function refreshBundledStoryAssets<T>(published: T, current: T): T {
         const publishedStr = value.trim();
         const currentStr = typeof (current as Record<string, unknown>)?.[key] === "string"
           ? ((current as Record<string, unknown>)[key] as string).trim() : "";
+        const isStaleBundledHash =
+          (published as Record<string, unknown>).cmsAssetOverride !== true &&
+          publishedStr.startsWith("/assets/") &&
+          Boolean(currentStr);
+        if (isStaleBundledHash) {
+          return [key, currentStr];
+        }
         const isLegacyWatch12Poster =
           key === "poster" &&
           (publishedStr === "/products/homepage/watch-series-12.webp" ||
@@ -286,17 +293,40 @@ export function normalizeLearnMoreContent(content: LearnMoreContent, id?: string
     if (pageId === "apple-watch-series-12" || normalized.story.slug === "apple-watch-series-12") {
       delete normalized.story.cinematicVideo;
     }
-    // Cleanse any legacy unwanted AI imagery from story hero
+    // Cleanse any legacy unwanted AI imagery from story hero, highlights, chapters, and finalImage
+    const cleanFallbackAsset = (fallbackSlug: string): string => {
+      if (fallbackSlug === "macbook-pro") return "/products/catalogue/macbook-pro-14-m4.webp";
+      if (fallbackSlug === "macbook-air") return "/products/catalogue/macbook-air-13-m4.webp";
+      if (fallbackSlug === "ipad-pro") return "/products/catalogue/ipad-pro-11-m4.webp";
+      return localCatalogueImageBySlug[fallbackSlug] || "";
+    };
     if (normalized.story.hero?.src && isUnwantedAiAsset(normalized.story.hero.src)) {
-      if (pageId === "macbook-pro") normalized.story.hero.src = "/products/catalogue/macbook-pro-14-m4.webp";
-      else if (pageId === "macbook-air") normalized.story.hero.src = "/products/catalogue/macbook-air-13-m4.webp";
-      else if (pageId === "ipad-pro") normalized.story.hero.src = "/products/catalogue/ipad-pro-11-m4.webp";
-      else normalized.story.hero.src = localCatalogueImageBySlug[pageId] || "";
+      normalized.story.hero.src = cleanFallbackAsset(pageId);
+    }
+    if (normalized.story.finalImage?.src && isUnwantedAiAsset(normalized.story.finalImage.src)) {
+      normalized.story.finalImage.src = cleanFallbackAsset(pageId);
+    }
+    if (Array.isArray(normalized.story.highlights)) {
+      for (const hl of normalized.story.highlights) {
+        if (hl?.image?.src && isUnwantedAiAsset(hl.image.src)) {
+          hl.image.src = cleanFallbackAsset(pageId);
+        }
+      }
+    }
+    if (Array.isArray(normalized.story.chapters)) {
+      for (const ch of normalized.story.chapters) {
+        if (ch?.image?.src && isUnwantedAiAsset(ch.image.src)) {
+          ch.image.src = cleanFallbackAsset(pageId);
+        }
+      }
     }
   }
 
   if (Array.isArray(normalized.sections)) {
     for (const section of normalized.sections) {
+      if (typeof section.title === "string" && /\s+\(Copy\)$/i.test(section.title)) {
+        section.title = section.title.replace(/\s+\(Copy\)$/i, "").trim();
+      }
       if (pageId === "apple-watch-series-12" || normalized.story?.slug === "apple-watch-series-12") {
         if (
           section.poster === "/products/homepage/watch-series-12.webp" ||

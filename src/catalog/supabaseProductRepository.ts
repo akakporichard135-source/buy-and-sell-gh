@@ -354,6 +354,16 @@ export const upsertProductVariants = async (variants: ProductVariant[]) => {
   return (data as VariantRow[]).map(rowToVariant);
 };
 
+export const deleteProductVariant = async (variantId: string) => {
+  await assertAdminAal2();
+  const client = getSupabaseOrThrow();
+  const { error } = await client
+    .from("product_variants")
+    .delete()
+    .eq("id", variantId);
+  if (error) throw error;
+};
+
 export const updateVariantPriceAndStock = async (
   variantId: string,
   fields: {

@@ -3,7 +3,6 @@ import { ArrowRight, Braces, Cpu, Sparkles, Workflow, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
 import { SEO } from "../components/SEO";
 import { editorialStories } from "../catalog/editorialStories";
-import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { fetchPublishedLearnMore, getPublishedLearnMoreSync, mergeLearnMoreWithBundled, refreshBundledStoryAssets, sectionsAt, type LearnMoreContent } from "../cms/learnMoreRepository";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import { MinimalEditorialProductStory } from "../components/MinimalEditorialProductStory";
@@ -79,7 +78,7 @@ export function MacLaunchPage({ product, preview }: { product: NewMacLaunchKey; 
     return (
       <MinimalEditorialProductStory
         story={merged?.kind === "editorial" ? merged.story : current}
-        sections={content?.sections ?? defaultEditorialShowcases(current)}
+        sections={content?.sections}
       />
     );
   }

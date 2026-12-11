@@ -10,6 +10,52 @@ import {
 } from "../../cms/imagePresentation";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
+import { useSmartLightStripBlend } from "./storeCardContrast";
+
+function StoreFamilyStripItem({
+  family,
+  isMobile,
+  sectionBackground,
+}: {
+  family: MainStoreConfig["productFamilies"][number];
+  isMobile: boolean;
+  sectionBackground: string;
+}) {
+  const resolvedSrc = resolveEffectiveImageUrl(family.image, family.imagePresentation);
+  const smartBlend = useSmartLightStripBlend(
+    resolvedSrc,
+    family.imagePresentation?.backdropBlend
+  );
+  const presStyle = resolveImagePresentationStyle(family.imagePresentation, {
+    isMobile,
+    defaultFit: "contain",
+    sectionBackground,
+    baseStyle: smartBlend ? { mixBlendMode: smartBlend } : undefined,
+  });
+
+  return (
+    <Link to={family.path} className="store-family-item">
+      <span
+        className="store-family-img-wrap"
+        style={resolveImageFrameStyle(family.imagePresentation, {
+          isMobile,
+          clearContainerTintOnInherit: true,
+        })}
+      >
+        <img
+          src={resolvedSrc}
+          alt={family.alt}
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
+          className="store-family-img"
+          style={presStyle}
+        />
+      </span>
+      <span className="store-family-name">{family.name}</span>
+    </Link>
+  );
+}
 
 export function StoreProductFamilyStrip({
   section,
@@ -79,27 +125,12 @@ export function StoreProductFamilyStrip({
 
         <div ref={railRef} className="store-family-strip-rail">
           {productFamilies.map((family) => (
-            <Link key={family.id} to={family.path} className="store-family-item">
-              <span
-                className="store-family-img-wrap"
-                style={resolveImageFrameStyle(family.imagePresentation, { isMobile })}
-              >
-                <img
-                  src={resolveEffectiveImageUrl(family.image, family.imagePresentation)}
-                  alt={family.alt}
-                  loading="eager"
-                  decoding="async"
-                  fetchPriority="high"
-                  className="store-family-img"
-                  style={resolveImagePresentationStyle(family.imagePresentation, {
-                    isMobile,
-                    defaultFit: "contain",
-                    sectionBackground: section?.backgroundColor || "#f5f5f7",
-                  })}
-                />
-              </span>
-              <span className="store-family-name">{family.name}</span>
-            </Link>
+            <StoreFamilyStripItem
+              key={family.id}
+              family={family}
+              isMobile={isMobile}
+              sectionBackground={section?.backgroundColor || "#f5f5f7"}
+            />
           ))}
         </div>
 

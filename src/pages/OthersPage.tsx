@@ -137,7 +137,7 @@ export function OthersPage() {
       </header>
 
       {/* Main Marketplace Grid Section */}
-      <main className="store-section py-8 sm:py-12">
+      <section className="store-section py-8 sm:py-12" aria-label="Other products catalogue">
         <div className="store-container">
           {/* Marketplace Toolbar (Search & Sort) */}
           <div className="store-toolbar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-8">
@@ -230,7 +230,7 @@ export function OthersPage() {
             </div>
           )}
         </div>
-      </main>
+      </section>
 
       {/* Concierge & Device Request Banner */}
       <section className="store-section border-t border-black/[0.06] bg-[#fbfbfd] py-12">

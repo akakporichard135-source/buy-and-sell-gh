@@ -1410,9 +1410,7 @@ export function AdminLearnMorePages() {
     }
     if (workingContent.kind === "editorial") {
       (workingContent.story.chapters || []).forEach((_, idx) => keys.push(`chapter:${idx}`));
-      if (workingContent.story.finalImage?.src) {
-        keys.push("final-image");
-      }
+      keys.push("final-image");
     } else if (workingContent.kind === "catalog") {
       for (const slot of pageImageSlots) {
         if (slot.outlineKey.startsWith("catalog-") && !keys.includes(slot.outlineKey)) {
@@ -2299,8 +2297,8 @@ export function AdminLearnMorePages() {
                 );
               })}
 
-            {/* Editorial Final Banner Image (when present) */}
-            {workingContent?.kind === "editorial" && workingContent.story.finalImage?.src && (
+            {/* Editorial Final Banner Image (always available to add or edit) */}
+            {workingContent?.kind === "editorial" && (
               <div
                 data-testid="outline-card-final-image"
                 className={`vlearn-section-card ${activeItemKey === "final-image" ? "is-selected" : ""}`}
@@ -2311,17 +2309,25 @@ export function AdminLearnMorePages() {
                 }}
               >
                 <div className="vlearn-card-thumb">
-                  <ResolvedImg
-                    src={workingContent.story.finalImage.src}
-                    alt={workingContent.story.finalImage.alt || workingContent.story.name}
-                  />
+                  {workingContent.story.finalImage?.src ? (
+                    <ResolvedImg
+                      src={workingContent.story.finalImage.src}
+                      alt={workingContent.story.finalImage.alt || workingContent.story.name}
+                    />
+                  ) : (
+                    <ImageIcon size={16} />
+                  )}
                 </div>
                 <div className="vlearn-card-body">
                   <div className="vlearn-card-header">
                     <span className="vlearn-card-type is-core">FINAL BANNER</span>
                   </div>
                   <h4 className="vlearn-card-title">{workingContent.story.name} Closing Visual</h4>
-                  <p className="vlearn-card-desc">Displayed above the bottom purchase CTA</p>
+                  <p className="vlearn-card-desc">
+                    {workingContent.story.finalImage?.src
+                      ? "Displayed above the bottom purchase CTA"
+                      : "Optional closing visual — click to upload or pick an image"}
+                  </p>
                 </div>
               </div>
             )}

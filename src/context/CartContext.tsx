@@ -30,13 +30,20 @@ interface CartContextValue {
     colorImageSrc?: string,
     options?: Record<string, string>,
   ) => boolean;
-  removeItem: (productId: string, storage: string, color: string, variantId?: string) => void;
+  removeItem: (
+    productId: string,
+    storage: string,
+    color: string,
+    variantId?: string,
+    itemKey?: string
+  ) => void;
   updateQuantity: (
     productId: string,
     storage: string,
     color: string,
     quantity: number,
-    variantId?: string
+    variantId?: string,
+    itemKey?: string
   ) => void;
   clearCart: () => void;
   toast: string | null;
@@ -175,31 +182,66 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
-  // Reconcile cart items with authoritative database product IDs when catalog loads
+  // Reconcile cart items with authoritative database product IDs, live pricing, and stock when catalog loads
   useEffect(() => {
+    if (loading) return;
+    let adjustedNotice = "";
     setItems((currentItems) => {
       let changed = false;
       const nextItems = currentItems.map((item) => {
         const catalogProd = getProductBySlug(item.product.slug);
-        if (
-          catalogProd &&
-          catalogProd.id !== item.product.id &&
-          !isSoldOut(catalogProd)
-        ) {
+        if (!catalogProd) return item;
+
+        const resolution = resolveProductSelection(catalogProd, {
+          storage: item.storage,
+          color: item.color,
+          finish: item.options?.finish,
+          chip: item.options?.chip,
+          memory: item.options?.memory,
+          screenSize: item.options?.screenSize ?? item.options?.caseSize,
+          connectivity: item.options?.connectivity,
+          variantId: item.variantId,
+        });
+
+        const livePrice = resolution.variant?.price ?? catalogProd.price;
+        const liveStock = resolution.effectiveStock;
+        const clampedQty =
+          liveStock > 0 && item.quantity > liveStock ? liveStock : item.quantity;
+
+        const idChanged = catalogProd.id !== item.product.id;
+        const priceChanged =
+          livePrice > 0 && livePrice !== getItemEffectivePrice(item);
+        const stockChanged =
+          (resolution.variant?.stockQuantity ?? catalogProd.stockQuantity) !==
+            (item.variantStockQuantity ?? item.product.stockQuantity) ||
+          clampedQty !== item.quantity;
+
+        if (idChanged || priceChanged || stockChanged) {
           changed = true;
+          if (clampedQty !== item.quantity) {
+            adjustedNotice = `Updated ${catalogProd.name} quantity to match live available stock (${liveStock}).`;
+          } else if (priceChanged) {
+            adjustedNotice = `Updated ${catalogProd.name} to the latest catalog price.`;
+          }
           return {
             ...item,
-            product: {
-              ...item.product,
-              id: catalogProd.id,
-            },
+            product: catalogProd,
+            variantId: resolution.variant?.id ?? item.variantId,
+            variantTitle: resolution.variant?.title ?? item.variantTitle,
+            variantStockQuantity:
+              resolution.variant?.stockQuantity ?? catalogProd.stockQuantity,
+            configuredPrice: livePrice > 0 ? livePrice : item.configuredPrice,
+            quantity: clampedQty,
           };
         }
         return item;
       });
       return changed ? nextItems : currentItems;
     });
-  }, [getProductBySlug]);
+    if (adjustedNotice) {
+      setToast(adjustedNotice);
+    }
+  }, [getProductBySlug, loading]);
 
   const addItem = (
     product: Product,
@@ -268,8 +310,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const removeItem = (productId: string, storage: string, color: string, variantId?: string) => {
-    setItems((current) => removeCartItem(current, productId, storage, color, variantId));
+  const removeItem = (
+    productId: string,
+    storage: string,
+    color: string,
+    variantId?: string,
+    itemKey?: string
+  ) => {
+    setItems((current) => removeCartItem(current, productId, storage, color, variantId, itemKey));
   };
 
   const updateQuantity = (
@@ -277,9 +325,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     storage: string,
     color: string,
     quantity: number,
-    variantId?: string
+    variantId?: string,
+    itemKey?: string
   ) => {
-    setItems((current) => updateCartQuantity(current, productId, storage, color, quantity, variantId));
+    setItems((current) =>
+      updateCartQuantity(current, productId, storage, color, quantity, variantId, itemKey)
+    );
   };
 
   const promotionResult = useMemo(() => {

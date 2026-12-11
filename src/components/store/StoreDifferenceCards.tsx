@@ -16,6 +16,7 @@ import { useCms } from "../../cms/CmsContext";
 import { defaultMainStoreConfig } from "../../cms/defaultCmsData";
 import type {
   MainStoreConfig,
+  MainStoreDifferenceBentoItem,
   MainStoreDifferenceMiniCard,
   StorePageSection,
 } from "../../cms/types";
@@ -27,6 +28,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import { resolveSolidCardTheme, useAdaptiveOverlayCardContrast } from "./storeCardContrast";
 
 const MINI_ICON_MAP = {
   trade: RefreshCw,
@@ -42,7 +44,7 @@ const MINI_ICON_MAP = {
 function BentoMiniCard({ card }: { card: MainStoreDifferenceMiniCard }) {
   const Icon = MINI_ICON_MAP[card.icon] || ShieldCheck;
   const isExternal = /^https?:\/\//i.test(card.destination || "");
-  const isDark = card.theme === "dark";
+  const isDark = resolveSolidCardTheme(card.theme, card.backgroundColor) === "dark";
 
   const inner = (
     <>
@@ -81,6 +83,121 @@ function BentoMiniCard({ card }: { card: MainStoreDifferenceMiniCard }) {
       className={`store-bento-mini-card ${isDark ? "is-dark" : "is-light"}`}
       style={{ backgroundColor: card.backgroundColor }}
       aria-label={card.actionLabel ? `${card.title} — ${card.actionLabel}` : card.title}
+    >
+      {inner}
+    </Link>
+  );
+}
+
+function StoreDifferenceEditorialCard({
+  item,
+  isMobile,
+}: {
+  item: MainStoreDifferenceBentoItem;
+  isMobile: boolean;
+}) {
+  const destination = item.destination || "/store";
+  const isExternal = Boolean(item.isExternal || /^https?:\/\//i.test(destination));
+  const cardStyle = item.backgroundColor ? { backgroundColor: item.backgroundColor } : undefined;
+  const resolvedItemImg = resolveEffectiveImageUrl(item.image, item.imagePresentation);
+  const contrast = useAdaptiveOverlayCardContrast({
+    imageUrl: resolvedItemImg,
+    configuredTheme: item.theme === "dark" ? "dark" : "light",
+    backgroundColor: item.backgroundColor,
+    objectFit: item.imagePresentation?.objectFit || "cover",
+    objectPosition: "center bottom",
+    cardAspect: 400 / 500,
+  });
+  const isDark = contrast.effectiveTheme === "dark";
+  const itemSectionBg = item.backgroundColor || (isDark ? "#121214" : "#ffffff");
+  const imgFrameStyle = resolveImageFrameStyle(item.imagePresentation, {
+    isMobile,
+    clearContainerTintOnInherit: true,
+  });
+
+  const inner = (
+    <>
+      {resolvedItemImg &&
+        (imgFrameStyle ? (
+          <div
+            className="store-editorial-tile-bg overflow-hidden"
+            data-image-frame-bg="custom"
+            style={imgFrameStyle}
+          >
+            <img
+              src={resolvedItemImg}
+              alt={item.alt || item.title || "Buy & Sell GH highlight"}
+              loading="eager"
+              decoding="async"
+              className="w-full h-full max-w-full max-h-full"
+              style={resolveImagePresentationStyle(item.imagePresentation, {
+                isMobile,
+                defaultFit: "cover",
+                sectionBackground: itemSectionBg,
+              })}
+            />
+          </div>
+        ) : (
+          <img
+            src={resolvedItemImg}
+            alt={item.alt || item.title || "Buy & Sell GH highlight"}
+            loading="eager"
+            decoding="async"
+            className="store-editorial-tile-bg"
+            style={resolveImagePresentationStyle(item.imagePresentation, {
+              isMobile,
+              defaultFit: "cover",
+              sectionBackground: itemSectionBg,
+            })}
+          />
+        ))}
+      {contrast.scrimCss && (
+        <div
+          className={`store-card-readability-scrim is-${contrast.scrimStrength}`}
+          style={{ background: contrast.scrimCss }}
+          aria-hidden="true"
+        />
+      )}
+      <div className="store-editorial-tile-copy">
+        {item.eyebrow && <p className="store-editorial-tile-eyebrow">{item.eyebrow}</p>}
+        {item.title && <h3 className="store-editorial-tile-title">{item.title}</h3>}
+        {item.subtitle && <p className="store-editorial-tile-subtitle">{item.subtitle}</p>}
+      </div>
+      <span className="store-tile-circle-cta" aria-hidden="true">
+        {isExternal ? (
+          <ArrowUpRight size={17} strokeWidth={2.2} />
+        ) : (
+          <ChevronRight size={18} strokeWidth={2.3} />
+        )}
+      </span>
+    </>
+  );
+
+  if (isExternal) {
+    return (
+      <a
+        href={destination}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
+        data-contrast-theme={contrast.effectiveTheme}
+        data-contrast-reason={contrast.reason}
+        style={cardStyle}
+        aria-label={item.actionLabel ? `${item.title} — ${item.actionLabel}` : item.title}
+      >
+        {inner}
+      </a>
+    );
+  }
+
+  return (
+    <Link
+      to={destination}
+      className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
+      data-contrast-theme={contrast.effectiveTheme}
+      data-contrast-reason={contrast.reason}
+      style={cardStyle}
+      aria-label={item.actionLabel ? `${item.title} — ${item.actionLabel}` : item.title}
     >
       {inner}
     </Link>
@@ -141,94 +258,7 @@ export function StoreDifferenceCards({
             );
           }
 
-          const isDark = item.theme === "dark";
-          const destination = item.destination || "/store";
-          const isExternal = Boolean(item.isExternal || /^https?:\/\//i.test(destination));
-          const cardStyle = item.backgroundColor
-            ? { backgroundColor: item.backgroundColor }
-            : undefined;
-          const itemSectionBg = item.backgroundColor || (isDark ? "#121214" : "#ffffff");
-          const resolvedItemImg = resolveEffectiveImageUrl(item.image, item.imagePresentation);
-          const imgFrameStyle = resolveImageFrameStyle(item.imagePresentation, { isMobile });
-
-          const inner = (
-            <>
-              {resolvedItemImg &&
-                (imgFrameStyle ? (
-                  <div
-                    className="store-editorial-tile-bg overflow-hidden"
-                    data-image-frame-bg="custom"
-                    style={imgFrameStyle}
-                  >
-                    <img
-                      src={resolvedItemImg}
-                      alt={item.alt || item.title || "Buy & Sell GH highlight"}
-                      loading="eager"
-                      decoding="async"
-                      className="w-full h-full max-w-full max-h-full"
-                      style={resolveImagePresentationStyle(item.imagePresentation, {
-                        isMobile,
-                        defaultFit: "cover",
-                        sectionBackground: itemSectionBg,
-                      })}
-                    />
-                  </div>
-                ) : (
-                  <img
-                    src={resolvedItemImg}
-                    alt={item.alt || item.title || "Buy & Sell GH highlight"}
-                    loading="eager"
-                    decoding="async"
-                    className="store-editorial-tile-bg"
-                    style={resolveImagePresentationStyle(item.imagePresentation, {
-                      isMobile,
-                      defaultFit: "cover",
-                      sectionBackground: itemSectionBg,
-                    })}
-                  />
-                ))}
-              <div className="store-editorial-tile-copy">
-                {item.eyebrow && <p className="store-editorial-tile-eyebrow">{item.eyebrow}</p>}
-                {item.title && <h3 className="store-editorial-tile-title">{item.title}</h3>}
-                {item.subtitle && <p className="store-editorial-tile-subtitle">{item.subtitle}</p>}
-              </div>
-              <span className="store-tile-circle-cta" aria-hidden="true">
-                {isExternal ? (
-                  <ArrowUpRight size={17} strokeWidth={2.2} />
-                ) : (
-                  <ChevronRight size={18} strokeWidth={2.3} />
-                )}
-              </span>
-            </>
-          );
-
-          if (isExternal) {
-            return (
-              <a
-                key={item.id}
-                href={destination}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
-                style={cardStyle}
-                aria-label={item.actionLabel ? `${item.title} — ${item.actionLabel}` : item.title}
-              >
-                {inner}
-              </a>
-            );
-          }
-
-          return (
-            <Link
-              key={item.id}
-              to={destination}
-              className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
-              style={cardStyle}
-              aria-label={item.actionLabel ? `${item.title} — ${item.actionLabel}` : item.title}
-            >
-              {inner}
-            </Link>
-          );
+          return <StoreDifferenceEditorialCard key={item.id} item={item} isMobile={isMobile} />;
         })}
       </StoreCarousel>
     </section>
