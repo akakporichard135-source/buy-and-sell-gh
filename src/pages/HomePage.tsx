@@ -362,6 +362,7 @@ export function HomePage({
         <SEO
           title="Premium Tech Store in Accra | Buy & Sell GH"
           description="Shop original devices and get trusted trade-in, repair, installment and customer support from Buy & Sell GH in Accra."
+          jsonLd={buildStoreOrganizationJsonLd()}
         />
       )}
       <main className="storefront-home home-reference" data-admin-draft-preview={isAdminDraftPreview ? "true" : undefined}>

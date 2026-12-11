@@ -95,14 +95,32 @@ export function AppleDeviceConfigurator({
 
   // Resolve active product strictly from live catalog (supporting family shorthand slugs like /shop/buy-mac/macbook-pro)
   const resolvedInitialProduct = useMemo(() => {
-    if (initialProduct) return initialProduct;
+    const findSizeMatchInFamily = (base: Product | undefined): Product | undefined => {
+      if (!entrySize || !base || (category !== "mac" && category !== "ipad")) return base;
+      const baseSize = extractScreenSize(base, category);
+      if (baseSize && normalizeSpecToken(baseSize) === normalizeSpecToken(entrySize)) return base;
+      const baseFamily = getProductFamilyBucket(base, category).id;
+      const baseIsUkUsed = isUkUsedProduct(base);
+      const sizeMatches = categoryDevices.filter((m) => {
+        if (isUkUsedProduct(m) !== baseIsUkUsed) return false;
+        if (getProductFamilyBucket(m, category).id !== baseFamily) return false;
+        const mSize = extractScreenSize(m, category);
+        if (mSize && normalizeSpecToken(mSize) === normalizeSpecToken(entrySize)) return true;
+        return (m.variants ?? []).some(
+          (v) => v.screenSize && normalizeSpecToken(v.screenSize) === normalizeSpecToken(entrySize)
+        );
+      });
+      return sizeMatches.find((p) => isProductOrderable(p)) || sizeMatches[0] || base;
+    };
+
+    if (initialProduct) return findSizeMatchInFamily(initialProduct);
     const exact = categoryDevices.find((p) => p.slug === slug);
-    if (exact) return exact;
+    if (exact) return findSizeMatchInFamily(exact);
     const normSlug = slug.replace(/-inch-/g, "-").toLowerCase();
     const normMatch = categoryDevices.find(
       (p) => p.slug.replace(/-inch-/g, "-").toLowerCase() === normSlug
     );
-    if (normMatch) return normMatch;
+    if (normMatch) return findSizeMatchInFamily(normMatch);
     // Family prefix match (e.g. "macbook-pro" -> newest in-stock MacBook Pro matching entrySize when provided)
     const familyMatches = categoryDevices.filter((p) => p.slug.startsWith(slug) || getProductFamilyBucket(p, category).id === slug);
     if (entrySize && familyMatches.length > 1) {
