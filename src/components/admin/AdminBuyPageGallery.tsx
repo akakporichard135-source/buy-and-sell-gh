@@ -38,6 +38,11 @@ import {
   type BuyGalleryItem,
   type ProductBuyGallery,
 } from "../../cms/buyGalleryRepository";
+import {
+  autoMatchUploadedImageInBrowser,
+  type AutoBackgroundMatchPlan,
+} from "../../cms/autoBackgroundMatch";
+import { resolveEffectiveImageUrl } from "../../cms/imagePresentation";
 import { getMediaAssetUsages } from "../../cms/supabaseCmsRepository";
 import type { MediaItem } from "../../cms/types";
 import type { Product } from "../../types/product";
@@ -161,6 +166,7 @@ export function AdminBuyPageGallery({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [autoMatchNotice, setAutoMatchNotice] = useState<AutoBackgroundMatchPlan | null>(null);
 
   // Modals state
   const [itemToDelete, setItemToDelete] = useState<BuyGalleryItem | null>(null);
@@ -573,6 +579,28 @@ export function AdminBuyPageGallery({
     setItemToDelete(null);
   };
 
+  const handleRestorePreviousImage = (item: BuyGalleryItem) => {
+    if (!item.previousSrc) return;
+    const prevSrc = item.previousSrc;
+    const prevPres = item.previousImagePresentation;
+    applyListMutation((list) =>
+      list.map((it) =>
+        it.id === item.id
+          ? {
+              ...it,
+              src: prevSrc,
+              imagePresentation: prevPres,
+              previousSrc: it.src,
+              previousImagePresentation: it.imagePresentation,
+              uploadedAt: new Date().toISOString(),
+            }
+          : it
+      )
+    );
+    setAutoMatchNotice(null);
+    setStatusMessage(`Restored previous image for "${item.title || item.alt || "Gallery Photo"}".`);
+  };
+
   // --------------------------------------------------------------------------
   // ACTIONS: File Upload (supports single or multi-file per colour!) & Media Library
   // --------------------------------------------------------------------------
@@ -588,32 +616,73 @@ export function AdminBuyPageGallery({
       }
     }
 
+    const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} Buy Page Stage`;
+
     try {
       setUploading(true);
       setErrorMessage(null);
+      setAutoMatchNotice(null);
       setUploadProgress(15);
 
       if (replaceTarget) {
-        const uploaded = await uploadProductImage(fileList[0], slug, (progress) => {
+        const file = fileList[0];
+        const uploaded = await uploadProductImage(file, slug, (progress) => {
           setUploadProgress(progress);
         });
+        let matchedPresentation = replaceTarget.imagePresentation;
+        try {
+          const autoMatch = await autoMatchUploadedImageInBrowser({
+            file,
+            imageUrl: uploaded.src,
+            sectionBackground: "#f5f5f7",
+            destinationLabel,
+            previousPresentation: replaceTarget.imagePresentation,
+          });
+          matchedPresentation = autoMatch.nextPresentation;
+          setAutoMatchNotice(autoMatch.plan);
+        } catch {
+          // Non-blocking: upload remains intact even if canvas analysis is unavailable
+        }
         applyListMutation((list) =>
           list.map((it) =>
             it.id === replaceTarget.id
-              ? { ...it, src: uploaded.src, uploadedAt: new Date().toISOString() }
+              ? {
+                  ...it,
+                  previousSrc: it.src,
+                  previousImagePresentation: it.imagePresentation,
+                  src: uploaded.src,
+                  imagePresentation: matchedPresentation,
+                  uploadedAt: new Date().toISOString(),
+                }
               : it
           )
         );
-        setStatusMessage("Image successfully replaced.");
+        setStatusMessage("Image replaced with automatic background matching. Previous image can be restored anytime.");
         setItemToReplace(null);
       } else {
         const uploadedItems: BuyGalleryItem[] = [];
+        let notablePlan: AutoBackgroundMatchPlan | null = null;
         for (let i = 0; i < fileList.length; i += 1) {
           const f = fileList[i];
           const uploaded = await uploadProductImage(f, slug, (progress) => {
             const overall = Math.round(((i + progress / 100) / fileList.length) * 100);
             setUploadProgress(overall);
           });
+          let matchedPresentation = undefined;
+          try {
+            const autoMatch = await autoMatchUploadedImageInBrowser({
+              file: f,
+              imageUrl: uploaded.src,
+              sectionBackground: "#f5f5f7",
+              destinationLabel,
+            });
+            matchedPresentation = autoMatch.nextPresentation;
+            if (!notablePlan || autoMatch.plan.mismatchDetected) {
+              notablePlan = autoMatch.plan;
+            }
+          } catch {
+            // Non-blocking
+          }
           uploadedItems.push({
             id: `${slug}-${activeFinish !== "all" ? normalizeColorKey(activeFinish) : "custom"}-${Date.now()}-${i}`,
             src: uploaded.src,
@@ -628,10 +697,14 @@ export function AdminBuyPageGallery({
             isMain: displayItems.length === 0 && i === 0,
             colorFinish: activeFinish !== "all" ? activeFinish : undefined,
             colorVariantId: activeColorVariantId,
+            imagePresentation: matchedPresentation,
             uploadedAt: new Date().toISOString(),
           });
         }
 
+        if (notablePlan) {
+          setAutoMatchNotice(notablePlan);
+        }
         applyListMutation((list) => [...list, ...uploadedItems]);
         setStatusMessage(
           `Added ${uploadedItems.length} ${uploadedItems.length === 1 ? "image" : "images"} to ${
@@ -647,22 +720,40 @@ export function AdminBuyPageGallery({
     }
   };
 
-  const handleMediaSelect = (item: MediaItem) => {
+  const handleMediaSelect = async (item: MediaItem) => {
+    const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} Buy Page Stage`;
+    let matchedPresentation = undefined;
+    try {
+      const autoMatch = await autoMatchUploadedImageInBrowser({
+        imageUrl: item.url,
+        sectionBackground: "#f5f5f7",
+        destinationLabel,
+        previousPresentation: mediaPickerMode === "replace" ? itemToReplace?.imagePresentation : undefined,
+      });
+      matchedPresentation = autoMatch.nextPresentation;
+      setAutoMatchNotice(autoMatch.plan);
+    } catch {
+      // Non-blocking
+    }
+
     if (mediaPickerMode === "replace" && itemToReplace) {
       applyListMutation((list) =>
         list.map((it) =>
           it.id === itemToReplace.id
             ? {
                 ...it,
+                previousSrc: it.src,
+                previousImagePresentation: it.imagePresentation,
                 src: item.url,
                 alt: item.alt || it.alt,
                 title: item.title || it.title,
+                imagePresentation: matchedPresentation ?? it.imagePresentation,
                 uploadedAt: new Date().toISOString(),
               }
             : it
         )
       );
-      setStatusMessage("Replaced image with Media Library asset.");
+      setStatusMessage("Replaced image with Media Library asset. Previous image can be restored anytime.");
       setItemToReplace(null);
     } else {
       const newItem: BuyGalleryItem = {
@@ -678,6 +769,7 @@ export function AdminBuyPageGallery({
         isMain: displayItems.length === 0,
         colorFinish: activeFinish !== "all" ? activeFinish : undefined,
         colorVariantId: activeColorVariantId,
+        imagePresentation: matchedPresentation,
         uploadedAt: new Date().toISOString(),
       };
 
@@ -862,6 +954,35 @@ export function AdminBuyPageGallery({
         <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center gap-2">
           <AlertCircle size={16} className="text-rose-600 shrink-0" />
           <span>{errorMessage}</span>
+        </div>
+      )}
+
+      {autoMatchNotice && (
+        <div
+          data-testid="buy-gallery-auto-match-notice"
+          className={`p-3 rounded-xl text-xs flex items-start justify-between gap-3 border ${
+            autoMatchNotice.mismatchDetected
+              ? "bg-amber-50 border-amber-200 text-amber-900"
+              : "bg-sky-50 border-sky-200 text-sky-900"
+          }`}
+        >
+          <div className="space-y-0.5">
+            <p className="font-bold">Auto Background Match: {autoMatchNotice.summary}</p>
+            <p className="opacity-90">
+              {autoMatchNotice.detail}
+              {autoMatchNotice.mismatchDetected
+                ? " Click the Edit Details icon on the image card to preview a non-destructive transparent cutout."
+                : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAutoMatchNotice(null)}
+            className="p-1 rounded hover:bg-black/5 shrink-0"
+            title="Dismiss notice"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
@@ -1079,7 +1200,11 @@ export function AdminBuyPageGallery({
                       Main
                     </span>
                   )}
-                  <img src={item.src} alt={item.alt || "Product gallery view"} loading="lazy" />
+                  <img
+                    src={resolveEffectiveImageUrl(item.src, item.imagePresentation)}
+                    alt={item.alt || "Product gallery view"}
+                    loading="lazy"
+                  />
                 </div>
 
                 <div className="buy-gallery-card-body">
@@ -1087,11 +1212,18 @@ export function AdminBuyPageGallery({
                   <p className="buy-gallery-card-alt" title={item.alt}>
                     {item.alt || "No alt text assigned."}
                   </p>
-                  {item.colorFinish && (
-                    <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-2 py-0.5 rounded self-start">
-                      Finish: {normalizeDisplayColorName(item.colorFinish)}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1">
+                    {item.colorFinish && (
+                      <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-2 py-0.5 rounded">
+                        Finish: {normalizeDisplayColorName(item.colorFinish)}
+                      </span>
+                    )}
+                    {item.imagePresentation?.processedImageUrl && (
+                      <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded">
+                        Cutout Active
+                      </span>
+                    )}
+                  </div>
 
                   <div className="buy-gallery-card-actions">
                     <div className="flex items-center gap-1">
@@ -1133,6 +1265,19 @@ export function AdminBuyPageGallery({
                     </div>
 
                     <div className="flex items-center gap-1">
+                      {/* Restore Previous Image (non-destructive rollback) */}
+                      {item.previousSrc && (
+                        <button
+                          type="button"
+                          data-testid="buy-gallery-restore-prev"
+                          onClick={() => handleRestorePreviousImage(item)}
+                          className="buy-gallery-icon-btn"
+                          title="Restore Previous Image"
+                        >
+                          <RotateCcw size={13} />
+                        </button>
+                      )}
+
                       {/* Replace */}
                       <button
                         type="button"
@@ -1559,10 +1704,15 @@ export function AdminBuyPageGallery({
                 }
               >
                 <SwipeableProductGallery
-                  images={previewResolved.images.map((it) => ({ src: it.src, alt: it.alt }))}
+                  images={previewResolved.images.map((it) => ({
+                    src: it.src,
+                    alt: it.alt,
+                    imagePresentation: it.imagePresentation,
+                  }))}
                   activeIndex={previewIndex}
                   onSelectIndex={setPreviewIndex}
                   productName={product.name}
+                  showThumbnails={true}
                   activeColorKey={previewResolved.colorVariantId}
                   activeColorLabel={previewColor || colorFinishes[0] || undefined}
                 />
@@ -1599,7 +1749,7 @@ export function AdminBuyPageGallery({
               <AdminMediaLibrary
                 isPicker
                 onSelect={(asset: MediaItem) => {
-                  handleMediaSelect(asset);
+                  void handleMediaSelect(asset);
                 }}
               />
             </div>

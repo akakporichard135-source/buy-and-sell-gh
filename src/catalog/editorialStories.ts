@@ -561,6 +561,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Titanium G-Hook", "Lightweight Elastic", "Fluoroelastomer Tube"],
       },
     ],
+    finalImage: { src: `${campaign}/watch-ultra-4-hero.webp`, alt: "Apple Watch Ultra 4 in 49mm titanium" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Engineered for extreme performance.",
@@ -672,6 +673,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["50M Data Points", "Ergonomic Fit", "All-Day Stamina"],
       },
     ],
+    finalImage: { src: `${campaign}/airpods-5-product.webp`, alt: "AirPods 5 earbuds and charging case" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Effortless sound wherever you go.",
@@ -987,6 +989,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Studio Three-Mic Array", "Six-Speaker Sound System", "Spatial Audio Support"],
       },
     ],
+    finalImage: { src: `${campaign}/macbook-pro-cutout.webp`, alt: "MacBook Pro 14-inch and 16-inch" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Engineered without compromise for extreme workloads.",
@@ -1099,6 +1102,7 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Unified Memory", "SSD Storage", "Choose Before Ordering"],
       },
     ],
+    finalImage: { src: macMiniHero, alt: "Compact silver Mac mini desktop computer" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Small footprint. Boundless capability.",
@@ -1322,6 +1326,10 @@ export const editorialStories: Record<string, EditorialStory> = {
         pills: ["Thunderbolt / USB 4", "Wi-Fi 6E Connectivity", "Up to 2TB Storage"],
       },
     ],
+    finalImage: {
+      src: `${campaign}/ipad-pro-13.webp`,
+      alt: "iPad Pro 11-inch and 13-inch models in Space Black and Silver",
+    },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "The pinnacle of portable display and computing technology.",

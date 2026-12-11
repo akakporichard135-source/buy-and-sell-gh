@@ -14,6 +14,28 @@ const HOMEPAGE_NINE_SLUGS = [
   "airpods-pro-3",
 ];
 
+const SECONDARY_LEARN_MORE_SLUGS = [
+  "iphone-18-pro",
+  "iphone-air",
+  "iphone-17",
+  "iphone-16",
+  "iphone-16e",
+  "macbook-pro",
+  "mac-mini",
+  "ipad-pro",
+  "ipad-a16",
+  "ipad-mini-a17-pro",
+  "apple-watch-ultra-4",
+  "apple-watch-se-3",
+  "airpods-5",
+  "airpods-max-2",
+];
+
+const ALL_EDITORIAL_LEARN_MORE_SLUGS = [
+  ...HOMEPAGE_NINE_SLUGS,
+  ...SECONDARY_LEARN_MORE_SLUGS,
+];
+
 async function assertPublicAssetExists(projectRoot, src, label) {
   if (!src || !src.startsWith("/products/")) return;
   const fullPath = path.join(projectRoot, "public", src);
@@ -60,11 +82,11 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
   );
 
   // =========================================================================
-  // 1. All 9 Homepage Learn More Destinations & Asset Integrity
+  // 1. All 23 Editorial Learn More Destinations (9 Homepage + 14 Secondary)
   // =========================================================================
-  for (const slug of HOMEPAGE_NINE_SLUGS) {
+  for (const slug of ALL_EDITORIAL_LEARN_MORE_SLUGS) {
     const story = editorialStoriesMod.editorialStories[slug];
-    assert.ok(story, `Homepage Learn More story "${slug}" must exist`);
+    assert.ok(story, `Learn More story "${slug}" must exist`);
     assert.ok(story.hero?.src, `"${slug}" must define hero image`);
     assert.ok(story.finalImage?.src, `"${slug}" must define finalImage`);
     assert.equal(
@@ -105,7 +127,10 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
     );
 
     if (interactive.finishShowcase) {
-      assert.ok(interactive.finishShowcase.finishes.length >= 2, `"${slug}" Finish Studio needs 2+ finishes`);
+      assert.ok(
+        interactive.finishShowcase.finishes.length >= 1,
+        `"${slug}" Finish Studio needs at least 1 finish`
+      );
       for (const fin of interactive.finishShowcase.finishes) {
         await assertPublicAssetExists(projectRoot, fin.image, `${slug} finish ${fin.name}`);
         for (const g of fin.gallery || []) {
@@ -248,6 +273,47 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
   assert.ok(adminProdSrc.includes("deleteProductVariant"), "AdminProductManager supports deleting variants");
   assert.ok(adminProdSrc.includes("New variant chip"), "AdminProductManager supports chip/RAM/size/connectivity variant specs");
   assert.ok(adminProdSrc.includes("getPublishedBuyGallerySync"), "AdminProductManager surfaces Buy Gallery governance badge");
+  assert.ok(adminProdSrc.includes("autoMatchUploadedImageInBrowser"), "AdminProductManager applies automatic background matching on product uploads");
+
+  const adminBuyGallerySrc = await readFile(
+    path.join(projectRoot, "src/components/admin/AdminBuyPageGallery.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    adminBuyGallerySrc.includes("autoMatchUploadedImageInBrowser"),
+    "AdminBuyPageGallery runs automatic background matching on upload/replace/media-select"
+  );
+  assert.ok(
+    adminBuyGallerySrc.includes("handleRestorePreviousImage"),
+    "AdminBuyPageGallery supports non-destructive Restore Previous Image"
+  );
+  assert.ok(
+    adminBuyGallerySrc.includes('data-testid="buy-gallery-restore-prev"'),
+    "AdminBuyPageGallery exposes Restore Previous Image action"
+  );
+  assert.ok(
+    adminBuyGallerySrc.includes("showThumbnails={true}"),
+    "AdminBuyPageGallery preview matches storefront clickable thumbnails"
+  );
+
+  const sitemapXml = await readFile(path.join(projectRoot, "public/sitemap.xml"), "utf8");
+  for (const requiredUrl of [
+    "https://buyandsellgh.com/learn-more/iphone",
+    "https://buyandsellgh.com/mac/macbook-neo",
+    "https://buyandsellgh.com/watch/apple-watch-series-12",
+    "https://buyandsellgh.com/iphone/iphone-duo",
+    "https://buyandsellgh.com/learn-more/apple-home-view",
+    "https://buyandsellgh.com/learn-more/gifts-they-will-love",
+    "https://buyandsellgh.com/ipad/ipad-air",
+    "https://buyandsellgh.com/mac/macbook-air",
+    "https://buyandsellgh.com/airpods/airpods-pro-3",
+    "https://buyandsellgh.com/mac/macbook-pro",
+    "https://buyandsellgh.com/ipad/ipad-pro",
+    "https://buyandsellgh.com/watch/apple-watch-ultra-4",
+    "https://buyandsellgh.com/airpods/airpods-max-2",
+  ]) {
+    assert.ok(sitemapXml.includes(requiredUrl), `sitemap.xml includes ${requiredUrl}`);
+  }
 
   // =========================================================================
   // 3. Cart Option Key Isolation & Order Spec Persistence

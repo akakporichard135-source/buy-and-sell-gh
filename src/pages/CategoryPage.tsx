@@ -97,11 +97,27 @@ export function CategoryPage() {
   const [airpodsFamily, setAirpodsFamily] = useState("All");
   const [airpodsGeneration, setAirpodsGeneration] = useState("All");
   const [accessoryFamily, setAccessoryFamily] = useState("All");
+  const [conditionCategory, setConditionCategory] = useState("All");
   const dynamicMacbookGenerationOptions = useMemo(() => getMacbookGenerationOptions(activeProducts), [activeProducts]);
   const copy = categoryCopy[categorySlug];
-  const products = activeProducts
-    .filter((product) => productMatchesCategorySlug(product, categorySlug))
-    .filter((product) => ["iphones", "ipads", "apple-watch", "macbooks", "airpods", "accessories"].includes(categorySlug) || !isProductUnavailable(product))
+  const isConditionCollection = categorySlug === "uk-used-devices" || categorySlug === "brand-new-devices";
+  const baseCollectionProducts = useMemo(
+    () =>
+      activeProducts
+        .filter((product) => productMatchesCategorySlug(product, categorySlug))
+        .filter((product) => ["iphones", "ipads", "apple-watch", "macbooks", "airpods", "accessories"].includes(categorySlug) || !isProductUnavailable(product)),
+    [activeProducts, categorySlug]
+  );
+  const conditionCategoryOptions = useMemo(() => {
+    if (!isConditionCollection) return [];
+    const seen = new Set<string>();
+    for (const p of baseCollectionProducts) {
+      if (p.category) seen.add(p.category);
+    }
+    return ["All", ...Array.from(seen).sort()];
+  }, [baseCollectionProducts, isConditionCollection]);
+  const products = baseCollectionProducts
+    .filter((product) => !isConditionCollection || conditionCategory === "All" || product.category === conditionCategory)
     .filter((product) => categorySlug !== "iphones" || generation === "All" || getIphoneGeneration(product) === generation)
     .filter((product) => categorySlug !== "ipads" || ipadFamily === "All" || getIpadFamily(product) === ipadFamily)
     .filter((product) => categorySlug !== "apple-watch" || watchFamily === "All" || getWatchFamily(product) === watchFamily)
@@ -148,6 +164,27 @@ export function CategoryPage() {
           <h2>{copy.eyebrow}</h2>
           <p>{["iphones", "ipads", "apple-watch", "macbooks", "airpods", "accessories"].includes(categorySlug) ? "Browse every listed product. Items awaiting confirmed inventory remain enquiry-only." : "Only matching products are shown here. Sold or unavailable products are excluded from this selling section."}</p>
         </div>
+        {isConditionCollection && conditionCategoryOptions.length > 2 && (
+          <div className="mb-6 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by device category">
+            {conditionCategoryOptions.map((cat) => {
+              const active = conditionCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setConditionCategory(cat)}
+                  className={`rounded-full px-4 py-2 text-xs font-bold transition-colors border ${
+                    active
+                      ? "bg-[#1d1d1f] text-white border-[#1d1d1f]"
+                      : "bg-white text-[#1d1d1f] border-black/15 hover:border-black/40"
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {categorySlug === "iphones" && (
           <label className="choice-label mb-6 max-w-xs">Generation
             <select value={generation} onChange={(event) => setGeneration(event.target.value)}>

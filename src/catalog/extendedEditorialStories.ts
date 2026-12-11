@@ -609,6 +609,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["Memory Foam Seal", "Digital Crown Control", "USB-C Fast Charge"],
       },
     ],
+    finalImage: { src: "/products/airpods-redesign/hero-airpods-max-2.webp", alt: "AirPods Max 2 over-ear headphones" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Over-ear mastery built for creators, travelers, and audiophiles.",
@@ -706,6 +707,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["Crash Detection", "Fall Detection", "Emergency SOS", "Family Setup Ready"],
       },
     ],
+    finalImage: { src: "/products/watch-redesign/lineup-watch-se-3.webp", alt: "Apple Watch SE 3 aluminum smartwatch" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "The smart entry into the Apple Watch experience.",
@@ -802,6 +804,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["Apple Pencil Ready", "Magic Keyboard Folio", "All-Day Battery"],
       },
     ],
+    finalImage: { src: "/products/ipad-redesign/lineup-ipad-a16.webp", alt: "iPad A16 in four vibrant colors" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "The everyday iPad built to do it all.",
@@ -866,6 +869,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["Apple Pencil Pro", "Apple Intelligence", "Fast USB-C", "Touch ID"],
       },
     ],
+    finalImage: { src: "/products/ipad-redesign/lineup-ipad-mini.webp", alt: "iPad mini 8.3-inch display" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Compact size. Unmistakable Apple capability.",
@@ -930,6 +934,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["ProMotion OLED", "48MP Fusion Camera", "Apple Intelligence", "MagSafe"],
       },
     ],
+    finalImage: { src: "/products/iphone-redesign/lineup-iphone-air.webp", alt: "iPhone Air ultra-thin profile" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Designed to feel weightless in hand.",
@@ -994,6 +999,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["48MP Dual Fusion", "Center Stage Front Cam", "Apple Intelligence", "USB-C + MagSafe"],
       },
     ],
+    finalImage: { src: "/products/iphone-redesign/lineup-iphone-17.webp", alt: "iPhone 17 everyday flagship" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "The sweet spot of the modern iPhone lineup.",
@@ -1058,6 +1064,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["Camera Control", "Action Button", "48MP Fusion", "Ceramic Shield"],
       },
     ],
+    finalImage: { src: "/products/iphone-redesign/lineup-iphone-16.webp", alt: "iPhone 16 finishes" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Dependable modern iPhone performance.",
@@ -1122,6 +1129,7 @@ export const extendedEditorialStories: Record<string, EditorialStory> = {
         pills: ["Super Retina XDR", "Face ID", "Action Button", "USB-C"],
       },
     ],
+    finalImage: { src: "/products/iphone-redesign/lineup-iphone-16e.webp", alt: "iPhone 16e modern essentials" },
     information: {
       eyebrow: "EVERYTHING TO KNOW",
       title: "Smart, simple, unmistakably iPhone.",

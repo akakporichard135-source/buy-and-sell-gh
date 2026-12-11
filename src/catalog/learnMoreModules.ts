@@ -479,7 +479,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
       items: [
         { productSlug: "magic-mouse", eyebrow: "Wireless Control" },
         { productSlug: "apple-usb-c-charge-cable", eyebrow: "Braided USB-C" },
-        { productSlug: "apple-35w-dual-usb-c-power-adapter", eyebrow: "Dual-Port Charging" },
+        { productSlug: "apple-35w-dual-usb-c-port-power-adapter", eyebrow: "Dual-Port Charging" },
         { productSlug: "airpods-4", eyebrow: "Everyday Audio" },
       ],
     },
@@ -1274,7 +1274,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
       ctaPath: "/accessories",
       items: [
         { productSlug: "apple-usb-c-to-magsafe-3-cable", eyebrow: "Color-Matched Power" },
-        { productSlug: "apple-35w-dual-usb-c-power-adapter", eyebrow: "Dual-Device Adapter" },
+        { productSlug: "apple-35w-dual-usb-c-port-power-adapter", eyebrow: "Dual-Device Adapter" },
         { productSlug: "magic-mouse", eyebrow: "Precision Wireless Mouse" },
         { productSlug: "airpods-pro-3", eyebrow: "Focus Audio", fallbackImage: "/products/story/airpods-pro-3-case-studio.jpg" },
       ],
@@ -1401,18 +1401,883 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
       ],
     },
   },
+
+  // =========================================================================
+  // SECONDARY LEARN MORE DESTINATIONS (COMPLETE WEBSITE-WIDE COVERAGE)
+  // =========================================================================
+
+  // 10. iPhone 18 Pro (/iphone/iphone-18-pro)
+  "iphone-18-pro": {
+    finishShowcase: {
+      eyebrow: "GRADE 5 TITANIUM FINISHES",
+      title: "Four precision titanium expressions.",
+      subtitle: "Compare front, studio, and Pro camera plateau views for each titanium finish.",
+      tone: "ink",
+      buyPathOverride: "/shop/buy-iphone/iphone-18-pro",
+      buyLabelPrefix: "Buy iPhone 18 Pro in",
+      finishes: [
+        {
+          name: "Deep Burgundy",
+          swatchHex: "#5a1f2c",
+          description: "Rich physical vapor-deposited burgundy titanium with matching matte glass back.",
+          image: "/products/colors/iphone-18-pro/deep-burgundy-studio.jpg",
+          alt: "iPhone 18 Pro in Deep Burgundy",
+          gallery: [
+            { label: "Studio View", src: "/products/colors/iphone-18-pro/deep-burgundy-studio.jpg", alt: "iPhone 18 Pro Deep Burgundy studio" },
+            { label: "Camera Detail", src: "/products/colors/iphone-18-pro/deep-burgundy-camera.jpg", alt: "iPhone 18 Pro Deep Burgundy camera plateau" },
+          ],
+        },
+        {
+          name: "Space Black",
+          swatchHex: "#1c1c1e",
+          description: "Deep satin black titanium sculpted for an understated pro silhouette.",
+          image: "/products/colors/iphone-18-pro/space-black-studio.jpg",
+          alt: "iPhone 18 Pro in Space Black",
+          gallery: [
+            { label: "Studio View", src: "/products/colors/iphone-18-pro/space-black-studio.jpg", alt: "iPhone 18 Pro Space Black studio" },
+            { label: "Camera Detail", src: "/products/colors/iphone-18-pro/space-black-camera.jpg", alt: "iPhone 18 Pro Space Black camera plateau" },
+          ],
+        },
+        {
+          name: "Natural Titanium",
+          swatchHex: "#b8b3aa",
+          description: "Raw brushed metallic warmth celebrating pure aerospace titanium.",
+          image: "/products/colors/iphone-18-pro/natural-titanium-studio.jpg",
+          alt: "iPhone 18 Pro in Natural Titanium",
+          gallery: [
+            { label: "Studio View", src: "/products/colors/iphone-18-pro/natural-titanium-studio.jpg", alt: "iPhone 18 Pro Natural Titanium studio" },
+            { label: "Camera Detail", src: "/products/colors/iphone-18-pro/natural-titanium-camera.jpg", alt: "iPhone 18 Pro Natural Titanium camera plateau" },
+          ],
+        },
+        {
+          name: "Light Blue",
+          swatchHex: "#9db7cc",
+          description: "Cool silver-blue titanium sheen paired with textured matte glass.",
+          image: "/products/colors/iphone-18-pro/light-blue-studio.jpg",
+          alt: "iPhone 18 Pro in Light Blue",
+          gallery: [
+            { label: "Studio View", src: "/products/colors/iphone-18-pro/light-blue-studio.jpg", alt: "iPhone 18 Pro Light Blue studio" },
+            { label: "Camera Detail", src: "/products/colors/iphone-18-pro/light-blue-camera.jpg", alt: "iPhone 18 Pro Light Blue camera plateau" },
+          ],
+        },
+      ],
+    },
+    featureTabs: {
+      eyebrow: "PRO ARCHITECTURE",
+      title: "Engineered from titanium rail to optical plateau.",
+      tone: "light",
+      tabs: [
+        {
+          id: "ip18p-camera",
+          label: "48MP Pro Camera",
+          eyebrow: "TRIPLE PRO OPTICS",
+          title: "Macro clarity to 5× optical Telephoto reach.",
+          copy: "Capture crisp low-light detail, ProRAW stills, and cinema-grade ProRes video with 2nd-generation sensor-shift stabilization.",
+          metric: { value: "5× Optical", label: "Periscope Telephoto" },
+          pills: ["48MP Fusion", "Ultra Wide Macro", "ProRes Log"],
+          image: { src: "/products/colors/iphone-18-pro/deep-burgundy-camera.jpg", alt: "iPhone 18 Pro triple camera system" },
+        },
+        {
+          id: "ip18p-silicon",
+          label: "A19 Pro Silicon",
+          eyebrow: "3NM PERFORMANCE",
+          title: "Built for sustained speed and Apple Intelligence.",
+          copy: "Hardware-accelerated ray tracing and a 16-core Neural Engine deliver smooth gaming, video rendering, and on-device AI tools.",
+          metric: { value: "3nm", label: "Pro Silicon Architecture" },
+          pills: ["6-Core GPU", "16-Core Neural Engine", "All-Day Efficiency"],
+          image: { src: "/products/story/iphone-18-pro-supplied-a19-pro.jpg", alt: "A19 Pro chip architecture", fit: "cover" },
+        },
+        {
+          id: "ip18p-display",
+          label: "Super Retina XDR",
+          eyebrow: "PROMOTION 120HZ",
+          title: "Ultra-thin borders and 2500 nits outdoor brilliance.",
+          copy: "Adaptive 1Hz–120Hz refresh rates make scrolling silky smooth while keeping Always-On glanceability power efficient.",
+          metric: { value: "120Hz", label: "Adaptive ProMotion OLED" },
+          pills: ["Always-On Display", "Ceramic Shield", "HDR10 & Dolby Vision"],
+          image: { src: "/products/story/iphone-18-pro-supplied-silver-front.jpg", alt: "iPhone 18 Pro display" },
+        },
+      ],
+    },
+  },
+
+  // 11. iPhone Air (/iphone/iphone-air)
+  "iphone-air": {
+    finishShowcase: {
+      eyebrow: "FEATHERLIGHT FINISHES",
+      title: "Four refined finishes in our slimmest frame.",
+      subtitle: "Explore front, side-profile, and studio views for every iPhone Air finish.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-iphone/iphone-air",
+      buyLabelPrefix: "Buy iPhone Air in",
+      finishes: [
+        {
+          name: "Sky Blue",
+          swatchHex: "#a7c4dc",
+          image: "/products/colors/iphone-air/sky-blue-hero.webp",
+          alt: "iPhone Air in Sky Blue",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-air/sky-blue-hero.webp", alt: "iPhone Air Sky Blue hero" },
+            { label: "Ultra-Thin Profile", src: "/products/colors/iphone-air/sky-blue-side.webp", alt: "iPhone Air Sky Blue side" },
+            { label: "Studio View", src: "/products/colors/iphone-air/sky-blue-studio.jpg", alt: "iPhone Air Sky Blue studio" },
+          ],
+        },
+        {
+          name: "Cloud White",
+          swatchHex: "#f3f4f6",
+          image: "/products/colors/iphone-air/cloud-white-hero.webp",
+          alt: "iPhone Air in Cloud White",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-air/cloud-white-hero.webp", alt: "iPhone Air Cloud White hero" },
+            { label: "Ultra-Thin Profile", src: "/products/colors/iphone-air/cloud-white-side.webp", alt: "iPhone Air Cloud White side" },
+            { label: "Studio View", src: "/products/colors/iphone-air/cloud-white-studio.jpg", alt: "iPhone Air Cloud White studio" },
+          ],
+        },
+        {
+          name: "Space Black",
+          swatchHex: "#1c1c1e",
+          image: "/products/colors/iphone-air/space-black-hero.webp",
+          alt: "iPhone Air in Space Black",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-air/space-black-hero.webp", alt: "iPhone Air Space Black hero" },
+            { label: "Ultra-Thin Profile", src: "/products/colors/iphone-air/space-black-side.webp", alt: "iPhone Air Space Black side" },
+            { label: "Studio View", src: "/products/colors/iphone-air/space-black-studio.jpg", alt: "iPhone Air Space Black studio" },
+          ],
+        },
+        {
+          name: "Light Gold",
+          swatchHex: "#e6d6bc",
+          image: "/products/colors/iphone-air/light-gold-hero.webp",
+          alt: "iPhone Air in Light Gold",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-air/light-gold-hero.webp", alt: "iPhone Air Light Gold hero" },
+            { label: "Ultra-Thin Profile", src: "/products/colors/iphone-air/light-gold-side.webp", alt: "iPhone Air Light Gold side" },
+            { label: "Studio View", src: "/products/colors/iphone-air/light-gold-studio.jpg", alt: "iPhone Air Light Gold studio" },
+          ],
+        },
+      ],
+    },
+  },
+
+  // 12. iPhone 17 (/iphone/iphone-17)
+  "iphone-17": {
+    finishShowcase: {
+      eyebrow: "FIVE VIBRANT FINISHES",
+      title: "Pick the iPhone 17 that fits your style.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-iphone/iphone-17",
+      buyLabelPrefix: "Buy iPhone 17 in",
+      finishes: [
+        {
+          name: "Mist Blue",
+          swatchHex: "#9dbad5",
+          image: "/products/colors/iphone-17/mist-blue-hero.webp",
+          alt: "iPhone 17 in Mist Blue",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-17/mist-blue-hero.webp", alt: "iPhone 17 Mist Blue" },
+            { label: "Rear & Side", src: "/products/colors/iphone-17/mist-blue-rear.webp", alt: "iPhone 17 Mist Blue rear" },
+          ],
+        },
+        {
+          name: "Sage",
+          swatchHex: "#9fb3a1",
+          image: "/products/colors/iphone-17/sage-hero.webp",
+          alt: "iPhone 17 in Sage",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-17/sage-hero.webp", alt: "iPhone 17 Sage" },
+            { label: "Rear & Side", src: "/products/colors/iphone-17/sage-rear.webp", alt: "iPhone 17 Sage rear" },
+          ],
+        },
+        {
+          name: "Lavender",
+          swatchHex: "#c9badb",
+          image: "/products/colors/iphone-17/lavender-hero.webp",
+          alt: "iPhone 17 in Lavender",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-17/lavender-hero.webp", alt: "iPhone 17 Lavender" },
+            { label: "Rear & Side", src: "/products/colors/iphone-17/lavender-rear.webp", alt: "iPhone 17 Lavender rear" },
+          ],
+        },
+        {
+          name: "White",
+          swatchHex: "#f5f5f7",
+          image: "/products/colors/iphone-17/white-hero.webp",
+          alt: "iPhone 17 in White",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-17/white-hero.webp", alt: "iPhone 17 White" },
+            { label: "Rear & Side", src: "/products/colors/iphone-17/white-rear.webp", alt: "iPhone 17 White rear" },
+          ],
+        },
+        {
+          name: "Black",
+          swatchHex: "#1d1d1f",
+          image: "/products/colors/iphone-17/black-hero.webp",
+          alt: "iPhone 17 in Black",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-17/black-hero.webp", alt: "iPhone 17 Black" },
+            { label: "Rear & Side", src: "/products/colors/iphone-17/black-rear.webp", alt: "iPhone 17 Black rear" },
+          ],
+        },
+      ],
+    },
+  },
+
+  // 13. iPhone 16 (/iphone/iphone-16)
+  "iphone-16": {
+    finishShowcase: {
+      eyebrow: "COLOR-INFUSED GLASS",
+      title: "Five expressive iPhone 16 finishes.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-iphone/iphone-16",
+      buyLabelPrefix: "Buy iPhone 16 in",
+      finishes: [
+        {
+          name: "Ultramarine",
+          swatchHex: "#5568d8",
+          image: "/products/colors/iphone-16/ultramarine-hero.jpg",
+          alt: "iPhone 16 in Ultramarine",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-16/ultramarine-hero.jpg", alt: "iPhone 16 Ultramarine" },
+            { label: "Rear & Side", src: "/products/colors/iphone-16/ultramarine-rear.jpg", alt: "iPhone 16 Ultramarine rear" },
+          ],
+        },
+        {
+          name: "Teal",
+          swatchHex: "#6ba39e",
+          image: "/products/colors/iphone-16/teal-hero.webp",
+          alt: "iPhone 16 in Teal",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-16/teal-hero.webp", alt: "iPhone 16 Teal" },
+            { label: "Rear & Side", src: "/products/colors/iphone-16/teal-rear.webp", alt: "iPhone 16 Teal rear" },
+          ],
+        },
+        {
+          name: "Pink",
+          swatchHex: "#e39dc4",
+          image: "/products/colors/iphone-16/pink-hero.webp",
+          alt: "iPhone 16 in Pink",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-16/pink-hero.webp", alt: "iPhone 16 Pink" },
+            { label: "Rear & Side", src: "/products/colors/iphone-16/pink-rear.webp", alt: "iPhone 16 Pink rear" },
+          ],
+        },
+        {
+          name: "White",
+          swatchHex: "#f5f5f7",
+          image: "/products/colors/iphone-16/white-hero.webp",
+          alt: "iPhone 16 in White",
+        },
+        {
+          name: "Black",
+          swatchHex: "#1d1d1f",
+          image: "/products/colors/iphone-16/black-hero.webp",
+          alt: "iPhone 16 in Black",
+        },
+      ],
+    },
+  },
+
+  // 14. iPhone 16e (/iphone/iphone-16e)
+  "iphone-16e": {
+    finishShowcase: {
+      eyebrow: "CLEAN MATTE FINISHES",
+      title: "Timeless Matte Black and White.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-iphone/iphone-16e",
+      buyLabelPrefix: "Buy iPhone 16e in",
+      finishes: [
+        { name: "Black", swatchHex: "#1d1d1f", image: "/products/colors/iphone-16e/black-studio.jpg", alt: "iPhone 16e in Black" },
+        { name: "White", swatchHex: "#f5f5f7", image: "/products/colors/iphone-16e/white-studio.jpg", alt: "iPhone 16e in White" },
+      ],
+    },
+  },
+
+  // 15. MacBook Pro (/mac/macbook-pro)
+  "macbook-pro": {
+    finishShowcase: {
+      eyebrow: "14-INCH & 16-INCH WORKSTATIONS",
+      title: "Space Black and Silver — built for serious work.",
+      subtitle: "Toggle between 14-inch mobility and 16-inch studio power, then pick your finish.",
+      tone: "ink",
+      sizeOptions: ["14-inch", "16-inch"],
+      buyPathOverride: "/shop/buy-mac/macbook-pro",
+      buyLabelPrefix: "Configure MacBook Pro in",
+      finishes: [
+        {
+          name: "Space Black",
+          swatchHex: "#202124",
+          description: "Breakthrough anodization seal that reduces fingerprints across heavy studio days.",
+          image: "/products/colors/macbook-pro/space-black-14-studio.jpg",
+          alt: "MacBook Pro in Space Black",
+          sizeImages: {
+            "14-inch": { src: "/products/colors/macbook-pro/space-black-14-studio.jpg", alt: "MacBook Pro 14-inch in Space Black" },
+            "16-inch": { src: "/products/colors/macbook-pro/space-black-16-studio.jpg", alt: "MacBook Pro 16-inch in Space Black" },
+          },
+          gallery: [
+            { label: "Studio View", src: "/products/colors/macbook-pro/space-black-14-studio.jpg", alt: "MacBook Pro Space Black studio" },
+            { label: "Open Display", src: "/products/colors/macbook-pro/space-black-open.webp", alt: "MacBook Pro Space Black open" },
+            { label: "Closed Lid", src: "/products/colors/macbook-pro/space-black-lid.webp", alt: "MacBook Pro Space Black lid" },
+          ],
+        },
+        {
+          name: "Silver",
+          swatchHex: "#d9dce0",
+          description: "Classic precision-machined 100% recycled aluminum in studio silver.",
+          image: "/products/colors/macbook-pro/silver-14-studio.jpg",
+          alt: "MacBook Pro in Silver",
+          sizeImages: {
+            "14-inch": { src: "/products/colors/macbook-pro/silver-14-studio.jpg", alt: "MacBook Pro 14-inch in Silver" },
+            "16-inch": { src: "/products/colors/macbook-pro/silver-16-studio.jpg", alt: "MacBook Pro 16-inch in Silver" },
+          },
+          gallery: [
+            { label: "Studio View", src: "/products/colors/macbook-pro/silver-14-studio.jpg", alt: "MacBook Pro Silver studio" },
+            { label: "Open Display", src: "/products/colors/macbook-pro/silver-open.webp", alt: "MacBook Pro Silver open" },
+            { label: "Closed Lid", src: "/products/colors/macbook-pro/silver-lid.webp", alt: "MacBook Pro Silver lid" },
+          ],
+        },
+      ],
+    },
+    featureTabs: {
+      eyebrow: "PRO WORKFLOWS",
+      title: "Uncompromised display, compute, and ports.",
+      tone: "light",
+      tabs: [
+        {
+          id: "mbp-xdr",
+          label: "Liquid Retina XDR",
+          eyebrow: "1600 NITS PEAK HDR",
+          title: "Reference-grade contrast with 120Hz ProMotion.",
+          copy: "Mini-LED precision delivers 1,000,000:1 contrast and P3 wide color for colorists, photographers, and UI designers.",
+          metric: { value: "1600 nits", label: "Peak HDR Brightness" },
+          pills: ["120Hz ProMotion", "1000 nits Sustained", "True Tone"],
+          image: { src: "/products/campaigns/macbook-pro-cutout.webp", alt: "MacBook Pro Liquid Retina XDR display" },
+        },
+        {
+          id: "mbp-ports",
+          label: "Pro Connectivity",
+          eyebrow: "ZERO DONGLES",
+          title: "Thunderbolt, HDMI 8K, SDXC, and MagSafe 3.",
+          copy: "Ingest footage straight from camera SD cards, drive multiple high-res monitors, and fast-charge via MagSafe 3.",
+          metric: { value: "Up to 24h", label: "Longest Mac Battery Life" },
+          pills: ["Thunderbolt 4 / 5", "HDMI Port", "SDXC Slot", "MagSafe 3"],
+          image: { src: "/products/campaigns/accessory-macbook-charger.webp", alt: "MacBook Pro MagSafe 3 charging" },
+        },
+        {
+          id: "mbp-ecosystem",
+          label: "Mac + iPhone",
+          eyebrow: "CONTINUITY",
+          title: "Seamless handoff across your entire studio.",
+          copy: "Mirror your iPhone right on your Mac desktop, copy-paste across devices, and transfer raw footage instantly over AirDrop.",
+          pills: ["iPhone Mirroring", "Universal Clipboard", "Sidecar with iPad"],
+          image: { src: "/products/mac-redesign/eco-mac-iphone.webp", alt: "MacBook Pro paired with iPhone" },
+        },
+      ],
+    },
+  },
+
+  // 16. Mac mini (/mac-mini)
+  "mac-mini": {
+    featureTabs: {
+      eyebrow: "5×5 INCH DESKTOP",
+      title: "Compact footprint. Full Apple Silicon muscle.",
+      tone: "light",
+      tabs: [
+        {
+          id: "mini-io",
+          label: "Front & Rear I/O",
+          eyebrow: "BUILT FOR YOUR DESK",
+          title: "Easy-reach front USB-C plus rear Thunderbolt & HDMI.",
+          copy: "Plug in SSDs and headphones up front while keeping monitor, Ethernet, and power cables tucked neatly behind your desk.",
+          metric: { value: "5 × 5 in", label: "Recycled Aluminum Enclosure" },
+          pills: ["2× Front USB-C", "3× Rear Thunderbolt", "HDMI & Ethernet"],
+          image: { src: "/products/homepage/mac-mini-device.jpg", alt: "Mac mini front USB-C ports" },
+        },
+        {
+          id: "mini-displays",
+          label: "Multi-Display",
+          eyebrow: "EXPANSIVE CANVAS",
+          title: "Drive up to three external displays simultaneously.",
+          copy: "Pair Mac mini with your preferred studio monitors, Magic Keyboard, and Magic Trackpad for a tailored Accra workstation.",
+          metric: { value: "Up to 3", label: "External Displays" },
+          pills: ["Bring Your Own Monitor", "Whisper-Quiet Cooling", "Apple Intelligence"],
+          image: { src: "/products/mac-redesign/lineup-mac-mini.webp", alt: "Mac mini desktop setup" },
+        },
+        {
+          id: "mini-accessories",
+          label: "Desktop Kit",
+          eyebrow: "COMPLETE YOUR SETUP",
+          title: "Pair with genuine Magic Keyboard, Mouse, and Trackpad.",
+          copy: "Add Touch ID authentication and precision Multi-Touch gestures with genuine Apple peripherals stocked in Accra.",
+          pills: ["Magic Keyboard Touch ID", "Magic Mouse", "Magic Trackpad"],
+          image: { src: "/products/mac-redesign/essentials-desktop-studio.webp", alt: "Apple desktop studio accessories" },
+        },
+      ],
+    },
+  },
+
+  // 17. iPad Pro (/ipad/ipad-pro)
+  "ipad-pro": {
+    finishShowcase: {
+      eyebrow: "11-INCH & 13-INCH ULTRA RETINA XDR",
+      title: "5.1 mm thin in Space Black and Silver.",
+      subtitle: "Compare 11-inch and 13-inch sizes across both anodized aluminum finishes.",
+      tone: "ink",
+      sizeOptions: ["11-inch", "13-inch"],
+      buyPathOverride: "/shop/buy-ipad/ipad-pro",
+      buyLabelPrefix: "Configure iPad Pro in",
+      finishes: [
+        {
+          name: "Space Black",
+          swatchHex: "#1f2023",
+          description: "Deep anodized Space Black framing the Tandem OLED Ultra Retina XDR display.",
+          image: "/products/colors/ipad-pro/space-black-11-m4.jpg",
+          alt: "iPad Pro in Space Black",
+          sizeImages: {
+            "11-inch": { src: "/products/colors/ipad-pro/space-black-11-m4.jpg", alt: "iPad Pro 11-inch in Space Black" },
+            "13-inch": { src: "/products/colors/ipad-pro/space-black-13-m5.jpg", alt: "iPad Pro 13-inch in Space Black" },
+          },
+        },
+        {
+          name: "Silver",
+          swatchHex: "#dce0e4",
+          description: "Bright precision-machined recycled aluminum in classic Silver.",
+          image: "/products/colors/ipad-pro/silver-11-m4.jpg",
+          alt: "iPad Pro in Silver",
+          sizeImages: {
+            "11-inch": { src: "/products/colors/ipad-pro/silver-11-m4.jpg", alt: "iPad Pro 11-inch in Silver" },
+            "13-inch": { src: "/products/colors/ipad-pro/silver-13-m5.jpg", alt: "iPad Pro 13-inch in Silver" },
+          },
+        },
+      ],
+    },
+    featureTabs: {
+      eyebrow: "THINPOSSIBLE ENGINEERING",
+      title: "Tandem OLED, M-series silicon, and pro accessories.",
+      tone: "light",
+      tabs: [
+        {
+          id: "ipadp-oled",
+          label: "Tandem OLED",
+          eyebrow: "ULTRA RETINA XDR",
+          title: "2,000,000:1 contrast and 1600 nits peak HDR.",
+          copy: "Dual-layer OLED architecture delivers sub-millisecond pixel precision, true blacks, and fluid 120Hz ProMotion.",
+          metric: { value: "5.1 mm", label: "Thinnest Apple Product Ever" },
+          pills: ["Tandem OLED", "120Hz ProMotion", "True Tone"],
+          image: { src: "/products/campaigns/ipad-pro-13.webp", alt: "iPad Pro 13-inch Tandem OLED" },
+        },
+        {
+          id: "ipadp-pencil",
+          label: "Apple Pencil Pro",
+          eyebrow: "CREATIVE PRECISION",
+          title: "Squeeze, barrel roll, and subtle haptic feedback.",
+          copy: "Switch brushes, rotate calligraphic pens naturally, and snap magnetically to the side to charge.",
+          pills: ["Barrel Roll", "Squeeze Palette", "Haptic Engine", "Find My"],
+          image: { src: "/products/ipad-redesign/essentials-apple-pencil.webp", alt: "Apple Pencil Pro" },
+        },
+        {
+          id: "ipadp-kb",
+          label: "Magic Keyboard",
+          eyebrow: "ALUMINUM PALM REST",
+          title: "Laptop-grade typing with haptic glass trackpad.",
+          copy: "A floating cantilever design with a 14-key function row and USB-C pass-through transforms iPad Pro into a portable studio.",
+          pills: ["14-Key Function Row", "Haptic Trackpad", "USB-C Pass-Through"],
+          image: { src: "/products/campaigns/ipad-keyboard-accessory.webp", alt: "iPad Pro Magic Keyboard" },
+        },
+      ],
+    },
+  },
+
+  // 18. iPad (A16) (/ipad/ipad-a16)
+  "ipad-a16": {
+    finishShowcase: {
+      eyebrow: "FOUR BOLD FINISHES",
+      title: "Everyday iPad in vibrant aluminum.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-ipad/ipad-a16",
+      buyLabelPrefix: "Buy iPad in",
+      finishes: [
+        { name: "Blue", swatchHex: "#628dc4", image: "/products/colors/ipad-standard/blue-a16.jpg", alt: "iPad A16 in Blue" },
+        { name: "Pink", swatchHex: "#e67c9a", image: "/products/colors/ipad-standard/pink-a16.jpg", alt: "iPad A16 in Pink" },
+        { name: "Yellow", swatchHex: "#f0d365", image: "/products/colors/ipad-standard/yellow-a16.jpg", alt: "iPad A16 in Yellow" },
+        { name: "Silver", swatchHex: "#dce0e4", image: "/products/colors/ipad-standard/silver-a16.jpg", alt: "iPad A16 in Silver" },
+      ],
+    },
+    featureTabs: {
+      eyebrow: "EVERYDAY CREATIVITY & STUDY",
+      title: "A16 speed, all-screen Liquid Retina, and smart accessories.",
+      tone: "light",
+      tabs: [
+        {
+          id: "ipada16-display",
+          label: "Liquid Retina",
+          eyebrow: "ALL-SCREEN DESIGN",
+          title: "Bright 11-inch Liquid Retina display for lectures and streaming.",
+          copy: "Write notes, split-screen PDFs and browsers, and enjoy crisp video with True Tone comfort from morning lectures to evening downtime.",
+          metric: { value: "A16 Chip", label: "Fast Everyday Multitasking" },
+          pills: ["True Tone Display", "12MP Landscape Camera", "Touch ID Top Button"],
+          image: { src: "/products/colors/ipad-standard/blue-a16.jpg", alt: "iPad with A16 Liquid Retina display" },
+        },
+        {
+          id: "ipada16-pencil",
+          label: "Apple Pencil",
+          eyebrow: "DRAW & ANNOTATE",
+          title: "Sketch, mark up PDFs, and take crisp handwritten notes.",
+          copy: "Pair with Apple Pencil (USB-C) for pixel-precise drawing, tilt sensitivity, and effortless classroom note-taking.",
+          pills: ["Apple Pencil (USB-C)", "Tilt Sensitivity", "Low Latency"],
+          image: { src: "/products/ipad-redesign/essentials-apple-pencil.webp", alt: "Apple Pencil with iPad" },
+        },
+        {
+          id: "ipada16-folio",
+          label: "Magic Keyboard Folio",
+          eyebrow: "TWO-PIECE VERSATILITY",
+          title: "Full-size typing with a detachable kickstand back.",
+          copy: "Snap on Magic Keyboard Folio for comfortable essays, spreadsheets, and a 14-key function row, then detach anytime to read.",
+          pills: ["Two-Piece Design", "Click-Anywhere Trackpad", "14-Key Function Row"],
+          image: { src: "/products/ipad-redesign/essentials-keyboards.webp", alt: "Magic Keyboard Folio for iPad" },
+        },
+      ],
+    },
+  },
+
+  // 19. iPad mini (/ipad/ipad-mini-a17-pro)
+  "ipad-mini-a17-pro": {
+    finishShowcase: {
+      eyebrow: "ULTRA-PORTABLE FINISHES",
+      title: "Four refined finishes in an 8.3-inch frame.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-ipad/ipad-mini-a17-pro",
+      buyLabelPrefix: "Buy iPad mini in",
+      finishes: [
+        { name: "Blue", swatchHex: "#a6bfd4", image: "/products/colors/ipad-mini-a17/blue-studio.jpg", alt: "iPad mini in Blue" },
+        { name: "Purple", swatchHex: "#c6bdd8", image: "/products/colors/ipad-mini-a17/purple-studio.jpg", alt: "iPad mini in Purple" },
+        { name: "Starlight", swatchHex: "#e7dfd3", image: "/products/colors/ipad-mini-a17/starlight-studio.jpg", alt: "iPad mini in Starlight" },
+        { name: "Space Gray", swatchHex: "#6c7075", image: "/products/colors/ipad-mini-a17/space-gray-studio.jpg", alt: "iPad mini in Space Gray" },
+      ],
+    },
+    featureTabs: {
+      eyebrow: "BUILT FOR ONE-HANDED POWER",
+      title: "A17 Pro performance in an ultra-portable 8.3-inch canvas.",
+      tone: "light",
+      tabs: [
+        {
+          id: "mini-a17",
+          label: "A17 Pro Chip",
+          eyebrow: "POCKETABLE POWERHOUSE",
+          title: "Pro graphics, Apple Intelligence, and ultra-fast USB-C.",
+          copy: "A17 Pro brings hardware-accelerated ray tracing, smooth photo editing, and on-device Apple Intelligence in a form factor that fits in one hand.",
+          metric: { value: "8.3\"", label: "Liquid Retina Display" },
+          pills: ["A17 Pro Silicon", "Apple Intelligence", "10Gb/s USB-C"],
+          image: { src: "/products/colors/ipad-mini-a17/blue-studio.jpg", alt: "iPad mini with A17 Pro chip" },
+        },
+        {
+          id: "mini-pencil",
+          label: "Apple Pencil Pro",
+          eyebrow: "NOTEBOOK REIMAGINED",
+          title: "The ultimate pocket sketchbook and field notebook.",
+          copy: "Attach Apple Pencil Pro magnetically to the edge of iPad mini for squeeze palettes, barrel roll precision, and instant Quick Notes anywhere.",
+          pills: ["Apple Pencil Pro", "Magnetic Charging", "Hover Preview"],
+          image: { src: "/products/ipad-redesign/essentials-apple-pencil.webp", alt: "Apple Pencil Pro with iPad mini" },
+        },
+        {
+          id: "mini-connectivity",
+          label: "Go Anywhere",
+          eyebrow: "WI-FI 6E & ALL-DAY BATTERY",
+          title: "Light enough to carry everywhere across Accra.",
+          copy: "At under 300 grams with all-day battery life and Center Stage front camera, iPad mini travels effortlessly from site visits to flights.",
+          pills: ["293g Featherlight", "Wi-Fi 6E", "12MP Center Stage"],
+          image: { src: "/products/ipad-redesign/eco-ipad-mac.webp", alt: "iPad mini connected across Apple ecosystem" },
+        },
+      ],
+    },
+  },
+
+  // 20. Apple Watch Ultra 4 (/watch/apple-watch-ultra-4)
+  "apple-watch-ultra-4": {
+    finishShowcase: {
+      eyebrow: "49MM GRADE 5 TITANIUM",
+      title: "Natural Titanium and Black Titanium.",
+      subtitle: "Built with a raised titanium bezel and flat sapphire crystal for extreme durability.",
+      tone: "ink",
+      buyPathOverride: "/shop/buy-watch/apple-watch-ultra-4",
+      buyLabelPrefix: "Buy Watch Ultra 4 in",
+      finishes: [
+        {
+          name: "Natural Titanium",
+          swatchHex: "#c4beb2",
+          description: "Signature brushed grade 5 aerospace titanium paired with International Orange Action button.",
+          image: "/products/colors/watch-ultra/natural-titanium-ultra4-hero.jpg",
+          alt: "Apple Watch Ultra 4 in Natural Titanium",
+          gallery: [
+            { label: "Hero View", src: "/products/colors/watch-ultra/natural-titanium-ultra4-hero.jpg", alt: "Watch Ultra 4 Natural Titanium hero" },
+            { label: "Studio View", src: "/products/colors/watch-ultra/natural-titanium-ultra4-studio.jpg", alt: "Watch Ultra 4 Natural Titanium studio" },
+          ],
+        },
+        {
+          name: "Black Titanium",
+          swatchHex: "#202124",
+          description: "Satin diamond-like carbon PVD Black Titanium engineered for ultimate scratch resistance.",
+          image: "/products/colors/watch-ultra/black-titanium-ultra4-hero.jpg",
+          alt: "Apple Watch Ultra 4 in Black Titanium",
+          gallery: [
+            { label: "Hero View", src: "/products/colors/watch-ultra/black-titanium-ultra4-hero.jpg", alt: "Watch Ultra 4 Black Titanium hero" },
+            { label: "Studio View", src: "/products/colors/watch-ultra/black-titanium-ultra4-studio.jpg", alt: "Watch Ultra 4 Black Titanium studio" },
+          ],
+        },
+      ],
+    },
+  },
+
+  // 21. Apple Watch SE 3 (/watch/apple-watch-se-3)
+  "apple-watch-se-3": {
+    finishShowcase: {
+      eyebrow: "LIGHTWEIGHT ALUMINUM",
+      title: "Midnight and Starlight — ready for every day.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-watch/apple-watch-se-3",
+      buyLabelPrefix: "Buy Watch SE 3 in",
+      finishes: [
+        {
+          name: "Midnight",
+          swatchHex: "#1f242d",
+          image: "/products/colors/watch-se/midnight-se3-hero.jpg",
+          alt: "Apple Watch SE 3 in Midnight",
+          gallery: [
+            { label: "Hero View", src: "/products/colors/watch-se/midnight-se3-hero.jpg", alt: "Watch SE 3 Midnight hero" },
+            { label: "Studio View", src: "/products/colors/watch-se/midnight-se3-studio.jpg", alt: "Watch SE 3 Midnight studio" },
+          ],
+        },
+        {
+          name: "Starlight",
+          swatchHex: "#e6dfd3",
+          image: "/products/colors/watch-se/starlight-se3-hero.jpg",
+          alt: "Apple Watch SE 3 in Starlight",
+          gallery: [
+            { label: "Hero View", src: "/products/colors/watch-se/starlight-se3-hero.jpg", alt: "Watch SE 3 Starlight hero" },
+            { label: "Studio View", src: "/products/colors/watch-se/starlight-se3-studio.jpg", alt: "Watch SE 3 Starlight studio" },
+          ],
+        },
+      ],
+    },
+  },
+
+  // 22. AirPods 5 (/airpods/airpods-5)
+  "airpods-5": {
+    featureTabs: {
+      eyebrow: "OPEN-EAR COMPUTATIONAL AUDIO",
+      title: "Iconic open comfort — now with H2 intelligence.",
+      tone: "light",
+      tabs: [
+        {
+          id: "ap5-anc",
+          label: "Open-Ear ANC",
+          eyebrow: "ADAPTIVE FOCUS",
+          title: "Reduce city rumble without silicone ear tips.",
+          copy: "Computational audio powered by the H2 chip softens street traffic and cabin hum while keeping calls clear with Voice Isolation.",
+          metric: { value: "Apple H2", label: "Computational Audio" },
+          pills: ["Adaptive Audio", "Transparency Mode", "Conversation Awareness"],
+          image: { src: "/products/campaigns/airpods-5-earbuds.webp", alt: "AirPods 5 acoustic design" },
+        },
+        {
+          id: "ap5-case",
+          label: "Compact USB-C Case",
+          eyebrow: "30 HOURS TOTAL",
+          title: "10% smaller case with Find My speaker & wireless charge.",
+          copy: "Slip into any pocket and charge via USB-C, Apple Watch charger, or Qi wireless pads.",
+          metric: { value: "30 Hours", label: "Total Playback With Case" },
+          pills: ["USB-C Fast Charge", "Qi Wireless", "Find My Speaker"],
+          image: { src: "/products/campaigns/airpods-5-front.webp", alt: "AirPods 5 charging case" },
+        },
+        {
+          id: "ap5-spatial",
+          label: "Spatial Audio",
+          eyebrow: "3D SOUNDSTAGE",
+          title: "Personalized Spatial Audio with head tracking.",
+          copy: "Experience Dolby Atmos playlists, movies, and FaceTime calls with lifelike directional presence.",
+          pills: ["Dynamic Head Tracking", "Custom Driver", "Seamless Apple Switching"],
+          image: { src: "/products/campaigns/airpods-5-lifestyle.webp", alt: "AirPods 5 spatial listening" },
+        },
+      ],
+    },
+  },
+
+  // 23. AirPods Max 2 (/airpods/airpods-max-2)
+  "airpods-max-2": {
+    finishShowcase: {
+      eyebrow: "FIVE ANODIZED ALUMINUM FINISHES",
+      title: "Studio symmetry in five vibrant colors.",
+      subtitle: "Preview front and studio profile views across every AirPods Max USB-C finish.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-airpods/airpods-max-usb-c",
+      buyLabelPrefix: "Buy AirPods Max in",
+      finishes: [
+        {
+          name: "Midnight",
+          swatchHex: "#202530",
+          image: "/products/colors/airpods-max/midnight-hero.jpg",
+          alt: "AirPods Max in Midnight",
+          gallery: [
+            { label: "Front & Side", src: "/products/colors/airpods-max/midnight-hero.jpg", alt: "AirPods Max Midnight" },
+            { label: "Studio View", src: "/products/colors/airpods-max/midnight-studio.png", alt: "AirPods Max Midnight studio" },
+          ],
+        },
+        {
+          name: "Starlight",
+          swatchHex: "#e6dfd3",
+          image: "/products/colors/airpods-max/starlight-hero.jpg",
+          alt: "AirPods Max in Starlight",
+          gallery: [
+            { label: "Front & Side", src: "/products/colors/airpods-max/starlight-hero.jpg", alt: "AirPods Max Starlight" },
+            { label: "Studio View", src: "/products/colors/airpods-max/starlight-studio.png", alt: "AirPods Max Starlight studio" },
+          ],
+        },
+        {
+          name: "Blue",
+          swatchHex: "#6f8fb0",
+          image: "/products/colors/airpods-max/blue-hero.jpg",
+          alt: "AirPods Max in Blue",
+          gallery: [
+            { label: "Front & Side", src: "/products/colors/airpods-max/blue-hero.jpg", alt: "AirPods Max Blue" },
+            { label: "Studio View", src: "/products/colors/airpods-max/blue-studio.png", alt: "AirPods Max Blue studio" },
+          ],
+        },
+        {
+          name: "Purple",
+          swatchHex: "#b7acc9",
+          image: "/products/colors/airpods-max/purple-hero.jpg",
+          alt: "AirPods Max in Purple",
+          gallery: [
+            { label: "Front & Side", src: "/products/colors/airpods-max/purple-hero.jpg", alt: "AirPods Max Purple" },
+            { label: "Studio View", src: "/products/colors/airpods-max/purple-studio.png", alt: "AirPods Max Purple studio" },
+          ],
+        },
+        {
+          name: "Orange",
+          swatchHex: "#e89268",
+          image: "/products/colors/airpods-max/orange-hero.jpg",
+          alt: "AirPods Max in Orange",
+          gallery: [
+            { label: "Front & Side", src: "/products/colors/airpods-max/orange-hero.jpg", alt: "AirPods Max Orange" },
+            { label: "Studio View", src: "/products/colors/airpods-max/orange-studio.png", alt: "AirPods Max Orange studio" },
+          ],
+        },
+      ],
+    },
+    featureTabs: {
+      eyebrow: "OVER-EAR ACOUSTIC ENGINEERING",
+      title: "High-fidelity studio sound built into anodized aluminum.",
+      subtitle: "Explore the acoustic design, Pro-level Active Noise Cancellation, and USB-C lossless connectivity of AirPods Max.",
+      tone: "ink",
+      tabs: [
+        {
+          id: "apmax-driver",
+          label: "High-Fidelity Sound",
+          eyebrow: "CUSTOM 40MM DRIVER",
+          title: "Rich, deep bass and ultra-low distortion across the audible range.",
+          copy: "The Apple-designed dynamic driver paired with dual-neodymium ring magnets delivers crisp studio detail from subtle vocals to cinema soundtracks.",
+          metric: { value: "20 Hours", label: "Listening With ANC & Spatial Audio" },
+          pills: ["Custom 40mm Driver", "Adaptive EQ", "Personalized Spatial Audio"],
+          image: { src: "/products/colors/airpods-max/midnight-hero.jpg", alt: "AirPods Max anodized aluminum ear cups" },
+        },
+        {
+          id: "apmax-anc",
+          label: "Pro-Level ANC",
+          eyebrow: "IMMERSION & TRANSPARENCY",
+          title: "Shut out cabin and city noise — or switch to Transparency instantly.",
+          copy: "Acoustic memory-foam ear cushions create a gentle seal while six outward-facing microphones cancel ambient noise in real time.",
+          pills: ["Pro-Level ANC", "Transparency Button", "Memory-Foam Cushions"],
+          image: { src: "/products/colors/airpods-max/starlight-hero.jpg", alt: "AirPods Max acoustic cushions and Digital Crown" },
+        },
+        {
+          id: "apmax-usbc",
+          label: "USB-C & Comfort",
+          eyebrow: "KNIT MESH CANOPY",
+          title: "One USB-C cable for charging and effortless all-day comfort.",
+          copy: "A breathable knit mesh canopy distributes weight evenly while USB-C charging works with the same cable as your iPhone, iPad, and Mac.",
+          pills: ["USB-C Charging", "Digital Crown Control", "Smart Case Included"],
+          image: { src: "/products/colors/airpods-max/blue-hero.jpg", alt: "AirPods Max USB-C in Blue" },
+        },
+      ],
+    },
+  },
 };
 
 export function getLearnMoreInteractiveExperience(slug?: string): LearnMoreInteractiveExperience | undefined {
   if (!slug) return undefined;
   const key = slug.trim().toLowerCase();
-  if (learnMoreInteractiveExperiences[key]) return learnMoreInteractiveExperiences[key];
+  const base = learnMoreInteractiveExperiences[key];
+
+  // Attach shared family comparison & curated shopping shelves cleanly with model-accurate headings
   if (key === "iphone-18-pro" || key === "iphone-18-pro-max") {
     return {
-      finishShowcase: learnMoreInteractiveExperiences.iphone.finishShowcase,
+      ...learnMoreInteractiveExperiences["iphone-18-pro"],
       comparison: learnMoreInteractiveExperiences.iphone.comparison,
       curatedShowcase: learnMoreInteractiveExperiences.iphone.curatedShowcase,
     };
   }
-  return undefined;
+  if (key === "iphone-air" || key === "iphone-17" || key === "iphone-16" || key === "iphone-16e") {
+    return {
+      ...base,
+      featureTabs: learnMoreInteractiveExperiences.iphone.featureTabs,
+      comparison: learnMoreInteractiveExperiences.iphone.comparison,
+      curatedShowcase: learnMoreInteractiveExperiences.iphone.curatedShowcase,
+    };
+  }
+  if (key === "macbook-pro" || key === "mac-mini") {
+    const macShelf = learnMoreInteractiveExperiences["macbook-air"].curatedShowcase;
+    return {
+      ...base,
+      comparison: learnMoreInteractiveExperiences["macbook-air"].comparison,
+      curatedShowcase: macShelf
+        ? {
+            ...macShelf,
+            eyebrow: key === "mac-mini" ? "MAC MINI ESSENTIALS" : "MACBOOK PRO ESSENTIALS",
+            title: key === "mac-mini" ? "Complete your Mac mini workstation." : "Pair MacBook Pro with pro accessories.",
+          }
+        : undefined,
+    };
+  }
+  if (key === "ipad-pro" || key === "ipad-a16" || key === "ipad-mini-a17-pro") {
+    const ipadShelf = learnMoreInteractiveExperiences["ipad-air"].curatedShowcase;
+    const labelMap: Record<string, { eyebrow: string; title: string }> = {
+      "ipad-pro": { eyebrow: "IPAD PRO ESSENTIALS", title: "Pair iPad Pro with genuine Apple accessories." },
+      "ipad-a16": { eyebrow: "IPAD ESSENTIALS", title: "Complete your iPad setup with authentic accessories." },
+      "ipad-mini-a17-pro": { eyebrow: "IPAD MINI ESSENTIALS", title: "Pair iPad mini with Apple Pencil Pro and fast charging." },
+    };
+    return {
+      ...base,
+      featureTabs: base?.featureTabs || learnMoreInteractiveExperiences["ipad-air"].featureTabs,
+      comparison: learnMoreInteractiveExperiences["ipad-air"].comparison,
+      curatedShowcase: ipadShelf ? { ...ipadShelf, ...labelMap[key] } : undefined,
+    };
+  }
+  if (key === "apple-watch-ultra-4" || key === "apple-watch-se-3") {
+    const watchShelf = learnMoreInteractiveExperiences["apple-watch-series-12"].curatedShowcase;
+    return {
+      ...base,
+      featureTabs: learnMoreInteractiveExperiences["apple-watch-series-12"].featureTabs,
+      comparison: learnMoreInteractiveExperiences["apple-watch-series-12"].comparison,
+      curatedShowcase: watchShelf
+        ? {
+            ...watchShelf,
+            eyebrow: key === "apple-watch-ultra-4" ? "WATCH ULTRA ESSENTIALS" : "APPLE WATCH ESSENTIALS",
+          }
+        : undefined,
+    };
+  }
+  if (key === "airpods-5" || key === "airpods-max-2") {
+    const audioShelf = learnMoreInteractiveExperiences["airpods-pro-3"].curatedShowcase;
+    return {
+      ...base,
+      featureTabs: base?.featureTabs || learnMoreInteractiveExperiences["airpods-pro-3"].featureTabs,
+      comparison: learnMoreInteractiveExperiences["airpods-pro-3"].comparison,
+      curatedShowcase: audioShelf
+        ? {
+            ...audioShelf,
+            eyebrow: key === "airpods-max-2" ? "AIRPODS MAX ESSENTIALS" : "AIRPODS ESSENTIALS",
+            title: key === "airpods-max-2" ? "Pair AirPods Max with fast USB-C power and Apple devices." : "Complete your AirPods setup.",
+          }
+        : undefined,
+    };
+  }
+  return base;
 }

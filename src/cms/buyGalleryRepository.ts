@@ -27,6 +27,8 @@ export interface BuyGalleryItem {
   position: number;
   uploadedAt?: string;
   imagePresentation?: ImagePresentationConfig;
+  previousSrc?: string;
+  previousImagePresentation?: ImagePresentationConfig;
 }
 
 export interface ProductBuyGallery {

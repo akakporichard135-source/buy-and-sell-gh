@@ -30,6 +30,7 @@ import { useAdminAuth } from "../../admin/AdminAuth";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
 import { AdminBuyPageGallery } from "../../components/admin/AdminBuyPageGallery";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
+import { autoMatchUploadedImageInBrowser } from "../../cms/autoBackgroundMatch";
 import {
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
@@ -1978,12 +1979,33 @@ function ProductForm({
     setActionError("");
     try {
       const nextImages = [...form.images];
+      let latestMatchSummary = "";
       for (const file of fileArray) {
         if (nextImages.some((image) => image.alt === file.name.replace(/\.[^.]+$/, ""))) continue;
         const image = await uploadProductImage(file, form.id, setUploadProgress);
-        nextImages.push({ ...image, alt: `${form.name || "Product"} image` });
+        let matchedPresentation = image.imagePresentation;
+        try {
+          const autoMatch = await autoMatchUploadedImageInBrowser({
+            file,
+            imageUrl: image.src,
+            sectionBackground: "#f5f5f7",
+            destinationLabel: `${form.name || "Product"} gallery`,
+          });
+          matchedPresentation = autoMatch.nextPresentation;
+          latestMatchSummary = autoMatch.plan.summary;
+        } catch {
+          // Non-blocking fallback
+        }
+        nextImages.push({
+          ...image,
+          alt: `${form.name || "Product"} image`,
+          imagePresentation: matchedPresentation,
+        });
       }
       update("images", nextImages);
+      if (latestMatchSummary) {
+        setMessage(`Uploaded image(s). Auto Background Match: ${latestMatchSummary}`);
+      }
     } catch (uploadFailure) {
       setActionError(
         uploadFailure instanceof Error ? uploadFailure.message : "Image upload failed."

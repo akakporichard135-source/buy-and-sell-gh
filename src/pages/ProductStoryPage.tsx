@@ -196,12 +196,12 @@ export function ProductStoryPage({
 
   if (isResolving && !published) {
     return (
-      <main className="minimal-editorial-story minimal-editorial-skeleton">
+      <div className="minimal-editorial-story minimal-editorial-skeleton">
         <SEO title="Buy & Sell GH" description="Explore original Apple products with Buy & Sell GH." />
         <section className="minimal-editorial-hero is-dark" style={{ minHeight: "75vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
           <div className="home-ref-hero-skeleton" style={{ width: "90%", maxWidth: "980px", minHeight: "420px", borderRadius: "24px", background: "rgba(255, 255, 255, 0.04)" }} />
         </section>
-      </main>
+      </div>
     );
   }
 

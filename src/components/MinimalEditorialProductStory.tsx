@@ -274,7 +274,7 @@ export function MinimalEditorialProductStory({
   );
 
   return (
-    <main className={`minimal-editorial-story editorial-story minimal-editorial-story-${story.slug}`}>
+    <div className={`minimal-editorial-story editorial-story minimal-editorial-story-${story.slug}`}>
       <SEO
         title={`${story.name} | Learn More`}
         description={`${story.name}. ${story.tagline} Explore key features and shop authentic Apple hardware with Buy & Sell GH in Accra.`}
@@ -751,6 +751,6 @@ export function MinimalEditorialProductStory({
           />
         </div>
       </section>
-    </main>
+    </div>
   );
 }

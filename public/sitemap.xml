@@ -2,33 +2,61 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://buyandsellgh.com/</loc><priority>1.0</priority></url>
   <url><loc>https://buyandsellgh.com/store</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/learn-more/iphone</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/learn-more/apple-home-view</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/learn-more/gifts-they-will-love</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/gifts</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-home-view</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/iphone</loc><priority>0.9</priority></url>
   <url><loc>https://buyandsellgh.com/iphone/iphone-18-pro</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/iphone/iphone-duo</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/iphone/iphone-air</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/iphone/iphone-17</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/iphone/iphone-16</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/iphone/iphone-16e</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-iphone</loc><priority>0.9</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-iphone/iphone-18-pro</loc><priority>0.9</priority></url>
-  <url><loc>https://buyandsellgh.com/iphone/iphone-duo</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-iphone/iphone-duo</loc><priority>0.8</priority></url>
-  <url><loc>https://buyandsellgh.com/mac</loc><priority>0.8</priority></url>
-  <url><loc>https://buyandsellgh.com/mac/macbook-air</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/mac</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/mac/macbook-neo</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/mac/macbook-air</loc><priority>0.9</priority></url>
   <url><loc>https://buyandsellgh.com/mac/macbook-pro</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/mac-mini</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/mac-studio</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-mac</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-mac/macbook-neo</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-mac/macbook-air</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-mac/macbook-pro</loc><priority>0.8</priority></url>
-  <url><loc>https://buyandsellgh.com/ipad</loc><priority>0.8</priority></url>
-  <url><loc>https://buyandsellgh.com/ipad/ipad-air</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/ipad</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/ipad/ipad-air</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/ipad/ipad-pro</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/ipad/ipad-a16</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/ipad/ipad-mini-a17-pro</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-ipad</loc><priority>0.9</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-ipad/ipad-air</loc><priority>0.8</priority></url>
-  <url><loc>https://buyandsellgh.com/watch</loc><priority>0.8</priority></url>
-  <url><loc>https://buyandsellgh.com/watch/apple-watch-series-12</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-ipad/ipad-pro</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/watch</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/watch/apple-watch-series-12</loc><priority>0.9</priority></url>
   <url><loc>https://buyandsellgh.com/watch/apple-watch-ultra-4</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/watch/apple-watch-se-3</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-watch</loc><priority>0.9</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-watch/apple-watch-series-12</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-watch/apple-watch-ultra-4</loc><priority>0.8</priority></url>
-  <url><loc>https://buyandsellgh.com/airpods</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/airpods</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/airpods/airpods-pro-3</loc><priority>0.9</priority></url>
   <url><loc>https://buyandsellgh.com/airpods/airpods-5</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/airpods/airpods-max-2</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-airpods</loc><priority>0.9</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-airpods/airpods-pro-3</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/shop/buy-airpods/airpods-5</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/accessories</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/accessories/charging-and-power</loc><priority>0.7</priority></url>
+  <url><loc>https://buyandsellgh.com/shop/buy-accessories</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/others</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/phones-tablets</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/electronics</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/uk-used-devices</loc><priority>0.8</priority></url>
+  <url><loc>https://buyandsellgh.com/offers</loc><priority>0.8</priority></url>
   <url><loc>https://buyandsellgh.com/pre-order</loc><priority>0.7</priority></url>
   <url><loc>https://buyandsellgh.com/sell-or-trade</loc><priority>0.7</priority></url>
   <url><loc>https://buyandsellgh.com/repairs</loc><priority>0.7</priority></url>
