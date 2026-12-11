@@ -3129,14 +3129,16 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 58%;
+  height: 28%;
+  max-height: 148px;
   z-index: 1;
   pointer-events: none;
   transition: opacity 220ms ease;
 }
 
 .store-card-readability-scrim.is-strong {
-  height: 66%;
+  height: 32%;
+  max-height: 164px;
 }
 
 .store-vibrant-card-overlay-link {

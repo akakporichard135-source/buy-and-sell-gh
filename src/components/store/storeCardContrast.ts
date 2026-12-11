@@ -33,13 +33,13 @@ export interface AdaptiveOverlayContrastResult {
 }
 
 const DARK_SCRIM_SOFT =
-  "linear-gradient(180deg, rgba(10, 10, 14, 0.76) 0%, rgba(10, 10, 14, 0.44) 54%, rgba(10, 10, 14, 0) 100%)";
+  "linear-gradient(180deg, rgba(10, 10, 14, 0.56) 0%, rgba(10, 10, 14, 0.28) 58%, rgba(10, 10, 14, 0) 100%)";
 const DARK_SCRIM_STRONG =
-  "linear-gradient(180deg, rgba(10, 10, 14, 0.94) 0%, rgba(10, 10, 14, 0.80) 48%, rgba(10, 10, 14, 0.34) 78%, rgba(10, 10, 14, 0) 100%)";
+  "linear-gradient(180deg, rgba(10, 10, 14, 0.72) 0%, rgba(10, 10, 14, 0.42) 56%, rgba(10, 10, 14, 0) 100%)";
 const LIGHT_SCRIM_SOFT =
-  "linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.48) 54%, rgba(255, 255, 255, 0) 100%)";
+  "linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.30) 58%, rgba(255, 255, 255, 0) 100%)";
 const LIGHT_SCRIM_STRONG =
-  "linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.84) 48%, rgba(255, 255, 255, 0.36) 78%, rgba(255, 255, 255, 0) 100%)";
+  "linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.42) 56%, rgba(255, 255, 255, 0) 100%)";
 
 /**
  * Pure, unit-testable pixel analyzer for the top copy zone of an overlay Store card.
@@ -71,7 +71,10 @@ export function analyzeCardOverlayRegionFromPixels(
   const cardAspect = options?.cardAspect ?? 400 / 500;
   const objectFit = options?.objectFit ?? "cover";
   const objectPosition = (options?.objectPosition || "center bottom").toLowerCase();
-  const topBandRatio = Math.min(0.75, Math.max(0.2, options?.topBandRatio ?? 0.44));
+  // Sample strictly the top header band (~25% of card height = ~125px on 500px cards)
+  // where headline/eyebrow/price text actually renders, so devices centered below never
+  // trigger a milky washout overlay across the product photography.
+  const topBandRatio = Math.min(0.4, Math.max(0.16, options?.topBandRatio ?? 0.25));
   const bgRgb = hexToRgb(options?.fallbackBgHex) || [255, 255, 255];
 
   let cropX = 0;
@@ -172,56 +175,69 @@ export function resolveAdaptiveOverlayCardContrast(params: {
   if (hasImage && analysis && analysis.sampleCount > 0) {
     const { meanLuminance, stdDev, darkPixelRatio, lightPixelRatio } = analysis;
 
-    // Predominantly dark top region -> white typography + dark readability scrim
-    if (meanLuminance < 0.44 || (darkPixelRatio >= 0.62 && meanLuminance < 0.52)) {
-      const isBusy = stdDev >= 0.14 || lightPixelRatio >= 0.12;
+    // Predominantly dark top region -> white typography.
+    // Clean dark backdrops (e.g. black studio MacBook Pro / iPhone 18 Pro) already provide
+    // crisp contrast with white ink + text-shadow and MUST NOT be dulled by a dark fog overlay.
+    // Only apply a compact header scrim if bright patches directly collide behind the text.
+    if (meanLuminance < 0.42 || (darkPixelRatio >= 0.65 && meanLuminance < 0.50)) {
+      const hasSevereCollision = stdDev >= 0.24 && lightPixelRatio >= 0.22;
+      const hasMildCollision = stdDev >= 0.20 && lightPixelRatio >= 0.16;
       return {
         effectiveTheme: "dark",
-        scrimStrength: isBusy ? "strong" : "soft",
-        scrimCss: isBusy ? DARK_SCRIM_STRONG : DARK_SCRIM_SOFT,
-        reason: isBusy ? "pixel-busy-dark" : "pixel-dark-top",
+        scrimStrength: hasSevereCollision ? "strong" : hasMildCollision ? "soft" : "none",
+        scrimCss: hasSevereCollision
+          ? DARK_SCRIM_STRONG
+          : hasMildCollision
+          ? DARK_SCRIM_SOFT
+          : undefined,
+        reason: hasSevereCollision || hasMildCollision ? "pixel-busy-dark" : "pixel-dark-top",
       };
     }
 
-    // Predominantly bright/light top region -> dark charcoal typography
-    if (meanLuminance > 0.62 && darkPixelRatio < 0.28) {
-      const isBusy = stdDev >= 0.11 || darkPixelRatio >= 0.025;
+    // Predominantly bright/light top region -> dark charcoal typography.
+    // Clean white/pastel studio photos (Apple Watch, iPhone Duo, AirPods Pro 3, iPad Air,
+    // MacBook Air, Mac mini, Accessories) MUST render at 100% original clarity with NO white veil!
+    // Only add a compact header fade when genuine dark clutter heavily overlaps the top text strip.
+    if (meanLuminance > 0.60 && darkPixelRatio < 0.26) {
+      const hasSevereCollision = stdDev >= 0.26 && darkPixelRatio >= 0.18;
       return {
         effectiveTheme: "light",
-        scrimStrength: isBusy ? "strong" : "none",
-        scrimCss: isBusy ? LIGHT_SCRIM_STRONG : undefined,
-        reason: isBusy ? "pixel-busy-light" : "pixel-light-top",
+        scrimStrength: hasSevereCollision ? "strong" : "none",
+        scrimCss: hasSevereCollision ? LIGHT_SCRIM_STRONG : undefined,
+        reason: hasSevereCollision ? "pixel-busy-light" : "pixel-light-top",
       };
     }
 
-    // Mixed / mid-tone / high-contrast busy top zone -> pick higher-contrast polarity + strong scrim
+    // Mixed / mid-tone / high-contrast busy top zone -> pick higher-contrast polarity
+    // + compact header-only scrim (capped strictly to top ~28–32% so products stay razor-sharp).
     const useDarkInk = meanLuminance >= 0.53;
+    const isTrulyBusy = stdDev >= 0.20 || (darkPixelRatio >= 0.16 && lightPixelRatio >= 0.16);
     if (useDarkInk) {
       return {
         effectiveTheme: "light",
-        scrimStrength: "strong",
-        scrimCss: LIGHT_SCRIM_STRONG,
+        scrimStrength: isTrulyBusy ? "strong" : "soft",
+        scrimCss: isTrulyBusy ? LIGHT_SCRIM_STRONG : LIGHT_SCRIM_SOFT,
         reason: "pixel-busy-light",
       };
     }
     return {
       effectiveTheme: "dark",
-      scrimStrength: "strong",
-      scrimCss: DARK_SCRIM_STRONG,
+      scrimStrength: isTrulyBusy ? "strong" : "soft",
+      scrimCss: isTrulyBusy ? DARK_SCRIM_STRONG : DARK_SCRIM_SOFT,
       reason: "pixel-busy-dark",
     };
   }
 
   // 2. Synchronous fallback before pixels load (or if external third-party URL blocks CORS):
-  // Respect an explicit dark solid backgroundColor even if card.theme was left as "light"
+  // Set clean ink polarity immediately WITHOUT covering product photography in a fog overlay.
   if (params.backgroundColor && params.backgroundColor.trim() !== "") {
     const bgIsDark = isDarkCssSurface(params.backgroundColor);
     const derivedTheme: "light" | "dark" = bgIsDark ? "dark" : "light";
     if (derivedTheme !== configured) {
       return {
         effectiveTheme: derivedTheme,
-        scrimStrength: hasImage ? "soft" : "none",
-        scrimCss: hasImage ? (derivedTheme === "dark" ? DARK_SCRIM_SOFT : LIGHT_SCRIM_SOFT) : undefined,
+        scrimStrength: "none",
+        scrimCss: undefined,
         reason: "solid-bg-override",
       };
     }
@@ -229,8 +245,8 @@ export function resolveAdaptiveOverlayCardContrast(params: {
 
   return {
     effectiveTheme: configured,
-    scrimStrength: hasImage ? "soft" : "none",
-    scrimCss: hasImage ? (configured === "dark" ? DARK_SCRIM_SOFT : LIGHT_SCRIM_SOFT) : undefined,
+    scrimStrength: "none",
+    scrimCss: undefined,
     reason: "configured-fallback",
   };
 }

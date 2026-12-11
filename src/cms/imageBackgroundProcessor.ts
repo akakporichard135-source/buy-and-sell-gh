@@ -904,6 +904,8 @@ function drawScaledImageData(
     throw new Error("2D Canvas is unavailable in this browser.");
   }
   ctx.clearRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, w, h);
   const imageData = ctx.getImageData(0, 0, w, h);
   return { canvas, ctx, imageData };
@@ -1027,7 +1029,8 @@ export async function exportCutoutFileFromImage(
   options?: CutoutOptions
 ): Promise<{ file: File; analysis: BackdropAnalysis; removedPixelRatio: number }> {
   const img = await loadImageForCanvas(imageUrl);
-  const { canvas, ctx, imageData } = drawScaledImageData(img, 1600);
+  // Preserve full native sharpness up to 2400px (avoid unnecessary downsampling of crisp product photography)
+  const { canvas, ctx, imageData } = drawScaledImageData(img, 2400);
   const processed = removeUniformBackgroundFromImageData(
     imageData.data,
     imageData.width,
@@ -1048,17 +1051,21 @@ export async function exportCutoutFileFromImage(
   const toBlobAsync = (mime: string, quality?: number) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob((blob) => resolve(blob), mime, quality));
 
-  // Prefer transparent WebP for small fast-loading assets; fall back cleanly to PNG if unsupported or > 4.5MB
-  let blob = await toBlobAsync("image/webp", 0.94);
-  if (!blob || blob.type !== "image/webp" || blob.size > 4.5 * 1024 * 1024) {
-    blob = await toBlobAsync("image/png");
+  // Prefer lossless PNG first to preserve crisp edges, fine hardware details, and clean alpha
+  // without lossy compression artifacts; fall back to high-quality WebP only when PNG exceeds 4.5MB.
+  let blob = await toBlobAsync("image/png");
+  if (!blob || blob.size > 4.5 * 1024 * 1024) {
+    const highQualityWebp = await toBlobAsync("image/webp", 0.96);
+    if (highQualityWebp && highQualityWebp.type === "image/webp" && (!blob || highQualityWebp.size < blob.size)) {
+      blob = highQualityWebp;
+    }
   }
   if (!blob) {
     throw new Error("Could not encode transparent cutout image.");
   }
   if (blob.size > 4.9 * 1024 * 1024) {
-    // Re-encode at 1200px WebP to stay comfortably inside the 5MB Supabase upload limit
-    const smaller = drawScaledImageData(img, 1200);
+    // Re-encode at 1600px high-quality WebP only if still exceeding the 5MB Supabase upload limit
+    const smaller = drawScaledImageData(img, 1600);
     const smallerProc = removeUniformBackgroundFromImageData(
       smaller.imageData.data,
       smaller.imageData.width,
@@ -1072,7 +1079,7 @@ export async function exportCutoutFileFromImage(
         0
       );
       const compactBlob = await new Promise<Blob | null>((resolve) =>
-        smaller.canvas.toBlob((b) => resolve(b), "image/webp", 0.88)
+        smaller.canvas.toBlob((b) => resolve(b), "image/webp", 0.92)
       );
       if (compactBlob && compactBlob.size < blob.size) {
         blob = compactBlob;

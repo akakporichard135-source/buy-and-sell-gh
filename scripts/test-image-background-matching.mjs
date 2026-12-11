@@ -1113,10 +1113,10 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
     }
 
     // =========================================================================
-    // 12. Store Page Adaptive Card Contrast & Smart Strip Blend Safeguards
+    // 12. Store Page Adaptive Card Contrast & Image Sharpness Safeguards
     // =========================================================================
     {
-      // 12a. Dark MacBook Pro photo inside an `is-light` lavender card -> automatically switches to white ink + dark scrim
+      // 12a. Dark MacBook Pro photo inside an `is-light` lavender card -> automatically switches to white ink with NO dark haze over the laptop
       const darkMacBookBuf = createSyntheticProductBuffer({
         bg: [12, 12, 16, 255],
         product: [28, 30, 36, 255],
@@ -1134,12 +1134,12 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
         regionAnalysis: darkTopAnalysis,
       });
       assert.equal(macBookContrast.effectiveTheme, "dark", "Dark MacBook Pro photo overrides is-light to white ink");
-      assert.ok(macBookContrast.scrimCss, "Dark MacBook Pro card receives protective dark top scrim");
+      assert.equal(macBookContrast.scrimStrength, "none", "Clean dark studio photo must NOT be hazed by a dark scrim");
 
-      // 12b. White JPG photo (AirPods Pro 3 / iPad Air / Special Offers) inside an `is-dark` card -> switches to dark ink (no white-on-white!)
+      // 12b. White JPG photo (AirPods Pro 3 / Apple Watch Series 12 / iPhone Duo / iPad Air) -> dark ink with ZERO white fog scrim
       const whiteJpgBuf = createSyntheticProductBuffer({
         bg: [255, 255, 255, 255],
-        product: [238, 240, 244, 255],
+        product: [32, 34, 38, 255],
       });
       const whiteTopAnalysis = storeContrast.analyzeCardOverlayRegionFromPixels(
         whiteJpgBuf.data,
@@ -1154,8 +1154,10 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
         regionAnalysis: whiteTopAnalysis,
       });
       assert.equal(airpodsContrast.effectiveTheme, "light", "White JPG inside is-dark card switches to crisp dark ink");
+      assert.equal(airpodsContrast.scrimStrength, "none", "Clean studio photo with dark product below top text band must NOT trigger a white washout scrim");
+      assert.equal(airpodsContrast.scrimCss, undefined, "Clean studio photo must have zero overlay scrim CSS");
 
-      // 12c. Mixed/busy photo (e.g. Dome Pillar 2 Showroom dark hair + bright wall, or Power & Workspace) -> strong scrim
+      // 12c. Mixed/busy photo directly behind top 25% text (e.g. Dome Pillar 2 Showroom) -> compact text-header scrim only
       const busyData = new Uint8ClampedArray(80 * 80 * 4);
       for (let y = 0; y < 80; y++) {
         for (let x = 0; x < 80; x++) {
@@ -1176,10 +1178,10 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
         hasOverlayImage: true,
         regionAnalysis: busyAnalysis,
       });
-      assert.equal(showroomContrast.scrimStrength, "strong", "Busy photo top activates strong readability scrim");
-      assert.ok(showroomContrast.scrimCss, "Busy photo top includes scrim CSS");
+      assert.equal(showroomContrast.scrimStrength, "strong", "Genuinely busy top text strip activates compact readability scrim");
+      assert.ok(showroomContrast.scrimCss, "Genuinely busy top text strip includes compact scrim CSS");
 
-      // 12d. Synchronous fallback for dark solid card backgroundColor (#08080c iPhone Duo) with theme: "light"
+      // 12d. Synchronous fallback for dark solid card backgroundColor (#08080c iPhone Duo) sets ink without adding fog
       const syncDarkBg = storeContrast.resolveAdaptiveOverlayCardContrast({
         configuredTheme: "light",
         backgroundColor: "#08080c",
@@ -1188,8 +1190,19 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       });
       assert.equal(syncDarkBg.effectiveTheme, "dark", "Dark solid backgroundColor immediately overrides is-light");
       assert.equal(syncDarkBg.reason, "solid-bg-override");
+      assert.equal(syncDarkBg.scrimStrength, "none", "Fallback must not cover product photography with fog");
 
-      // 12e. Smart light-strip blend prevents off-white/grey PNG darkening while dissolving pure #FFFFFF JPEGs
+      // 12e. Store CSS caps readability scrim strictly to top header zone (never 58%/66% over devices)
+      const storeCssSrc = await readFile(path.join(projectRoot, "src/styles/store.css"), "utf8");
+      assert.ok(storeCssSrc.includes("max-height: 148px"), "Readability scrim capped strictly to top copy zone");
+      assert.equal(storeCssSrc.includes("height: 66%"), false, "66% full-card washout scrim is completely removed");
+
+      // 12f. Lossless PNG-first cutout export preserves sharpness and alpha fidelity
+      const processorSrc = await readFile(path.join(projectRoot, "src/cms/imageBackgroundProcessor.ts"), "utf8");
+      assert.ok(processorSrc.includes('imageSmoothingQuality = "high"'), "High-quality resampling enabled for canvas scaling");
+      assert.ok(processorSrc.includes('let blob = await toBlobAsync("image/png")'), "Cutout export prefers lossless PNG before lossy WebP");
+
+      // 12g. Smart light-strip blend prevents off-white/grey PNG darkening while dissolving pure #FFFFFF JPEGs
       const greyStripBuf = createSyntheticProductBuffer({ bg: [245, 245, 247, 255], product: [30, 34, 42, 255] });
       const greyStripAnalysis = proc.analyzeBackdropFromPixels(greyStripBuf.data, greyStripBuf.width, greyStripBuf.height);
       assert.equal(
