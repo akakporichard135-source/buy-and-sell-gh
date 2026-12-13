@@ -794,11 +794,42 @@
 .vlearn-device-bezel.is-390 {
   width: 390px;
   max-width: 100%;
+  margin-inline: auto;
 }
 
 .vlearn-device-bezel.is-375 {
   width: 375px;
   max-width: 100%;
+  margin-inline: auto;
+}
+
+.vlearn-device-bezel.is-mobile .minimal-editorial-subnav-link,
+.vlearn-device-bezel.is-390 .minimal-editorial-subnav-link,
+.vlearn-device-bezel.is-375 .minimal-editorial-subnav-link {
+  display: none;
+}
+
+.vlearn-device-bezel.is-mobile .minimal-editorial-info-grid,
+.vlearn-device-bezel.is-mobile .minimal-editorial-assurance-grid,
+.vlearn-device-bezel.is-mobile .lm-comparison-grid,
+.vlearn-device-bezel.is-mobile .lm-curated-grid,
+.vlearn-device-bezel.is-mobile .lm-tab-panel,
+.vlearn-device-bezel.is-390 .minimal-editorial-info-grid,
+.vlearn-device-bezel.is-390 .minimal-editorial-assurance-grid,
+.vlearn-device-bezel.is-390 .lm-comparison-grid,
+.vlearn-device-bezel.is-390 .lm-curated-grid,
+.vlearn-device-bezel.is-390 .lm-tab-panel,
+.vlearn-device-bezel.is-375 .minimal-editorial-info-grid,
+.vlearn-device-bezel.is-375 .minimal-editorial-assurance-grid,
+.vlearn-device-bezel.is-375 .lm-comparison-grid,
+.vlearn-device-bezel.is-375 .lm-curated-grid,
+.vlearn-device-bezel.is-375 .lm-tab-panel {
+  grid-template-columns: 1fr;
+}
+
+.vlearn-device-bezel.is-tablet,
+.vlearn-device-bezel.is-834 {
+  margin-inline: auto;
 }
 
 /* Responsive adjustments */

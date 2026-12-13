@@ -1,9 +1,11 @@
 import type { EditorialImage, EditorialTone } from "./editorialStories";
+import type { ImagePresentationConfig } from "../cms/types";
 
 export interface EditorialFinishAngle {
   label: string;
   src: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
 }
 
 export interface EditorialFinishOption {
@@ -13,14 +15,16 @@ export interface EditorialFinishOption {
   description?: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   gallery?: EditorialFinishAngle[];
   /** Optional size-specific image overrides (e.g. 11-inch vs 13-inch iPad Air / 13-inch vs 15-inch MacBook Air) */
-  sizeImages?: Record<string, { src: string; alt: string }>;
+  sizeImages?: Record<string, { src: string; alt: string; imagePresentation?: ImagePresentationConfig }>;
   /** Exact color query parameter appended to buyPath (e.g. ?color=Sky%20Blue) */
   buyQueryColor?: string;
 }
 
 export interface EditorialFinishShowcase {
+  enabled?: boolean;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -28,6 +32,12 @@ export interface EditorialFinishShowcase {
   sizeOptions?: string[];
   buyPathOverride?: string;
   buyLabelPrefix?: string;
+  /** Admin-controlled editorial gallery display & autoplay options (slides within current colour only) */
+  showThumbnails?: boolean;
+  showCounter?: boolean;
+  showDots?: boolean;
+  autoplay?: boolean;
+  autoplayIntervalMs?: number;
   finishes: EditorialFinishOption[];
 }
 
@@ -44,6 +54,7 @@ export interface EditorialFeatureTab {
 }
 
 export interface EditorialFeatureTabGroup {
+  enabled?: boolean;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -58,6 +69,7 @@ export interface EditorialComparisonColumn {
   tagline: string;
   image: string;
   alt: string;
+  imagePresentation?: ImagePresentationConfig;
   fallbackPriceText?: string;
   buyPath: string;
   learnMorePath?: string;
@@ -65,6 +77,7 @@ export interface EditorialComparisonColumn {
 }
 
 export interface EditorialComparisonMatrix {
+  enabled?: boolean;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -78,11 +91,13 @@ export interface EditorialCuratedItem {
   customTitle?: string;
   customDescription?: string;
   fallbackImage?: string;
+  imagePresentation?: ImagePresentationConfig;
   buyPath?: string;
   learnMorePath?: string;
 }
 
 export interface EditorialCuratedShelf {
+  enabled?: boolean;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -126,6 +141,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/deep-burgundy-studio.jpg", alt: "iPhone 18 Pro Deep Burgundy studio" },
             { label: "Pro Camera Detail", src: "/products/colors/iphone-18-pro/deep-burgundy-camera.jpg", alt: "iPhone 18 Pro Deep Burgundy camera" },
+            { label: "Front & Back", src: "/products/story/iphone-18-pro-supplied-burgundy-front-back.jpg", alt: "iPhone 18 Pro Deep Burgundy front and back" },
           ],
           buyQueryColor: "Deep Burgundy",
         },
@@ -138,6 +154,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/space-black-studio.jpg", alt: "iPhone 18 Pro Space Black studio" },
             { label: "Pro Camera Detail", src: "/products/colors/iphone-18-pro/space-black-camera.jpg", alt: "iPhone 18 Pro Space Black camera" },
+            { label: "Rear Profile", src: "/products/colors/iphone-18-pro-space-black.png", alt: "iPhone 18 Pro Space Black rear profile" },
           ],
           buyQueryColor: "Space Black",
         },
@@ -150,6 +167,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/natural-titanium-studio.jpg", alt: "iPhone 18 Pro Natural Titanium studio" },
             { label: "Pro Camera Detail", src: "/products/colors/iphone-18-pro/natural-titanium-camera.jpg", alt: "iPhone 18 Pro Natural Titanium camera" },
+            { label: "Front Display", src: "/products/story/iphone-18-pro-supplied-silver-front.jpg", alt: "iPhone 18 Pro Natural Titanium front display" },
           ],
           buyQueryColor: "Natural Titanium",
         },
@@ -162,6 +180,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/light-blue-studio.jpg", alt: "iPhone 18 Pro Light Blue studio" },
             { label: "Pro Camera Detail", src: "/products/colors/iphone-18-pro/light-blue-camera.jpg", alt: "iPhone 18 Pro Light Blue camera" },
+            { label: "Front & Back", src: "/products/story/iphone-18-pro-supplied-blue-front-back.jpg", alt: "iPhone 18 Pro Light Blue front and back" },
           ],
           buyQueryColor: "Light Blue",
         },
@@ -501,6 +520,10 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           description: "Glossy deep Jet Black silhouette with seamless curved wide-angle OLED glass.",
           image: "/products/colors/watch-s12/black-hero.jpg",
           alt: "Apple Watch Series 12 in Black",
+          gallery: [
+            { label: "Hero Display", src: "/products/colors/watch-s12/black-hero.jpg", alt: "Apple Watch Series 12 Black hero" },
+            { label: "Studio Profile", src: "/products/colors/watch-s12/black-studio.jpg", alt: "Apple Watch Series 12 Black studio" },
+          ],
           buyQueryColor: "Black",
         },
         {
@@ -801,6 +824,28 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
 
   // 5. Apple HomeView (/learn-more/apple-home-view)
   "apple-home-view": {
+    finishShowcase: {
+      eyebrow: "PRODUCT GALLERY",
+      title: "Sculpted for tabletops, counters, and living rooms.",
+      subtitle: "Swipe or click thumbnails to inspect Apple HomeView's brushed aluminum base and warm living-room presence.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-home-view",
+      buyLabelPrefix: "Reserve Apple HomeView in",
+      finishes: [
+        {
+          name: "Silver Aluminum",
+          swatchHex: "#dce0e4",
+          description: "Domed recycled silver aluminum base with a 7-inch Liquid Retina display and precision tilt hinge.",
+          image: "/products/story/homeview-studio-clean.png",
+          alt: "Apple HomeView 7-inch display on brushed aluminum dome base",
+          gallery: [
+            { label: "Studio Front", src: "/products/story/homeview-studio-clean.png", alt: "Apple HomeView studio front view" },
+            { label: "Living Room", src: "/products/story/homeview-living-room.jpg", alt: "Apple HomeView in sunlit living room" },
+          ],
+          buyQueryColor: "Silver",
+        },
+      ],
+    },
     featureTabs: {
       eyebrow: "DESIGNED FOR EVERY ROOM",
       title: "A calmer, smarter center for your entire home.",
@@ -1283,6 +1328,29 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
 
   // 9. AirPods Pro 3 (/airpods/airpods-pro-3)
   "airpods-pro-3": {
+    finishShowcase: {
+      eyebrow: "PRODUCT GALLERY",
+      title: "Precision acoustic engineering from every angle.",
+      subtitle: "Explore the earbuds, MagSafe USB-C Charging Case, and dark acoustic macro profile.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-airpods/airpods-pro-3",
+      buyLabelPrefix: "Buy AirPods Pro 3 in",
+      finishes: [
+        {
+          name: "White",
+          swatchHex: "#f5f5f7",
+          description: "Iconic sculpted white acoustic enclosure with five silicone ear-tip sizes and USB-C MagSafe case.",
+          image: "/products/story/airpods-pro-3-apple.jpg",
+          alt: "AirPods Pro 3 earbuds and MagSafe Charging Case",
+          gallery: [
+            { label: "Earbuds & Case", src: "/products/story/airpods-pro-3-apple.jpg", alt: "AirPods Pro 3 earbuds above open case" },
+            { label: "MagSafe USB-C Case", src: "/products/story/airpods-pro-3-case-studio.jpg", alt: "AirPods Pro 3 MagSafe Charging Case and braided USB-C cable" },
+            { label: "Acoustic Macro", src: "/products/story/airpods-pro-3-anc-dark.jpg", alt: "AirPods Pro 3 dark studio acoustic detail" },
+          ],
+          buyQueryColor: "White",
+        },
+      ],
+    },
     featureTabs: {
       eyebrow: "INTELLIGENT SOUND CONTROL",
       title: "Switch seamlessly between deep focus and the world around you.",
@@ -1425,6 +1493,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/deep-burgundy-studio.jpg", alt: "iPhone 18 Pro Deep Burgundy studio" },
             { label: "Camera Detail", src: "/products/colors/iphone-18-pro/deep-burgundy-camera.jpg", alt: "iPhone 18 Pro Deep Burgundy camera plateau" },
+            { label: "Front & Back", src: "/products/story/iphone-18-pro-supplied-burgundy-front-back.jpg", alt: "iPhone 18 Pro Deep Burgundy front and back" },
           ],
         },
         {
@@ -1436,6 +1505,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/space-black-studio.jpg", alt: "iPhone 18 Pro Space Black studio" },
             { label: "Camera Detail", src: "/products/colors/iphone-18-pro/space-black-camera.jpg", alt: "iPhone 18 Pro Space Black camera plateau" },
+            { label: "Rear Profile", src: "/products/colors/iphone-18-pro-space-black.png", alt: "iPhone 18 Pro Space Black rear profile" },
           ],
         },
         {
@@ -1447,6 +1517,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/natural-titanium-studio.jpg", alt: "iPhone 18 Pro Natural Titanium studio" },
             { label: "Camera Detail", src: "/products/colors/iphone-18-pro/natural-titanium-camera.jpg", alt: "iPhone 18 Pro Natural Titanium camera plateau" },
+            { label: "Front Display", src: "/products/story/iphone-18-pro-supplied-silver-front.jpg", alt: "iPhone 18 Pro Natural Titanium front display" },
           ],
         },
         {
@@ -1458,6 +1529,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Studio View", src: "/products/colors/iphone-18-pro/light-blue-studio.jpg", alt: "iPhone 18 Pro Light Blue studio" },
             { label: "Camera Detail", src: "/products/colors/iphone-18-pro/light-blue-camera.jpg", alt: "iPhone 18 Pro Light Blue camera plateau" },
+            { label: "Front & Back", src: "/products/story/iphone-18-pro-supplied-blue-front-back.jpg", alt: "iPhone 18 Pro Light Blue front and back" },
           ],
         },
       ],
@@ -1576,6 +1648,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-17/mist-blue-hero.webp", alt: "iPhone 17 Mist Blue" },
             { label: "Rear & Side", src: "/products/colors/iphone-17/mist-blue-rear.webp", alt: "iPhone 17 Mist Blue rear" },
+            { label: "Studio View", src: "/products/colors/iphone-17/mist-blue-studio.jpg", alt: "iPhone 17 Mist Blue studio" },
           ],
         },
         {
@@ -1586,6 +1659,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-17/sage-hero.webp", alt: "iPhone 17 Sage" },
             { label: "Rear & Side", src: "/products/colors/iphone-17/sage-rear.webp", alt: "iPhone 17 Sage rear" },
+            { label: "Studio View", src: "/products/colors/iphone-17/sage-studio.jpg", alt: "iPhone 17 Sage studio" },
           ],
         },
         {
@@ -1596,6 +1670,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-17/lavender-hero.webp", alt: "iPhone 17 Lavender" },
             { label: "Rear & Side", src: "/products/colors/iphone-17/lavender-rear.webp", alt: "iPhone 17 Lavender rear" },
+            { label: "Studio View", src: "/products/colors/iphone-17/lavender-studio.jpg", alt: "iPhone 17 Lavender studio" },
           ],
         },
         {
@@ -1606,6 +1681,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-17/white-hero.webp", alt: "iPhone 17 White" },
             { label: "Rear & Side", src: "/products/colors/iphone-17/white-rear.webp", alt: "iPhone 17 White rear" },
+            { label: "Studio View", src: "/products/colors/iphone-17/white-studio.jpg", alt: "iPhone 17 White studio" },
           ],
         },
         {
@@ -1616,6 +1692,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-17/black-hero.webp", alt: "iPhone 17 Black" },
             { label: "Rear & Side", src: "/products/colors/iphone-17/black-rear.webp", alt: "iPhone 17 Black rear" },
+            { label: "Studio View", src: "/products/colors/iphone-17/black-studio.jpg", alt: "iPhone 17 Black studio" },
           ],
         },
       ],
@@ -1639,6 +1716,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-16/ultramarine-hero.jpg", alt: "iPhone 16 Ultramarine" },
             { label: "Rear & Side", src: "/products/colors/iphone-16/ultramarine-rear.jpg", alt: "iPhone 16 Ultramarine rear" },
+            { label: "Studio View", src: "/products/colors/iphone-16/ultramarine-studio.jpg", alt: "iPhone 16 Ultramarine studio" },
           ],
         },
         {
@@ -1649,6 +1727,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-16/teal-hero.webp", alt: "iPhone 16 Teal" },
             { label: "Rear & Side", src: "/products/colors/iphone-16/teal-rear.webp", alt: "iPhone 16 Teal rear" },
+            { label: "Studio View", src: "/products/colors/iphone-16/teal-studio.jpg", alt: "iPhone 16 Teal studio" },
           ],
         },
         {
@@ -1659,6 +1738,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           gallery: [
             { label: "Front & Back", src: "/products/colors/iphone-16/pink-hero.webp", alt: "iPhone 16 Pink" },
             { label: "Rear & Side", src: "/products/colors/iphone-16/pink-rear.webp", alt: "iPhone 16 Pink rear" },
+            { label: "Studio View", src: "/products/colors/iphone-16/pink-studio.jpg", alt: "iPhone 16 Pink studio" },
           ],
         },
         {
@@ -1666,12 +1746,22 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           swatchHex: "#f5f5f7",
           image: "/products/colors/iphone-16/white-hero.webp",
           alt: "iPhone 16 in White",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-16/white-hero.webp", alt: "iPhone 16 White" },
+            { label: "Rear & Side", src: "/products/colors/iphone-16/white-rear.webp", alt: "iPhone 16 White rear" },
+            { label: "Studio View", src: "/products/colors/iphone-16/white-studio.jpg", alt: "iPhone 16 White studio" },
+          ],
         },
         {
           name: "Black",
           swatchHex: "#1d1d1f",
           image: "/products/colors/iphone-16/black-hero.webp",
           alt: "iPhone 16 in Black",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/iphone-16/black-hero.webp", alt: "iPhone 16 Black" },
+            { label: "Rear & Side", src: "/products/colors/iphone-16/black-rear.webp", alt: "iPhone 16 Black rear" },
+            { label: "Studio View", src: "/products/colors/iphone-16/black-studio.jpg", alt: "iPhone 16 Black studio" },
+          ],
         },
       ],
     },
@@ -1777,6 +1867,29 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
 
   // 16. Mac mini (/mac-mini)
   "mac-mini": {
+    finishShowcase: {
+      eyebrow: "PRODUCT GALLERY",
+      title: "Five inches square. Built for every Accra studio desk.",
+      subtitle: "Swipe or select thumbnails to inspect the front USB-C ports, compact silhouette, and desktop setup.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-mac/mac-mini",
+      buyLabelPrefix: "Pre-order Mac mini in",
+      finishes: [
+        {
+          name: "Silver",
+          swatchHex: "#d6d8dc",
+          description: "Precision-machined 100% recycled silver aluminum desktop enclosure.",
+          image: "/products/mac-redesign/lineup-mac-mini.webp",
+          alt: "Mac mini in Silver",
+          gallery: [
+            { label: "Studio Silhouette", src: "/products/mac-redesign/lineup-mac-mini.webp", alt: "Mac mini compact studio silhouette" },
+            { label: "Front USB-C Ports", src: "/products/homepage/mac-mini-device.jpg", alt: "Mac mini front USB-C and audio ports" },
+            { label: "Desktop Pairing", src: "/products/mac-redesign/essentials-desktop-studio.webp", alt: "Mac mini paired with Magic Keyboard and accessories" },
+          ],
+          buyQueryColor: "Silver",
+        },
+      ],
+    },
     featureTabs: {
       eyebrow: "5×5 INCH DESKTOP",
       title: "Compact footprint. Full Apple Silicon muscle.",
@@ -1897,7 +2010,16 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
       buyLabelPrefix: "Buy iPad in",
       finishes: [
         { name: "Blue", swatchHex: "#628dc4", image: "/products/colors/ipad-standard/blue-a16.jpg", alt: "iPad A16 in Blue" },
-        { name: "Pink", swatchHex: "#e67c9a", image: "/products/colors/ipad-standard/pink-a16.jpg", alt: "iPad A16 in Pink" },
+        {
+          name: "Pink",
+          swatchHex: "#e67c9a",
+          image: "/products/colors/ipad-standard/pink-a16.jpg",
+          alt: "iPad A16 in Pink",
+          gallery: [
+            { label: "Front & Back", src: "/products/colors/ipad-standard/pink-a16.jpg", alt: "iPad A16 in Pink" },
+            { label: "Side Profile", src: "/products/colors/ipad-standard/pink-side.jpg", alt: "iPad A16 Pink slim edge profile" },
+          ],
+        },
         { name: "Yellow", swatchHex: "#f0d365", image: "/products/colors/ipad-standard/yellow-a16.jpg", alt: "iPad A16 in Yellow" },
         { name: "Silver", swatchHex: "#dce0e4", image: "/products/colors/ipad-standard/silver-a16.jpg", alt: "iPad A16 in Silver" },
       ],
@@ -1950,7 +2072,16 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
       finishes: [
         { name: "Blue", swatchHex: "#a6bfd4", image: "/products/colors/ipad-mini-a17/blue-studio.jpg", alt: "iPad mini in Blue" },
         { name: "Purple", swatchHex: "#c6bdd8", image: "/products/colors/ipad-mini-a17/purple-studio.jpg", alt: "iPad mini in Purple" },
-        { name: "Starlight", swatchHex: "#e7dfd3", image: "/products/colors/ipad-mini-a17/starlight-studio.jpg", alt: "iPad mini in Starlight" },
+        {
+          name: "Starlight",
+          swatchHex: "#e7dfd3",
+          image: "/products/colors/ipad-mini-a17/starlight-studio.jpg",
+          alt: "iPad mini in Starlight",
+          gallery: [
+            { label: "Studio Front", src: "/products/colors/ipad-mini-a17/starlight-studio.jpg", alt: "iPad mini Starlight front" },
+            { label: "Rear Aluminum", src: "/products/colors/ipad-mini-a17/starlight-rear.jpg", alt: "iPad mini Starlight rear" },
+          ],
+        },
         { name: "Space Gray", swatchHex: "#6c7075", image: "/products/colors/ipad-mini-a17/space-gray-studio.jpg", alt: "iPad mini in Space Gray" },
       ],
     },
@@ -2062,6 +2193,29 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
 
   // 22. AirPods 5 (/airpods/airpods-5)
   "airpods-5": {
+    finishShowcase: {
+      eyebrow: "PRODUCT GALLERY",
+      title: "Sculpted open-ear comfort from every perspective.",
+      subtitle: "Swipe or pick thumbnails to inspect the contoured earbuds, acoustic vents, and compact USB-C case.",
+      tone: "light",
+      buyPathOverride: "/shop/buy-airpods/airpods-5",
+      buyLabelPrefix: "Buy AirPods 5 in",
+      finishes: [
+        {
+          name: "White",
+          swatchHex: "#f5f5f7",
+          description: "Refined open-ear acoustic geometry paired with Apple's smallest wireless USB-C charging case.",
+          image: "/products/campaigns/airpods-5-product.webp",
+          alt: "AirPods 5 earbuds in open charging case",
+          gallery: [
+            { label: "Open Case", src: "/products/campaigns/airpods-5-product.webp", alt: "AirPods 5 earbuds resting in open case" },
+            { label: "Acoustic Detail", src: "/products/campaigns/airpods-5-earbuds.webp", alt: "AirPods 5 dual acoustic vents" },
+            { label: "Compact Case", src: "/products/campaigns/airpods-5-front.webp", alt: "AirPods 5 front charging case" },
+          ],
+          buyQueryColor: "White",
+        },
+      ],
+    },
     featureTabs: {
       eyebrow: "OPEN-EAR COMPUTATIONAL AUDIO",
       title: "Iconic open comfort — now with H2 intelligence.",

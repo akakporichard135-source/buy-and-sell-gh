@@ -375,6 +375,14 @@ export function AdminDashboardPage() {
             <Tag size={16} />
             <span>Trade-In Inquiries</span>
           </Link>
+          <Link to="/admin/learn-more?slug=iphone" className="admin-btn admin-btn-secondary">
+            <Sparkles size={16} className="text-[#d4af37]" />
+            <span>iPhone Learn More Editor</span>
+          </Link>
+          <Link to="/admin/learn-more" className="admin-btn admin-btn-secondary">
+            <Sparkles size={16} className="text-slate-600" />
+            <span>All Learn More Pages</span>
+          </Link>
           <Link to="/admin/promotions" className="admin-btn admin-btn-secondary">
             <Sparkles size={16} className="text-[#d4af37]" />
             <span>Review Promotions ({metrics.onSaleCount} active)</span>

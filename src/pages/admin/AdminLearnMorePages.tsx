@@ -36,8 +36,19 @@ import {
 } from "lucide-react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import {
+  DEFAULT_LEARN_MORE_BLOCK_ORDER,
+  type LearnMoreBlockKey,
+} from "../../catalog/editorialStories";
+import { getLearnMoreInteractiveExperience } from "../../catalog/learnMoreModules";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { useCms } from "../../cms/CmsContext";
+import {
+  applyAutoBackgroundMatchToPresentation,
+  autoMatchUploadedImageInBrowser,
+} from "../../cms/autoBackgroundMatch";
+import type { BackdropAnalysis } from "../../cms/imageBackgroundProcessor";
+import { resolveEffectiveImageUrl } from "../../cms/imagePresentation";
 import {
   deriveCampaignLearnMorePath,
   deriveCampaignLearnMoreSlug,
@@ -52,7 +63,10 @@ import {
 import {
   extractAllLearnMoreImages,
   getLearnMoreMediaSource,
+  getLearnMoreTargetPresentation,
+  getLearnMoreTargetSectionBackground,
   replaceLearnMoreMedia,
+  setLearnMoreTargetPresentation,
   validateLearnMoreMediaUrl,
   type LearnMoreMediaTarget,
 } from "../../cms/learnMoreMedia";
@@ -60,7 +74,12 @@ import {
   LearnMoreAllImagesPanel,
   LearnMoreStorySlotInspector,
 } from "../../components/admin/AdminLearnMoreImagePanels";
+import {
+  LearnMoreInteractiveInspector,
+  learnMoreMediaSlotKey,
+} from "../../components/admin/AdminLearnMoreInteractiveInspectors";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
+import type { ImagePresentationConfig } from "../../cms/types";
 import {
   collectLearnMoreMediaReferences,
   createCustomEditorialLearnMorePage,
@@ -106,17 +125,21 @@ const createSectionId = (): string =>
 function ResolvedImg({
   src,
   alt = "",
+  presentation,
   className,
   style,
 }: {
   src?: string | null;
   alt?: string;
+  presentation?: ImagePresentationConfig;
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const { resolvedUrl } = useResolvedMediaUrl(src);
-  if (!resolvedUrl) return null;
-  return <img src={resolvedUrl} alt={alt} className={className} style={style} loading="lazy" />;
+  const effectiveRaw = resolveEffectiveImageUrl(src || "", presentation);
+  const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
+  const finalSrc = resolvedUrl || effectiveRaw;
+  if (!finalSrc) return null;
+  return <img src={finalSrc} alt={alt} className={className} style={style} loading="lazy" />;
 }
 
 function ResolvedVideo({
@@ -709,7 +732,7 @@ export function AdminLearnMorePages() {
   ]);
   const builtInMedia = useMemo(() => getBuiltInLearnMoreMedia(), []);
 
-  const [selectedSlug, setSelectedSlug] = useState<string>(() => querySlug || "iphone-18-pro");
+  const [selectedSlug, setSelectedSlug] = useState<string>(() => querySlug || "iphone");
   useEffect(() => {
     if (querySlug && querySlug !== selectedSlug) {
       setSelectedSlug(querySlug);
@@ -771,6 +794,15 @@ export function AdminLearnMorePages() {
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
+  const [uploadedAnalysisBySlot, setUploadedAnalysisBySlot] = useState<
+    Record<string, { url?: string; analysis: BackdropAnalysis }>
+  >({});
+
+  // Non-destructive staged cutout uploader for AdminImagePresentationControls
+  const handleUploadProcessedCutout = async (file: File): Promise<string> => {
+    const staged = await saveLocalStagedMedia(file);
+    return staged.uri;
+  };
 
   // Dirty / Unsaved changes calculation
   const hasUnsavedChanges = useMemo(() => {
@@ -805,7 +837,16 @@ export function AdminLearnMorePages() {
         if (
           prev === "all-images" ||
           prev === "hero" ||
+          prev === "video" ||
           prev === "cinematic-video" ||
+          prev === "highlights-header" ||
+          prev === "finish-studio" ||
+          prev === "feature-tabs" ||
+          prev === "chapters-manager" ||
+          prev === "comparison" ||
+          prev === "information" ||
+          prev === "curated-shelf" ||
+          prev === "assurance" ||
           prev === "final-image" ||
           prev.startsWith("catalog-")
         ) {
@@ -1074,10 +1115,63 @@ export function AdminLearnMorePages() {
   };
 
   const handleSelectMedia = (url: string) => {
-    if (!mediaTarget) return;
-    void applyMedia(url, mediaTarget);
+    if (!mediaTarget || !workingContent) return;
+    const targetSnapshot = mediaTarget;
+    const contentSnapshot = workingContent;
+    const isVideoTarget =
+      targetSnapshot.field === "video" ||
+      targetSnapshot.field === "mobileVideo" ||
+      targetSnapshot.field === "videoSrc" ||
+      targetSnapshot.field === "mobileVideoSrc" ||
+      targetSnapshot.field === "heroVideo" ||
+      targetSnapshot.field === "heroMobileVideo";
+
+    void applyMedia(url, targetSnapshot);
     setShowMediaModal(false);
     setMediaTarget(null);
+
+    if (!isVideoTarget && !/\.(mp4|webm)(\?|$)/i.test(url)) {
+      const sectionBg = getLearnMoreTargetSectionBackground(contentSnapshot, targetSnapshot);
+      const prevPres = getLearnMoreTargetPresentation(contentSnapshot, targetSnapshot);
+      void autoMatchUploadedImageInBrowser({
+        imageUrl: url,
+        sectionBackground: sectionBg,
+        previousPresentation: prevPres,
+        destinationLabel: targetSnapshot.field,
+      })
+        .then((match) => {
+          let resolvedTarget = targetSnapshot;
+          if (targetSnapshot.galleryAppend && targetSnapshot.sectionId) {
+            const sec = contentSnapshot.sections.find((s) => s.id === targetSnapshot.sectionId);
+            resolvedTarget = { ...targetSnapshot, galleryIndex: sec?.images?.length || 0, galleryAppend: undefined };
+          } else if (
+            targetSnapshot.field === "finishGalleryAppend" &&
+            contentSnapshot.kind === "editorial" &&
+            typeof targetSnapshot.finishIndex === "number"
+          ) {
+            const galLen =
+              contentSnapshot.story.interactive?.finishShowcase?.finishes?.[targetSnapshot.finishIndex]?.gallery
+                ?.length || 0;
+            resolvedTarget = {
+              field: "finishGalleryImage",
+              finishIndex: targetSnapshot.finishIndex,
+              galleryIndex: galLen,
+            };
+          }
+          const slotKey = learnMoreMediaSlotKey(resolvedTarget);
+          setUploadedAnalysisBySlot((prev) => ({
+            ...prev,
+            [slotKey]: { url, analysis: match.analysis },
+          }));
+          const nextPres = applyAutoBackgroundMatchToPresentation(prevPres, match.plan, url);
+          setWorkingContent((previous) =>
+            previous?.story.slug === contentSnapshot.story.slug
+              ? setLearnMoreTargetPresentation(previous, resolvedTarget, nextPres)
+              : previous
+          );
+        })
+        .catch(() => {});
+    }
   };
 
   // Validate and stage local file into persistent IndexedDB (`local-media://...`) so drafts never alter live media until Publish Live
@@ -1100,12 +1194,64 @@ export function AdminLearnMorePages() {
     try {
       setUploadProgress(20);
       await validateLocalMediaFile(file, isVideoTarget ? "video" : "image");
-      setUploadProgress(70);
+      setUploadProgress(65);
       const staged = await saveLocalStagedMedia(file);
+      const contentBefore = workingContent;
       await applyMedia(staged.uri, target);
+
+      let autoMatchSummary = "";
+      if (!isVideoTarget && contentBefore) {
+        try {
+          const sectionBg = getLearnMoreTargetSectionBackground(contentBefore, target);
+          const prevPres = getLearnMoreTargetPresentation(contentBefore, target);
+          const match = await autoMatchUploadedImageInBrowser({
+            file,
+            sectionBackground: sectionBg,
+            previousPresentation: prevPres,
+            destinationLabel: target.field,
+          });
+          let resolvedTarget = target;
+          if (target.galleryAppend && target.sectionId) {
+            const sec = contentBefore.sections.find((s) => s.id === target.sectionId);
+            resolvedTarget = {
+              ...target,
+              galleryIndex: sec?.images?.length || 0,
+              galleryAppend: undefined,
+            };
+          } else if (
+            target.field === "finishGalleryAppend" &&
+            contentBefore.kind === "editorial" &&
+            typeof target.finishIndex === "number"
+          ) {
+            const galLen =
+              contentBefore.story.interactive?.finishShowcase?.finishes?.[target.finishIndex]?.gallery
+                ?.length || 0;
+            resolvedTarget = {
+              field: "finishGalleryImage",
+              finishIndex: target.finishIndex,
+              galleryIndex: galLen,
+            };
+          }
+          const slotKey = learnMoreMediaSlotKey(resolvedTarget);
+          setUploadedAnalysisBySlot((prev) => ({
+            ...prev,
+            [slotKey]: { url: staged.uri, analysis: match.analysis },
+          }));
+          const nextPres = applyAutoBackgroundMatchToPresentation(prevPres, match.plan, staged.uri);
+          setWorkingContent((previous) =>
+            previous?.story.slug === contentBefore.story.slug
+              ? setLearnMoreTargetPresentation(previous, resolvedTarget, nextPres)
+              : previous
+          );
+          autoMatchSummary = ` Auto-match: ${match.plan.summary}`;
+        } catch {
+          // Non-blocking fallback
+        }
+      }
+
       setUploadProgress(null);
       setStatusMsg({
-        text: `Staged "${file.name}" locally (${isVideoTarget ? "video" : "image"}). Click "Save Draft" to preserve across refreshes or "Publish Live" to upload permanently to Supabase Storage.`,
+        text: `Staged "${file.name}" locally (${isVideoTarget ? "video" : "image"}).${autoMatchSummary} Click "Save Draft" to preserve across refreshes or "Publish Live" to upload permanently.`,
         type: "success",
       });
       return true;
@@ -1395,23 +1541,120 @@ export function AdminLearnMorePages() {
     [workingContent]
   );
 
+  // Effective top-to-bottom order of editorial page blocks (mirrors MinimalEditorialProductStory exactly)
+  const effectiveBlockOrder = useMemo<LearnMoreBlockKey[]>(() => {
+    if (!workingContent || workingContent.kind !== "editorial") {
+      return [...DEFAULT_LEARN_MORE_BLOCK_ORDER];
+    }
+    const custom = Array.isArray(workingContent.story.blockOrder)
+      ? workingContent.story.blockOrder
+      : [];
+    const seen = new Set<LearnMoreBlockKey>();
+    const out: LearnMoreBlockKey[] = [];
+    for (const k of custom) {
+      if (DEFAULT_LEARN_MORE_BLOCK_ORDER.includes(k) && !seen.has(k)) {
+        seen.add(k);
+        out.push(k);
+      }
+    }
+    for (const k of DEFAULT_LEARN_MORE_BLOCK_ORDER) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(k);
+      }
+    }
+    return out;
+  }, [workingContent]);
+
+  const handleMoveBlock = (blockKey: LearnMoreBlockKey, direction: "up" | "down") => {
+    if (!workingContent || workingContent.kind !== "editorial") return;
+    const order = [...effectiveBlockOrder];
+    const idx = order.indexOf(blockKey);
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= order.length) return;
+    [order[idx], order[targetIdx]] = [order[targetIdx], order[idx]];
+    const next = clone(workingContent);
+    if (next.kind === "editorial") {
+      next.story.blockOrder = order;
+      setWorkingContent(next);
+    }
+  };
+
+  const handleToggleBlockVisibility = (blockKey: LearnMoreBlockKey) => {
+    if (!workingContent || workingContent.kind !== "editorial") return;
+    const next = clone(workingContent);
+    if (next.kind === "editorial") {
+      const hidden = { ...(next.story.hiddenBlocks || {}) };
+      hidden[blockKey] = !hidden[blockKey];
+      next.story.hiddenBlocks = hidden;
+      setWorkingContent(next);
+    }
+  };
+
   // Ordered keys for Prev/Next section navigation (mirrors exact public page section order)
   const outlineKeys = useMemo(() => {
     if (!workingContent) return [];
     const keys = ["all-images", "hero"];
     if (workingContent.kind === "editorial") {
-      (workingContent.story.highlights || []).forEach((_, idx) => keys.push(`highlight:${idx}`));
-      if (workingContent.story.cinematicVideo) {
-        keys.push("video");
+      const handledPlacements = new Set(["after-hero", "after-highlights", "after-film", "end"]);
+      const pushSections = (placement: string) => {
+        for (const s of workingContent.sections) {
+          const p = s.placement || "end";
+          if (
+            p === placement ||
+            (placement === "end" && !handledPlacements.has(p))
+          ) {
+            keys.push(s.id);
+          }
+        }
+      };
+
+      pushSections("after-hero");
+      for (const blockKey of effectiveBlockOrder) {
+        switch (blockKey) {
+          case "highlights":
+            keys.push("highlights-header");
+            (workingContent.story.highlights || []).forEach((_, idx) => keys.push(`highlight:${idx}`));
+            break;
+          case "finish-showcase":
+            keys.push("finish-studio");
+            pushSections("after-highlights");
+            break;
+          case "cinematic-video":
+            if (workingContent.story.cinematicVideo) keys.push("video");
+            pushSections("after-film");
+            break;
+          case "feature-tabs":
+            keys.push("feature-tabs");
+            break;
+          case "chapters":
+            keys.push("chapters-manager");
+            (workingContent.story.chapters || []).forEach((_, idx) => keys.push(`chapter:${idx}`));
+            break;
+          case "comparison":
+            keys.push("comparison");
+            pushSections("end");
+            break;
+          case "information":
+            keys.push("information");
+            break;
+          case "curated-shelf":
+            keys.push("curated-shelf");
+            break;
+          case "assurance":
+            keys.push("assurance");
+            break;
+          case "final-banner":
+            keys.push("final-image");
+            break;
+        }
       }
+      return keys;
     }
     for (const s of workingContent.sections) {
       keys.push(s.id);
     }
-    if (workingContent.kind === "editorial") {
-      (workingContent.story.chapters || []).forEach((_, idx) => keys.push(`chapter:${idx}`));
-      keys.push("final-image");
-    } else if (workingContent.kind === "catalog") {
+    if (workingContent.kind === "catalog") {
       for (const slot of pageImageSlots) {
         if (slot.outlineKey.startsWith("catalog-") && !keys.includes(slot.outlineKey)) {
           keys.push(slot.outlineKey);
@@ -1419,7 +1662,7 @@ export function AdminLearnMorePages() {
       }
     }
     return keys;
-  }, [workingContent, pageImageSlots]);
+  }, [workingContent, pageImageSlots, effectiveBlockOrder]);
 
   const currentOutlinePos = outlineKeys.indexOf(activeItemKey);
 
@@ -1773,6 +2016,54 @@ export function AdminLearnMorePages() {
         </button>
       </nav>
 
+      {/* Route Role Clarity Banner (distinguishes Category Hub vs Editorial Learn More vs Buying/Configurator) */}
+      {workingContent && (
+        <div
+          data-testid="learn-more-route-clarity-banner"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            padding: "8px 16px",
+            background: selectedSlug === "iphone" ? "#fffbeb" : "#f8fafc",
+            borderBottom: "1px solid #e2e8f0",
+            fontSize: 12,
+            color: "#334155",
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <strong style={{ color: "#9a6f08", textTransform: "uppercase", fontSize: 10.5, letterSpacing: "0.05em" }}>
+              Route Architecture
+            </strong>
+            <span>
+              <strong>Editing Learn More Editorial:</strong>{" "}
+              <code style={{ background: "#fef3c7", color: "#92400e", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>
+                {currentPublicPath}
+              </code>
+            </span>
+            {["iphone", "mac", "ipad", "watch", "airpods"].includes(currentFamily) && (
+              <span>
+                <strong>Category Hub:</strong>{" "}
+                <code style={{ background: "#e2e8f0", padding: "1px 6px", borderRadius: 4 }}>
+                  /{currentFamily}
+                </code>
+              </span>
+            )}
+            <span>
+              <strong>Buy &amp; Configure:</strong>{" "}
+              <code style={{ background: "#e2e8f0", padding: "1px 6px", borderRadius: 4 }}>
+                {getStoryBuyPath(workingContent) || "/store"}
+              </code>
+            </span>
+          </div>
+          <span style={{ fontSize: 11, color: "#64748b" }}>
+            Editorial storytelling stays cleanly separated from category hubs and product configurators.
+          </span>
+        </div>
+      )}
+
       {/* Status Notice & Upload Progress */}
       {uploadProgress !== null && (
         <div className="vlearn-banner vlearn-banner-info">
@@ -2061,275 +2352,720 @@ export function AdminLearnMorePages() {
                   </div>
                 )}
 
-                {/* Editorial Highlights Carousel Cards (synced with public "Get the highlights.") */}
+                {/* Editorial Page Sections in Exact Public Top-to-Bottom Order */}
                 {workingContent?.kind === "editorial" &&
-                  (workingContent.story.highlights || []).map((hl, hIdx) => {
-                    const key = `highlight:${hIdx}`;
-                    return (
-                      <div
-                        key={key}
-                        data-testid={`outline-card-highlight-${hIdx}`}
-                        className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""}`}
-                        onClick={() => {
-                          setActiveItemKey(key);
-                          setWorkspaceMode("inspector");
-                          setMobileStep("editor");
-                        }}
-                      >
-                        <div className="vlearn-card-thumb">
-                          {hl.image?.src ? (
-                            <ResolvedImg src={hl.image.src} alt={hl.image.alt || hl.title} />
-                          ) : (
-                            <ImageIcon size={18} />
-                          )}
-                        </div>
-                        <div className="vlearn-card-body">
-                          <div className="vlearn-card-header">
-                            <span className="vlearn-card-type">HIGHLIGHT #{hIdx + 1}</span>
-                            <span className="vlearn-card-meta-pill">Carousel</span>
+                  (() => {
+                    const interactiveData =
+                      workingContent.story.interactive ??
+                      getLearnMoreInteractiveExperience(workingContent.story.slug) ??
+                      {};
+                    const hiddenBlocks = workingContent.story.hiddenBlocks || {};
+                    const handledPlacements = new Set(["after-hero", "after-highlights", "after-film", "end"]);
+
+                    const renderCustomSectionCard = (section: LearnMoreSection, idx: number) => {
+                      const isSelected = activeItemKey === section.id;
+                      const thumb = getSectionThumbnail(section);
+                      const presetLabel = getSectionPresetLabel(section.type);
+                      return (
+                        <div
+                          key={section.id}
+                          data-testid={`outline-card-section-${idx}`}
+                          draggable
+                          onDragStart={() => setDraggedSectionIdx(idx)}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={() => {
+                            if (draggedSectionIdx !== null && draggedSectionIdx !== idx) {
+                              handleReorderSectionDrag(draggedSectionIdx, idx);
+                            }
+                            setDraggedSectionIdx(null);
+                          }}
+                          onDragEnd={() => setDraggedSectionIdx(null)}
+                          className={`vlearn-section-card ${isSelected ? "is-selected" : ""} ${
+                            !section.enabled ? "is-disabled" : ""
+                          }`}
+                          onClick={() => {
+                            setActiveItemKey(section.id);
+                            setWorkspaceMode("inspector");
+                            setMobileStep("editor");
+                          }}
+                        >
+                          <div className="vlearn-card-drag" title="Drag to reorder section">
+                            <GripVertical size={15} />
                           </div>
-                          <h4 className="vlearn-card-title">{hl.title || `Highlight ${hIdx + 1}`}</h4>
-                          <p className="vlearn-card-desc">{hl.label || "Get the highlights."}</p>
+                          <div className="vlearn-card-thumb">
+                            {thumb ? (
+                              <ResolvedImg
+                                src={thumb}
+                                alt={section.alt || section.title || ""}
+                                presentation={section.imagePresentation}
+                              />
+                            ) : section.type === "video" ? (
+                              <Video size={18} />
+                            ) : section.type === "specifications" ? (
+                              <Monitor size={18} />
+                            ) : section.type === "feature-cards" ? (
+                              <Grid size={18} />
+                            ) : (
+                              <ImageIcon size={18} />
+                            )}
+                          </div>
+                          <div className="vlearn-card-body">
+                            <div className="vlearn-card-header">
+                              <div className="vlearn-card-badges">
+                                <span className="vlearn-card-index">{String(idx + 1).padStart(2, "0")}</span>
+                                <span className="vlearn-card-type">{presetLabel}</span>
+                                {!section.enabled && <span className="vlearn-card-hidden-pill">Hidden</span>}
+                              </div>
+                              <div className="vlearn-card-actions" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  className="vlearn-icon-btn"
+                                  data-testid={`outline-move-up-${idx}`}
+                                  disabled={idx === 0}
+                                  onClick={() => handleMoveSection(idx, "up")}
+                                  title="Move section up"
+                                  aria-label="Move section up"
+                                >
+                                  <ArrowUp size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vlearn-icon-btn"
+                                  data-testid={`outline-move-down-${idx}`}
+                                  disabled={idx === (workingContent?.sections.length || 0) - 1}
+                                  onClick={() => handleMoveSection(idx, "down")}
+                                  title="Move section down"
+                                  aria-label="Move section down"
+                                >
+                                  <ArrowDown size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vlearn-icon-btn"
+                                  onClick={() => handleToggleSectionEnabled(section.id)}
+                                  title={section.enabled ? "Hide section" : "Show section"}
+                                  aria-label={section.enabled ? "Hide section" : "Show section"}
+                                >
+                                  {section.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vlearn-icon-btn"
+                                  onClick={() => handleDuplicateSection(idx)}
+                                  title="Duplicate section"
+                                  aria-label="Duplicate section"
+                                >
+                                  <Copy size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vlearn-icon-btn vlearn-icon-btn-danger"
+                                  data-testid={`outline-delete-${idx}`}
+                                  onClick={() => handleDeleteSection(section.id)}
+                                  title="Remove section"
+                                  aria-label="Remove section"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </div>
+                            <h4 className="vlearn-card-title">{section.title || section.internalName || "Untitled Section"}</h4>
+                            <p className="vlearn-card-desc">
+                              {section.eyebrow ? `${section.eyebrow} — ` : ""}
+                              {section.body || section.subtitle || "Visual showcase section"}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    };
 
-                {/* Cinematic Film Card (if present on editorial story) */}
-                {workingContent?.kind === "editorial" && workingContent.story.cinematicVideo && (
-                  <div
-                    data-testid="outline-card-video"
-                    className={`vlearn-section-card ${activeItemKey === "video" ? "is-selected" : ""}`}
-                    onClick={() => {
-                      setActiveItemKey("video");
-                      setWorkspaceMode("inspector");
-                      setMobileStep("editor");
-                    }}
-                  >
-                    <div className="vlearn-card-thumb is-video-thumb">
-                      {getCinematicVideoThumbnail(workingContent) ? (
-                        <ResolvedImg src={getCinematicVideoThumbnail(workingContent)} alt="Video poster" />
-                      ) : (
-                        <Video size={18} />
-                      )}
-                      <span className="vlearn-thumb-video-badge">4K</span>
-                    </div>
-                    <div className="vlearn-card-body">
-                      <div className="vlearn-card-header">
-                        <span className="vlearn-card-type is-video">CINEMATIC VIDEO</span>
-                        <div className="vlearn-card-actions" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            className="vlearn-icon-btn vlearn-icon-btn-danger"
-                            onClick={handleDeleteCinematicVideo}
-                            title="Remove cinematic video"
-                            aria-label="Remove cinematic video"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                      <h4 className="vlearn-card-title">
-                        {workingContent.story.cinematicVideo.headline || "Product Film"}
-                      </h4>
-                      <p className="vlearn-card-desc">
-                        {workingContent.story.cinematicVideo.subheadline || "Autoplaying hardware film"}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
+                    const renderSectionsForPlacement = (placement: string) =>
+                      workingContent.sections
+                        .map((section, idx) => ({ section, idx }))
+                        .filter(({ section }) => {
+                          const p = section.placement || "end";
+                          return p === placement || (placement === "end" && !handledPlacements.has(p));
+                        })
+                        .map(({ section, idx }) => renderCustomSectionCard(section, idx));
 
-            {/* Dynamic Storytelling Sections */}
-            {workingContent?.sections.map((section, idx) => {
-              const isSelected = activeItemKey === section.id;
-              const thumb = getSectionThumbnail(section);
-              const presetLabel = getSectionPresetLabel(section.type);
-
-              return (
-                <div
-                  key={section.id}
-                  data-testid={`outline-card-section-${idx}`}
-                  draggable
-                  onDragStart={() => setDraggedSectionIdx(idx)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    if (draggedSectionIdx !== null && draggedSectionIdx !== idx) {
-                      handleReorderSectionDrag(draggedSectionIdx, idx);
-                    }
-                    setDraggedSectionIdx(null);
-                  }}
-                  onDragEnd={() => setDraggedSectionIdx(null)}
-                  className={`vlearn-section-card ${isSelected ? "is-selected" : ""} ${
-                    !section.enabled ? "is-disabled" : ""
-                  }`}
-                  onClick={() => {
-                    setActiveItemKey(section.id);
-                    setWorkspaceMode("inspector");
-                    setMobileStep("editor");
-                  }}
-                >
-                  <div className="vlearn-card-drag" title="Drag to reorder section">
-                    <GripVertical size={15} />
-                  </div>
-
-                  <div className="vlearn-card-thumb">
-                    {thumb ? (
-                      <ResolvedImg src={thumb} alt={section.alt || section.title || ""} />
-                    ) : section.type === "video" ? (
-                      <Video size={18} />
-                    ) : section.type === "specifications" ? (
-                      <Monitor size={18} />
-                    ) : section.type === "feature-cards" ? (
-                      <Grid size={18} />
-                    ) : (
-                      <ImageIcon size={18} />
-                    )}
-                  </div>
-
-                  <div className="vlearn-card-body">
-                    <div className="vlearn-card-header">
-                      <div className="vlearn-card-badges">
-                        <span className="vlearn-card-index">{String(idx + 1).padStart(2, "0")}</span>
-                        <span className="vlearn-card-type">{presetLabel}</span>
-                        {!section.enabled && <span className="vlearn-card-hidden-pill">Hidden</span>}
-                      </div>
-
+                    const renderBlockControls = (blockKey: LearnMoreBlockKey, blockPos: number) => (
                       <div className="vlearn-card-actions" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           className="vlearn-icon-btn"
-                          data-testid={`outline-move-up-${idx}`}
-                          disabled={idx === 0}
-                          onClick={() => handleMoveSection(idx, "up")}
-                          title="Move section up"
-                          aria-label="Move section up"
+                          data-testid={`outline-block-up-${blockKey}`}
+                          disabled={blockPos === 0}
+                          onClick={() => handleMoveBlock(blockKey, "up")}
+                          title="Move block up on page"
+                          aria-label={`Move ${blockKey} up`}
                         >
                           <ArrowUp size={13} />
                         </button>
                         <button
                           type="button"
                           className="vlearn-icon-btn"
-                          data-testid={`outline-move-down-${idx}`}
-                          disabled={idx === (workingContent?.sections.length || 0) - 1}
-                          onClick={() => handleMoveSection(idx, "down")}
-                          title="Move section down"
-                          aria-label="Move section down"
+                          data-testid={`outline-block-down-${blockKey}`}
+                          disabled={blockPos === effectiveBlockOrder.length - 1}
+                          onClick={() => handleMoveBlock(blockKey, "down")}
+                          title="Move block down on page"
+                          aria-label={`Move ${blockKey} down`}
                         >
                           <ArrowDown size={13} />
                         </button>
                         <button
                           type="button"
                           className="vlearn-icon-btn"
-                          onClick={() => handleToggleSectionEnabled(section.id)}
-                          title={section.enabled ? "Hide section on storefront" : "Show section on storefront"}
-                          aria-label={section.enabled ? "Hide section" : "Show section"}
+                          data-testid={`outline-block-toggle-${blockKey}`}
+                          onClick={() => handleToggleBlockVisibility(blockKey)}
+                          title={hiddenBlocks[blockKey] ? "Show block on storefront" : "Hide block on storefront"}
+                          aria-label={hiddenBlocks[blockKey] ? `Show ${blockKey}` : `Hide ${blockKey}`}
                         >
-                          {section.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
-                        </button>
-                        <button
-                          type="button"
-                          className="vlearn-icon-btn"
-                          onClick={() => handleDuplicateSection(idx)}
-                          title="Duplicate section"
-                          aria-label="Duplicate section"
-                        >
-                          <Copy size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="vlearn-icon-btn vlearn-icon-btn-danger"
-                          data-testid={`outline-delete-${idx}`}
-                          onClick={() => handleDeleteSection(section.id)}
-                          title="Remove section"
-                          aria-label="Remove section"
-                        >
-                          <Trash2 size={13} />
+                          {hiddenBlocks[blockKey] ? <EyeOff size={13} /> : <Eye size={13} />}
                         </button>
                       </div>
-                    </div>
+                    );
 
-                    <h4 className="vlearn-card-title">{section.title || section.internalName || "Untitled Section"}</h4>
-                    <p className="vlearn-card-desc">
-                      {section.eyebrow ? `${section.eyebrow} — ` : ""}
-                      {section.body || section.subtitle || "Visual showcase section"}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Editorial Story Chapters (synced with public Features / Story Chapters) */}
-            {workingContent?.kind === "editorial" &&
-              (workingContent.story.chapters || []).map((ch, cIdx) => {
-                const key = `chapter:${cIdx}`;
-                return (
-                  <div
-                    key={ch.id || key}
-                    data-testid={`outline-card-chapter-${cIdx}`}
-                    className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""}`}
-                    onClick={() => {
-                      setActiveItemKey(key);
+                    const openKey = (k: string) => {
+                      setActiveItemKey(k);
                       setWorkspaceMode("inspector");
                       setMobileStep("editor");
-                    }}
-                  >
-                    <div className="vlearn-card-thumb">
-                      {ch.image?.src ? (
-                        <ResolvedImg src={ch.image.src} alt={ch.image.alt || ch.title} />
-                      ) : (
-                        <ImageIcon size={18} />
-                      )}
-                    </div>
-                    <div className="vlearn-card-body">
-                      <div className="vlearn-card-header">
-                        <span className="vlearn-card-type">CHAPTER #{cIdx + 1}</span>
-                        <span className="vlearn-card-meta-pill">{ch.layout || "split"}</span>
-                      </div>
-                      <h4 className="vlearn-card-title">{ch.title || `Chapter ${cIdx + 1}`}</h4>
-                      <p className="vlearn-card-desc">
-                        {ch.label ? `${ch.label} — ` : ""}
-                        {ch.copy || "Editorial story chapter"}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
+                    };
 
-            {/* Editorial Final Banner Image (always available to add or edit) */}
-            {workingContent?.kind === "editorial" && (
-              <div
-                data-testid="outline-card-final-image"
-                className={`vlearn-section-card ${activeItemKey === "final-image" ? "is-selected" : ""}`}
-                onClick={() => {
-                  setActiveItemKey("final-image");
-                  setWorkspaceMode("inspector");
-                  setMobileStep("editor");
-                }}
-              >
-                <div className="vlearn-card-thumb">
-                  {workingContent.story.finalImage?.src ? (
-                    <ResolvedImg
-                      src={workingContent.story.finalImage.src}
-                      alt={workingContent.story.finalImage.alt || workingContent.story.name}
-                    />
-                  ) : (
-                    <ImageIcon size={16} />
-                  )}
-                </div>
-                <div className="vlearn-card-body">
-                  <div className="vlearn-card-header">
-                    <span className="vlearn-card-type is-core">FINAL BANNER</span>
-                  </div>
-                  <h4 className="vlearn-card-title">{workingContent.story.name} Closing Visual</h4>
-                  <p className="vlearn-card-desc">
-                    {workingContent.story.finalImage?.src
-                      ? "Displayed above the bottom purchase CTA"
-                      : "Optional closing visual — click to upload or pick an image"}
-                  </p>
-                </div>
-              </div>
+                    return (
+                      <>
+                        {renderSectionsForPlacement("after-hero")}
+                        {effectiveBlockOrder.map((blockKey, blockPos) => {
+                          const isHidden = Boolean(hiddenBlocks[blockKey]);
+                          switch (blockKey) {
+                            case "highlights":
+                              return (
+                                <React.Fragment key="block-highlights">
+                                  <div
+                                    data-testid="outline-card-highlights-header"
+                                    className={`vlearn-section-card ${activeItemKey === "highlights-header" ? "is-selected" : ""} ${isHidden ? "is-disabled" : ""}`}
+                                    onClick={() => openKey("highlights-header")}
+                                  >
+                                    <div className="vlearn-card-thumb">
+                                      <Sparkles size={17} />
+                                    </div>
+                                    <div className="vlearn-card-body">
+                                      <div className="vlearn-card-header">
+                                        <span className="vlearn-card-type is-core">HIGHLIGHTS CAROUSEL</span>
+                                        {renderBlockControls("highlights", blockPos)}
+                                      </div>
+                                      <h4 className="vlearn-card-title">
+                                        {workingContent.story.highlightsHeader?.title || "Get the highlights."}
+                                      </h4>
+                                      <p className="vlearn-card-desc">
+                                        {(workingContent.story.highlights || []).length} cards · click to manage or add cards
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {(workingContent.story.highlights || []).map((hl, hIdx) => {
+                                    const key = `highlight:${hIdx}`;
+                                    return (
+                                      <div
+                                        key={key}
+                                        data-testid={`outline-card-highlight-${hIdx}`}
+                                        className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""} ${isHidden || hl.enabled === false ? "is-disabled" : ""}`}
+                                        style={{ marginLeft: 14 }}
+                                        onClick={() => openKey(key)}
+                                      >
+                                        <div className="vlearn-card-thumb">
+                                          {hl.image?.src ? (
+                                            <ResolvedImg
+                                              src={hl.image.src}
+                                              alt={hl.image.alt || hl.title}
+                                              presentation={hl.image.imagePresentation}
+                                            />
+                                          ) : (
+                                            <ImageIcon size={18} />
+                                          )}
+                                        </div>
+                                        <div className="vlearn-card-body">
+                                          <div className="vlearn-card-header">
+                                            <span className="vlearn-card-type">HIGHLIGHT #{hIdx + 1}</span>
+                                            <span className="vlearn-card-meta-pill">
+                                              {hl.enabled === false ? "Hidden" : "Card"}
+                                            </span>
+                                          </div>
+                                          <h4 className="vlearn-card-title">{hl.title || `Highlight ${hIdx + 1}`}</h4>
+                                          <p className="vlearn-card-desc">{hl.label || "Get the highlights."}</p>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </React.Fragment>
+                              );
+
+                            case "finish-showcase": {
+                              const fs = interactiveData.finishShowcase;
+                              return (
+                                <React.Fragment key="block-finish-studio">
+                                  <div
+                                    data-testid="outline-card-finish-studio"
+                                    className={`vlearn-section-card ${activeItemKey === "finish-studio" ? "is-selected" : ""} ${isHidden || fs?.enabled === false ? "is-disabled" : ""}`}
+                                    onClick={() => openKey("finish-studio")}
+                                  >
+                                    <div className="vlearn-card-thumb">
+                                      {fs?.finishes?.[0]?.image ? (
+                                        <ResolvedImg
+                                          src={fs.finishes[0].image}
+                                          alt={fs.finishes[0].name}
+                                          presentation={fs.finishes[0].imagePresentation}
+                                        />
+                                      ) : (
+                                        <ImageIcon size={18} />
+                                      )}
+                                    </div>
+                                    <div className="vlearn-card-body">
+                                      <div className="vlearn-card-header">
+                                        <span className="vlearn-card-type is-core">FINISH &amp; GALLERY</span>
+                                        {renderBlockControls("finish-showcase", blockPos)}
+                                      </div>
+                                      <h4 className="vlearn-card-title">
+                                        {fs?.title || "Finish & Product Gallery"}
+                                      </h4>
+                                      <p className="vlearn-card-desc">
+                                        {fs
+                                          ? `${fs.finishes.length} finish${fs.finishes.length === 1 ? "" : "es"} · colour-isolated gallery & swatches`
+                                          : "Not configured — click to add interactive gallery"}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {renderSectionsForPlacement("after-highlights")}
+                                </React.Fragment>
+                              );
+                            }
+
+                            case "cinematic-video":
+                              return (
+                                <React.Fragment key="block-film">
+                                  {workingContent.story.cinematicVideo && (
+                                    <div
+                                      data-testid="outline-card-video"
+                                      className={`vlearn-section-card ${activeItemKey === "video" ? "is-selected" : ""} ${isHidden ? "is-disabled" : ""}`}
+                                      onClick={() => openKey("video")}
+                                    >
+                                      <div className="vlearn-card-thumb is-video-thumb">
+                                        {getCinematicVideoThumbnail(workingContent) ? (
+                                          <ResolvedImg src={getCinematicVideoThumbnail(workingContent)} alt="Video poster" />
+                                        ) : (
+                                          <Video size={18} />
+                                        )}
+                                        <span className="vlearn-thumb-video-badge">4K</span>
+                                      </div>
+                                      <div className="vlearn-card-body">
+                                        <div className="vlearn-card-header">
+                                          <span className="vlearn-card-type is-video">CINEMATIC VIDEO</span>
+                                          <div style={{ display: "flex", gap: 2 }}>
+                                            {renderBlockControls("cinematic-video", blockPos)}
+                                            <button
+                                              type="button"
+                                              className="vlearn-icon-btn vlearn-icon-btn-danger"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleDeleteCinematicVideo();
+                                              }}
+                                              title="Remove cinematic video"
+                                              aria-label="Remove cinematic video"
+                                            >
+                                              <Trash2 size={13} />
+                                            </button>
+                                          </div>
+                                        </div>
+                                        <h4 className="vlearn-card-title">
+                                          {workingContent.story.cinematicVideo.headline || "Product Film"}
+                                        </h4>
+                                        <p className="vlearn-card-desc">
+                                          {workingContent.story.cinematicVideo.subheadline || "Autoplaying hardware film"}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  )}
+                                  {renderSectionsForPlacement("after-film")}
+                                </React.Fragment>
+                              );
+
+                            case "feature-tabs": {
+                              const ft = interactiveData.featureTabs;
+                              return (
+                                <div
+                                  key="block-feature-tabs"
+                                  data-testid="outline-card-feature-tabs"
+                                  className={`vlearn-section-card ${activeItemKey === "feature-tabs" ? "is-selected" : ""} ${isHidden || ft?.enabled === false ? "is-disabled" : ""}`}
+                                  onClick={() => openKey("feature-tabs")}
+                                >
+                                  <div className="vlearn-card-thumb">
+                                    {ft?.tabs?.[0]?.image?.src ? (
+                                      <ResolvedImg
+                                        src={ft.tabs[0].image.src}
+                                        alt={ft.tabs[0].label}
+                                        presentation={ft.tabs[0].image.imagePresentation}
+                                      />
+                                    ) : (
+                                      <Layers size={17} />
+                                    )}
+                                  </div>
+                                  <div className="vlearn-card-body">
+                                    <div className="vlearn-card-header">
+                                      <span className="vlearn-card-type is-core">FEATURE TABS</span>
+                                      {renderBlockControls("feature-tabs", blockPos)}
+                                    </div>
+                                    <h4 className="vlearn-card-title">
+                                      {ft?.title || "Interactive Feature Tabs"}
+                                    </h4>
+                                    <p className="vlearn-card-desc">
+                                      {ft
+                                        ? `${ft.tabs.length} tabs · ${ft.tabs.map((t) => t.label).slice(0, 3).join(", ")}`
+                                        : "Not configured — click to add feature tabs"}
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            case "chapters":
+                              return (
+                                <React.Fragment key="block-chapters">
+                                  <div
+                                    data-testid="outline-card-chapters-manager"
+                                    className={`vlearn-section-card ${activeItemKey === "chapters-manager" ? "is-selected" : ""} ${isHidden ? "is-disabled" : ""}`}
+                                    onClick={() => openKey("chapters-manager")}
+                                  >
+                                    <div className="vlearn-card-thumb">
+                                      <Layout size={17} />
+                                    </div>
+                                    <div className="vlearn-card-body">
+                                      <div className="vlearn-card-header">
+                                        <span className="vlearn-card-type is-core">STORY CHAPTERS</span>
+                                        {renderBlockControls("chapters", blockPos)}
+                                      </div>
+                                      <h4 className="vlearn-card-title">Editorial Story Chapters</h4>
+                                      <p className="vlearn-card-desc">
+                                        {(workingContent.story.chapters || []).length} chapters · click to add or reorder
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {(workingContent.story.chapters || []).map((ch, cIdx) => {
+                                    const key = `chapter:${cIdx}`;
+                                    return (
+                                      <div
+                                        key={ch.id || key}
+                                        data-testid={`outline-card-chapter-${cIdx}`}
+                                        className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""} ${isHidden || ch.enabled === false ? "is-disabled" : ""}`}
+                                        style={{ marginLeft: 14 }}
+                                        onClick={() => openKey(key)}
+                                      >
+                                        <div className="vlearn-card-thumb">
+                                          {ch.image?.src ? (
+                                            <ResolvedImg
+                                              src={ch.image.src}
+                                              alt={ch.image.alt || ch.title}
+                                              presentation={ch.image.imagePresentation}
+                                            />
+                                          ) : (
+                                            <ImageIcon size={18} />
+                                          )}
+                                        </div>
+                                        <div className="vlearn-card-body">
+                                          <div className="vlearn-card-header">
+                                            <span className="vlearn-card-type">CHAPTER #{cIdx + 1}</span>
+                                            <span className="vlearn-card-meta-pill">
+                                              {ch.enabled === false ? "Hidden" : ch.layout || "split"}
+                                            </span>
+                                          </div>
+                                          <h4 className="vlearn-card-title">{ch.title || `Chapter ${cIdx + 1}`}</h4>
+                                          <p className="vlearn-card-desc">
+                                            {ch.label ? `${ch.label} — ` : ""}
+                                            {ch.copy || "Editorial story chapter"}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </React.Fragment>
+                              );
+
+                            case "comparison": {
+                              const cm = interactiveData.comparison;
+                              return (
+                                <React.Fragment key="block-comparison">
+                                  <div
+                                    data-testid="outline-card-comparison"
+                                    className={`vlearn-section-card ${activeItemKey === "comparison" ? "is-selected" : ""} ${isHidden || cm?.enabled === false ? "is-disabled" : ""}`}
+                                    onClick={() => openKey("comparison")}
+                                  >
+                                    <div className="vlearn-card-thumb">
+                                      <Columns size={17} />
+                                    </div>
+                                    <div className="vlearn-card-body">
+                                      <div className="vlearn-card-header">
+                                        <span className="vlearn-card-type is-core">COMPARISON TABLE</span>
+                                        {renderBlockControls("comparison", blockPos)}
+                                      </div>
+                                      <h4 className="vlearn-card-title">
+                                        {cm?.title || "Side-by-Side Comparison"}
+                                      </h4>
+                                      <p className="vlearn-card-desc">
+                                        {cm
+                                          ? `${cm.columns.length} models · live GH₵ pricing & specs`
+                                          : "Not configured — click to add comparison"}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {renderSectionsForPlacement("end")}
+                                </React.Fragment>
+                              );
+                            }
+
+                            case "information":
+                              return (
+                                <div
+                                  key="block-information"
+                                  data-testid="outline-card-information"
+                                  className={`vlearn-section-card ${activeItemKey === "information" ? "is-selected" : ""} ${isHidden || workingContent.story.information?.enabled === false ? "is-disabled" : ""}`}
+                                  onClick={() => openKey("information")}
+                                >
+                                  <div className="vlearn-card-thumb">
+                                    <Grid size={17} />
+                                  </div>
+                                  <div className="vlearn-card-body">
+                                    <div className="vlearn-card-header">
+                                      <span className="vlearn-card-type is-core">DETAILS GRID</span>
+                                      {renderBlockControls("information", blockPos)}
+                                    </div>
+                                    <h4 className="vlearn-card-title">
+                                      {workingContent.story.information?.title || "Everything to Know"}
+                                    </h4>
+                                    <p className="vlearn-card-desc">
+                                      {(workingContent.story.information?.items || []).length} detail cards
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+
+                            case "curated-shelf": {
+                              const cs = interactiveData.curatedShowcase;
+                              return (
+                                <div
+                                  key="block-curated-shelf"
+                                  data-testid="outline-card-curated-shelf"
+                                  className={`vlearn-section-card ${activeItemKey === "curated-shelf" ? "is-selected" : ""} ${isHidden || cs?.enabled === false ? "is-disabled" : ""}`}
+                                  onClick={() => openKey("curated-shelf")}
+                                >
+                                  <div className="vlearn-card-thumb">
+                                    <Sparkles size={17} />
+                                  </div>
+                                  <div className="vlearn-card-body">
+                                    <div className="vlearn-card-header">
+                                      <span className="vlearn-card-type is-core">CURATED SHELF</span>
+                                      {renderBlockControls("curated-shelf", blockPos)}
+                                    </div>
+                                    <h4 className="vlearn-card-title">
+                                      {cs?.title || "Curated Products Shelf"}
+                                    </h4>
+                                    <p className="vlearn-card-desc">
+                                      {cs
+                                        ? `${cs.items.length} assigned products · live GH₵ prices`
+                                        : "Not configured — click to add product shelf"}
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            case "assurance":
+                              return (
+                                <div
+                                  key="block-assurance"
+                                  data-testid="outline-card-assurance"
+                                  className={`vlearn-section-card ${activeItemKey === "assurance" ? "is-selected" : ""} ${isHidden || workingContent.story.assurance?.enabled === false ? "is-disabled" : ""}`}
+                                  onClick={() => openKey("assurance")}
+                                >
+                                  <div className="vlearn-card-thumb">
+                                    <Check size={17} />
+                                  </div>
+                                  <div className="vlearn-card-body">
+                                    <div className="vlearn-card-header">
+                                      <span className="vlearn-card-type is-core">ACCRA ASSURANCE</span>
+                                      {renderBlockControls("assurance", blockPos)}
+                                    </div>
+                                    <h4 className="vlearn-card-title">
+                                      {workingContent.story.assurance?.title || `Why buy from Buy & Sell GH`}
+                                    </h4>
+                                    <p className="vlearn-card-desc">
+                                      Dome Pillar 2 showroom, MoMo, Trade-In &amp; warranty strip
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+
+                            case "final-banner":
+                              return (
+                                <div
+                                  key="block-final-banner"
+                                  data-testid="outline-card-final-image"
+                                  className={`vlearn-section-card ${activeItemKey === "final-image" ? "is-selected" : ""} ${isHidden || workingContent.story.finalBanner?.enabled === false ? "is-disabled" : ""}`}
+                                  onClick={() => openKey("final-image")}
+                                >
+                                  <div className="vlearn-card-thumb">
+                                    {workingContent.story.finalImage?.src ? (
+                                      <ResolvedImg
+                                        src={workingContent.story.finalImage.src}
+                                        alt={workingContent.story.finalImage.alt || workingContent.story.name}
+                                        presentation={workingContent.story.finalImage.imagePresentation}
+                                      />
+                                    ) : (
+                                      <ImageIcon size={16} />
+                                    )}
+                                  </div>
+                                  <div className="vlearn-card-body">
+                                    <div className="vlearn-card-header">
+                                      <span className="vlearn-card-type is-core">FINAL BANNER</span>
+                                      {renderBlockControls("final-banner", blockPos)}
+                                    </div>
+                                    <h4 className="vlearn-card-title">
+                                      {workingContent.story.finalBanner?.title || `${workingContent.story.name} Closing Visual`}
+                                    </h4>
+                                    <p className="vlearn-card-desc">
+                                      {workingContent.story.finalImage?.src
+                                        ? "Closing visual & purchase CTA banner"
+                                        : "Optional closing visual — click to configure"}
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+
+                            default:
+                              return null;
+                          }
+                        })}
+                      </>
+                    );
+                  })()}
+
+                {/* Non-editorial pages (mac-studio / catalog): custom sections list */}
+                {workingContent &&
+                  workingContent.kind !== "editorial" &&
+                  workingContent.sections.map((section, idx) => {
+                    const isSelected = activeItemKey === section.id;
+                    const thumb = getSectionThumbnail(section);
+                    const presetLabel = getSectionPresetLabel(section.type);
+
+                    return (
+                      <div
+                        key={section.id}
+                        data-testid={`outline-card-section-${idx}`}
+                        draggable
+                        onDragStart={() => setDraggedSectionIdx(idx)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => {
+                          if (draggedSectionIdx !== null && draggedSectionIdx !== idx) {
+                            handleReorderSectionDrag(draggedSectionIdx, idx);
+                          }
+                          setDraggedSectionIdx(null);
+                        }}
+                        onDragEnd={() => setDraggedSectionIdx(null)}
+                        className={`vlearn-section-card ${isSelected ? "is-selected" : ""} ${
+                          !section.enabled ? "is-disabled" : ""
+                        }`}
+                        onClick={() => {
+                          setActiveItemKey(section.id);
+                          setWorkspaceMode("inspector");
+                          setMobileStep("editor");
+                        }}
+                      >
+                        <div className="vlearn-card-drag" title="Drag to reorder section">
+                          <GripVertical size={15} />
+                        </div>
+                        <div className="vlearn-card-thumb">
+                          {thumb ? (
+                            <ResolvedImg
+                              src={thumb}
+                              alt={section.alt || section.title || ""}
+                              presentation={section.imagePresentation}
+                            />
+                          ) : section.type === "video" ? (
+                            <Video size={18} />
+                          ) : section.type === "specifications" ? (
+                            <Monitor size={18} />
+                          ) : section.type === "feature-cards" ? (
+                            <Grid size={18} />
+                          ) : (
+                            <ImageIcon size={18} />
+                          )}
+                        </div>
+                        <div className="vlearn-card-body">
+                          <div className="vlearn-card-header">
+                            <div className="vlearn-card-badges">
+                              <span className="vlearn-card-index">{String(idx + 1).padStart(2, "0")}</span>
+                              <span className="vlearn-card-type">{presetLabel}</span>
+                              {!section.enabled && <span className="vlearn-card-hidden-pill">Hidden</span>}
+                            </div>
+                            <div className="vlearn-card-actions" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                className="vlearn-icon-btn"
+                                data-testid={`outline-move-up-${idx}`}
+                                disabled={idx === 0}
+                                onClick={() => handleMoveSection(idx, "up")}
+                                title="Move section up"
+                                aria-label="Move section up"
+                              >
+                                <ArrowUp size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="vlearn-icon-btn"
+                                data-testid={`outline-move-down-${idx}`}
+                                disabled={idx === (workingContent?.sections.length || 0) - 1}
+                                onClick={() => handleMoveSection(idx, "down")}
+                                title="Move section down"
+                                aria-label="Move section down"
+                              >
+                                <ArrowDown size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="vlearn-icon-btn"
+                                onClick={() => handleToggleSectionEnabled(section.id)}
+                                title={section.enabled ? "Hide section on storefront" : "Show section on storefront"}
+                                aria-label={section.enabled ? "Hide section" : "Show section"}
+                              >
+                                {section.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+                              </button>
+                              <button
+                                type="button"
+                                className="vlearn-icon-btn"
+                                onClick={() => handleDuplicateSection(idx)}
+                                title="Duplicate section"
+                                aria-label="Duplicate section"
+                              >
+                                <Copy size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="vlearn-icon-btn vlearn-icon-btn-danger"
+                                data-testid={`outline-delete-${idx}`}
+                                onClick={() => handleDeleteSection(section.id)}
+                                title="Remove section"
+                                aria-label="Remove section"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                          <h4 className="vlearn-card-title">{section.title || section.internalName || "Untitled Section"}</h4>
+                          <p className="vlearn-card-desc">
+                            {section.eyebrow ? `${section.eyebrow} — ` : ""}
+                            {section.body || section.subtitle || "Visual showcase section"}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </>
             )}
 
             {/* Catalog Story Visual Slots (for non-editorial catalog story pages) */}
@@ -2421,14 +3157,30 @@ export function AdminLearnMorePages() {
                         ? `All Page Images (${pageImageSlots.length})`
                         : activeItemKey === "hero"
                         ? "Hero Stage"
+                        : activeItemKey === "highlights-header"
+                        ? "Highlights Carousel"
+                        : activeItemKey === "finish-studio"
+                        ? "Finish & Product Gallery Studio"
                         : activeItemKey === "video"
                         ? "Cinematic Video"
+                        : activeItemKey === "feature-tabs"
+                        ? "Interactive Feature Tabs"
+                        : activeItemKey === "chapters-manager"
+                        ? "Story Chapters Manager"
+                        : activeItemKey === "comparison"
+                        ? "Comparison Table"
+                        : activeItemKey === "information"
+                        ? "Everything to Know Grid"
+                        : activeItemKey === "curated-shelf"
+                        ? "Curated Product Shelf"
+                        : activeItemKey === "assurance"
+                        ? "Accra Shopping Assurance"
                         : activeItemKey.startsWith("highlight:")
                         ? `Highlight Card #${Number.parseInt(activeItemKey.split(":")[1] || "0", 10) + 1}`
                         : activeItemKey.startsWith("chapter:")
                         ? `Editorial Chapter #${Number.parseInt(activeItemKey.split(":")[1] || "0", 10) + 1}`
                         : activeItemKey === "final-image"
-                        ? "Final Banner Image"
+                        ? "Final Conversion Banner"
                         : activeItemKey.startsWith("catalog-")
                         ? pageImageSlots.find((s) => s.outlineKey === activeItemKey)?.roleLabel || "Story Visual"
                         : activeSection
@@ -2477,6 +3229,30 @@ export function AdminLearnMorePages() {
                       setMobileStep("editor");
                     }}
                   />
+                ) : [
+                    "highlights-header",
+                    "finish-studio",
+                    "feature-tabs",
+                    "chapters-manager",
+                    "comparison",
+                    "information",
+                    "curated-shelf",
+                    "assurance",
+                  ].includes(activeItemKey) && workingContent ? (
+                  <LearnMoreInteractiveInspector
+                    activeItemKey={activeItemKey}
+                    content={workingContent}
+                    onChangeContent={setWorkingContent}
+                    onSelectOutlineKey={(outlineKey) => {
+                      setActiveItemKey(outlineKey);
+                      setWorkspaceMode("inspector");
+                      setMobileStep("editor");
+                    }}
+                    onUploadFile={handleFileUpload}
+                    onOpenMediaLibrary={handleOpenMediaLibrary}
+                    onUploadProcessedImage={handleUploadProcessedCutout}
+                    uploadedAnalysisBySlot={uploadedAnalysisBySlot}
+                  />
                 ) : (activeItemKey.startsWith("highlight:") ||
                     activeItemKey.startsWith("chapter:") ||
                     activeItemKey === "final-image" ||
@@ -2486,8 +3262,15 @@ export function AdminLearnMorePages() {
                     activeItemKey={activeItemKey}
                     content={workingContent}
                     onChangeContent={setWorkingContent}
+                    onSelectOutlineKey={(outlineKey) => {
+                      setActiveItemKey(outlineKey);
+                      setWorkspaceMode("inspector");
+                      setMobileStep("editor");
+                    }}
                     onUploadFile={handleFileUpload}
                     onOpenMediaLibrary={handleOpenMediaLibrary}
+                    onUploadProcessedImage={handleUploadProcessedCutout}
+                    uploadedAnalysisBySlot={uploadedAnalysisBySlot}
                   />
                 ) : activeItemKey === "hero" && workingContent ? (
                   <div className="vlearn-inspector-cards">
@@ -2539,6 +3322,11 @@ export function AdminLearnMorePages() {
                             <ResolvedImg
                               src={heroSrc}
                               alt={getHeroImageAlt(workingContent)}
+                              presentation={
+                                workingContent.kind === "editorial"
+                                  ? workingContent.story.hero?.imagePresentation
+                                  : workingContent.heroPresentation
+                              }
                               style={{
                                 objectFit: getHeroFit(workingContent),
                                 objectPosition: getHeroPosition(workingContent),
@@ -3001,13 +3789,22 @@ export function AdminLearnMorePages() {
                             }
                             sectionBackground={
                               workingContent.kind === "editorial"
-                                ? workingContent.story.backgroundColor ||
+                                ? workingContent.story.backgroundGradient ||
+                                  workingContent.story.backgroundColor ||
                                   (workingContent.story.heroTone === "ink"
                                     ? "#000000"
                                     : workingContent.story.heroTone === "plum"
-                                    ? "#1d1d1f"
+                                    ? "#392b38"
+                                    : workingContent.story.heroTone === "blue"
+                                    ? "#dceaf0"
+                                    : workingContent.story.heroTone === "sage"
+                                    ? "#e0e9e6"
                                     : "#f5f5f7")
                                 : "#f5f5f7"
+                            }
+                            onUploadProcessedImage={handleUploadProcessedCutout}
+                            uploadedFileAnalysis={
+                              uploadedAnalysisBySlot[learnMoreMediaSlotKey({ field: "heroImage" })] || null
                             }
                             label="Hero Image Scale, Framing & Background"
                             onChange={(nextPres) => {
@@ -3267,7 +4064,7 @@ export function AdminLearnMorePages() {
                     {/* Live Visual Section Preview Stage */}
                     <div
                       className={`vlearn-live-stage-card ${
-                        activeSection.tone === "light" || activeSection.backgroundColor === "dark"
+                        activeSection.tone === "dark" || activeSection.backgroundColor === "dark"
                           ? "is-dark"
                           : activeSection.backgroundColor === "soft-gray"
                           ? "is-soft-gray"
@@ -3358,6 +4155,7 @@ export function AdminLearnMorePages() {
                               <ResolvedImg
                                 src={getSectionThumbnail(activeSection)}
                                 alt={activeSection.alt || activeSection.title}
+                                presentation={activeSection.imagePresentation}
                                 style={{
                                   objectFit: activeSection.fit || "contain",
                                   objectPosition: activeSection.position || "center",
@@ -3561,10 +4359,100 @@ export function AdminLearnMorePages() {
                             </div>
                           </div>
 
+                          <div
+                            style={{
+                              marginTop: 10,
+                              marginBottom: 10,
+                              padding: 10,
+                              borderRadius: 10,
+                              background: "#f8fafc",
+                              border: "1px solid #e2e8f0",
+                              display: "flex",
+                              flexWrap: "wrap",
+                              alignItems: "center",
+                              gap: 14,
+                              fontSize: 12,
+                            }}
+                          >
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={activeSection.galleryShowThumbnails !== false}
+                                onChange={(e) => {
+                                  const next = clone(workingContent);
+                                  const s = next.sections.find((sec) => sec.id === activeSection.id);
+                                  if (s) s.galleryShowThumbnails = e.target.checked;
+                                  setWorkingContent(next);
+                                }}
+                              />
+                              Thumbnails
+                            </label>
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={activeSection.galleryShowCounter !== false}
+                                onChange={(e) => {
+                                  const next = clone(workingContent);
+                                  const s = next.sections.find((sec) => sec.id === activeSection.id);
+                                  if (s) s.galleryShowCounter = e.target.checked;
+                                  setWorkingContent(next);
+                                }}
+                              />
+                              Counter (1 / N)
+                            </label>
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={activeSection.galleryShowDots !== false}
+                                onChange={(e) => {
+                                  const next = clone(workingContent);
+                                  const s = next.sections.find((sec) => sec.id === activeSection.id);
+                                  if (s) s.galleryShowDots = e.target.checked;
+                                  setWorkingContent(next);
+                                }}
+                              />
+                              Pagination Dots
+                            </label>
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(activeSection.galleryAutoplay)}
+                                onChange={(e) => {
+                                  const next = clone(workingContent);
+                                  const s = next.sections.find((sec) => sec.id === activeSection.id);
+                                  if (s) s.galleryAutoplay = e.target.checked;
+                                  setWorkingContent(next);
+                                }}
+                              />
+                              Editorial Autoplay
+                            </label>
+                            {activeSection.galleryAutoplay && (
+                              <input
+                                type="number"
+                                min={2500}
+                                max={12000}
+                                step={500}
+                                className="vlearn-input"
+                                style={{ width: 96 }}
+                                value={activeSection.galleryAutoplayMs || 4500}
+                                onChange={(e) => {
+                                  const next = clone(workingContent);
+                                  const s = next.sections.find((sec) => sec.id === activeSection.id);
+                                  if (s) s.galleryAutoplayMs = Math.max(2500, Number(e.target.value) || 4500);
+                                  setWorkingContent(next);
+                                }}
+                              />
+                            )}
+                          </div>
+
                           <div className="vlearn-gallery-editor-grid">
                             {(activeSection.images || []).map((imgUrl, gIdx) => (
                               <div key={`${imgUrl}-${gIdx}`} className="vlearn-gallery-editor-item">
-                                <ResolvedImg src={imgUrl} alt="" />
+                                <ResolvedImg
+                                  src={imgUrl}
+                                  alt=""
+                                  presentation={activeSection.galleryImagePresentations?.[gIdx]}
+                                />
                                 <div style={{ padding: "6px 8px 0" }}>
                                   <input
                                     type="text"
@@ -3629,6 +4517,9 @@ export function AdminLearnMorePages() {
                                         if (s?.images) {
                                           s.images.splice(gIdx, 1);
                                           if (s.galleryCaptions) s.galleryCaptions.splice(gIdx, 1);
+                                          if (s.galleryImagePresentations) {
+                                            s.galleryImagePresentations.splice(gIdx, 1);
+                                          }
                                           setWorkingContent(next);
                                         }
                                       }}
@@ -3636,6 +4527,39 @@ export function AdminLearnMorePages() {
                                       <Trash2 size={12} />
                                     </button>
                                   </div>
+                                </div>
+                                <div style={{ padding: "4px 6px 6px" }}>
+                                  <AdminImagePresentationControls
+                                    slotId={`learn-more-${activeSection.id}-gal-${gIdx}`}
+                                    imageUrl={imgUrl}
+                                    value={activeSection.galleryImagePresentations?.[gIdx]}
+                                    preset="editorial"
+                                    sectionBackground={getLearnMoreTargetSectionBackground(workingContent, {
+                                      sectionId: activeSection.id,
+                                      field: "images",
+                                      galleryIndex: gIdx,
+                                    })}
+                                    onUploadProcessedImage={handleUploadProcessedCutout}
+                                    uploadedFileAnalysis={
+                                      uploadedAnalysisBySlot[
+                                        learnMoreMediaSlotKey({
+                                          sectionId: activeSection.id,
+                                          field: "images",
+                                          galleryIndex: gIdx,
+                                        })
+                                      ] || null
+                                    }
+                                    label={`Slide #${gIdx + 1} Background`}
+                                    onChange={(nextPres) => {
+                                      const next = clone(workingContent);
+                                      const s = next.sections.find((sec) => sec.id === activeSection.id);
+                                      if (s) {
+                                        s.galleryImagePresentations = [...(s.galleryImagePresentations || [])];
+                                        s.galleryImagePresentations[gIdx] = nextPres;
+                                        setWorkingContent(next);
+                                      }
+                                    }}
+                                  />
                                 </div>
                               </div>
                             ))}
@@ -4090,13 +5014,20 @@ export function AdminLearnMorePages() {
                           preset="editorial"
                           defaultFit={activeSection.fit || "contain"}
                           sectionBackground={
-                            activeSection.backgroundColor === "dark" || activeSection.tone === "dark"
+                            activeSection.backgroundGradient ||
+                            (activeSection.backgroundColor === "dark" || activeSection.tone === "dark"
                               ? "#000000"
                               : activeSection.backgroundColor === "soft-gray"
                               ? "#f5f5f7"
                               : activeSection.backgroundColor === "white"
                               ? "#ffffff"
-                              : activeSection.backgroundColor || "#ffffff"
+                              : activeSection.backgroundColor || "#ffffff")
+                          }
+                          onUploadProcessedImage={handleUploadProcessedCutout}
+                          uploadedFileAnalysis={
+                            uploadedAnalysisBySlot[
+                              learnMoreMediaSlotKey({ sectionId: activeSection.id, field: "image" })
+                            ] || null
                           }
                           label="Section Image Scale, Framing & Background"
                           onChange={(nextPres) => {
@@ -4127,8 +5058,7 @@ export function AdminLearnMorePages() {
                               const s = next.sections.find((sec) => sec.id === activeSection.id);
                               if (s) {
                                 s.backgroundColor = e.target.value;
-                                if (e.target.value === "dark") s.tone = "light";
-                                else if (!s.tone) s.tone = "dark";
+                                s.tone = e.target.value === "dark" ? "dark" : "light";
                               }
                               setWorkingContent(next);
                             }}
@@ -4140,12 +5070,12 @@ export function AdminLearnMorePages() {
                         </div>
 
                         <div className="vlearn-form-group">
-                          <label className="vlearn-form-label">Text Tone</label>
+                          <label className="vlearn-form-label">Section Surface Tone</label>
                           <select
                             className="vlearn-select"
                             value={
                               activeSection.tone ||
-                              (activeSection.backgroundColor === "dark" ? "light" : "dark")
+                              (activeSection.backgroundColor === "dark" ? "dark" : "light")
                             }
                             onChange={(e) => {
                               const next = clone(workingContent);
@@ -4154,8 +5084,8 @@ export function AdminLearnMorePages() {
                               setWorkingContent(next);
                             }}
                           >
-                            <option value="dark">Dark Ink (for light backgrounds)</option>
-                            <option value="light">Light Ink (for dark backgrounds)</option>
+                            <option value="light">Light Surface (Dark Ink Text)</option>
+                            <option value="dark">Dark Surface (Light Ink Text)</option>
                           </select>
                         </div>
                       </div>

@@ -800,6 +800,9 @@ export function deriveCampaignLearnMorePath(
   slot: Partial<HeroCampaign | PromoTile | CustomHomepageSection>
 ): string {
   const slug = deriveCampaignLearnMoreSlug(slot);
+  if (slug === "iphone") return "/learn-more/iphone";
+  if (slug === "apple-home-view") return "/learn-more/apple-home-view";
+  if (slug === "gifts-they-will-love") return "/learn-more/gifts-they-will-love";
   if (slug === "mac-mini") return "/mac-mini";
   if (slug === "mac-studio") return "/mac-studio";
   const text = `${slug} ${slot.deviceName || ""} ${slot.title || ""}`.toLowerCase();

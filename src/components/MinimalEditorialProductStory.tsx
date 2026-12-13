@@ -8,9 +8,15 @@ import {
   ShieldCheck,
   Wallet,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { EditorialImage, EditorialStory, EditorialTone } from "../catalog/editorialStories";
+import {
+  DEFAULT_LEARN_MORE_BLOCK_ORDER,
+  type EditorialImage,
+  type EditorialStory,
+  type EditorialTone,
+  type LearnMoreBlockKey,
+} from "../catalog/editorialStories";
 import { getLearnMoreInteractiveExperience } from "../catalog/learnMoreModules";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
@@ -85,14 +91,15 @@ function ResolvedEditorialImg({
   sectionBackground?: string;
   isMobile?: boolean;
 }) {
-  const { resolvedUrl } = useResolvedMediaUrl(image.src);
-  const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(image.mobileSrc);
-  const rawSrc = resolvedUrl || image.src;
-  const src = resolveEffectiveImageUrl(rawSrc, image.imagePresentation);
-  if (!src) return null;
-  const effectiveMobile = resolvedMobile
-    ? resolveEffectiveImageUrl(resolvedMobile, image.imagePresentation)
+  const effectiveRaw = resolveEffectiveImageUrl(image.src, image.imagePresentation);
+  const effectiveMobileRaw = image.mobileSrc
+    ? resolveEffectiveImageUrl(image.mobileSrc, image.imagePresentation)
     : undefined;
+  const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
+  const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(effectiveMobileRaw);
+  const src = resolvedUrl || effectiveRaw;
+  if (!src) return null;
+  const effectiveMobile = resolvedMobile || effectiveMobileRaw;
 
   const fitClass = image.fit === "cover" ? "editorial-image-cover" : "editorial-image-contain";
   const mergedClass = [fitClass, className].filter(Boolean).join(" ");
@@ -112,16 +119,32 @@ function ResolvedEditorialImg({
         objectPosition: image.position || "center",
       };
 
-  if (effectiveMobile) {
+  const frameStyle = resolveImageFrameStyle(image.imagePresentation, {
+    isMobile,
+    clearContainerTintOnInherit: true,
+  });
+
+  const mediaEl = effectiveMobile ? (
+    <picture>
+      <source media="(max-width: 768px)" srcSet={effectiveMobile} />
+      <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />
+    </picture>
+  ) : (
+    <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />
+  );
+
+  if (frameStyle) {
     return (
-      <picture>
-        <source media="(max-width: 768px)" srcSet={effectiveMobile} />
-        <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />
-      </picture>
+      <div
+        className="w-full h-full flex items-center justify-center overflow-hidden"
+        style={frameStyle}
+      >
+        {mediaEl}
+      </div>
     );
   }
 
-  return <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />;
+  return mediaEl;
 }
 
 function resolveExploreAllPath(story: EditorialStory): { label: string; to: string } {
@@ -135,6 +158,31 @@ function resolveExploreAllPath(story: EditorialStory): { label: string; to: stri
   return { label: "Browse Buy & Sell GH Store", to: "/store" };
 }
 
+const ASSURANCE_ICONS = [ShieldCheck, MapPin, Wallet, RefreshCw] as const;
+
+const DEFAULT_ASSURANCE_CARDS = [
+  {
+    title: "Verified Original Hardware",
+    description:
+      "Every sealed Brand New and inspected UK Used device is verified for authenticity, serial integrity, and warranty support.",
+  },
+  {
+    title: "Dome Pillar 2 & Ghana Delivery",
+    description:
+      "Collect in person at our Dome Pillar 2 showroom in Accra or arrange fast doorstep dispatch anywhere across Ghana.",
+  },
+  {
+    title: "Flexible Local Payments",
+    description:
+      "Checkout smoothly with Mobile Money (MTN, Telecel, AT), Payment on Pickup, or Pay on Delivery upon confirmation.",
+  },
+  {
+    title: "Trade-In & Installments",
+    description:
+      "Offset your upgrade with fair trade-in credit or ask our team about structured monthly installment options.",
+  },
+];
+
 export function MinimalEditorialProductStory({
   story,
   sections,
@@ -142,9 +190,18 @@ export function MinimalEditorialProductStory({
   story: EditorialStory;
   sections?: LearnMoreSection[];
 }) {
-  const highlights = useMemo(() => story.highlights || [], [story.highlights]);
-  const chapters = useMemo(() => story.chapters || [], [story.chapters]);
-  const infoItems = useMemo(() => story.information?.items || [], [story.information]);
+  const highlights = useMemo(
+    () => (story.highlights || []).filter((hl) => hl.enabled !== false),
+    [story.highlights]
+  );
+  const chapters = useMemo(
+    () => (story.chapters || []).filter((ch) => ch.enabled !== false),
+    [story.chapters]
+  );
+  const infoItems = useMemo(
+    () => (story.information?.enabled === false ? [] : story.information?.items || []),
+    [story.information]
+  );
 
   // Preserve ALL owner-published sections; only fall back to defaultEditorialShowcases when no chapters/highlights exist
   const showcases = useMemo(() => {
@@ -161,8 +218,15 @@ export function MinimalEditorialProductStory({
   const heroIsFullWidth = story.hero?.layout === "full-width";
   const exploreAll = resolveExploreAllPath(story);
 
-  const { resolvedUrl: resolvedHeroImg } = useResolvedMediaUrl(story.hero?.src);
-  const { resolvedUrl: resolvedHeroMobileImg } = useResolvedMediaUrl(story.hero?.mobileSrc);
+  const heroEffectiveRaw = resolveEffectiveImageUrl(
+    story.hero?.src || story.hero?.posterSrc,
+    story.hero?.imagePresentation
+  );
+  const heroMobileEffectiveRaw = story.hero?.mobileSrc
+    ? resolveEffectiveImageUrl(story.hero.mobileSrc, story.hero?.imagePresentation)
+    : undefined;
+  const { resolvedUrl: resolvedHeroImg } = useResolvedMediaUrl(heroEffectiveRaw);
+  const { resolvedUrl: resolvedHeroMobileImg } = useResolvedMediaUrl(heroMobileEffectiveRaw);
   const { resolvedUrl: resolvedHeroVideo } = useResolvedMediaUrl(story.hero?.videoSrc);
   const { resolvedUrl: resolvedHeroMobileVideo } = useResolvedMediaUrl(story.hero?.mobileVideoSrc);
   const { resolvedUrl: resolvedHeroPoster } = useResolvedMediaUrl(story.hero?.posterSrc);
@@ -229,9 +293,42 @@ export function MinimalEditorialProductStory({
   };
 
   const interactive = useMemo(
-    () => getLearnMoreInteractiveExperience(story.slug),
-    [story.slug]
+    () =>
+      story.cmsInteractiveManaged
+        ? story.interactive
+        : story.interactive ?? getLearnMoreInteractiveExperience(story.slug),
+    [story.cmsInteractiveManaged, story.interactive, story.slug]
   );
+
+  const hiddenSet = useMemo(() => {
+    const set = new Set<LearnMoreBlockKey>();
+    const map = story.hiddenBlocks;
+    if (map) {
+      for (const [k, v] of Object.entries(map)) {
+        if (v) set.add(k as LearnMoreBlockKey);
+      }
+    }
+    return set;
+  }, [story.hiddenBlocks]);
+
+  const effectiveBlockOrder = useMemo<LearnMoreBlockKey[]>(() => {
+    const custom = Array.isArray(story.blockOrder) ? story.blockOrder : [];
+    const seen = new Set<LearnMoreBlockKey>();
+    const out: LearnMoreBlockKey[] = [];
+    for (const key of custom) {
+      if (DEFAULT_LEARN_MORE_BLOCK_ORDER.includes(key) && !seen.has(key)) {
+        seen.add(key);
+        out.push(key);
+      }
+    }
+    for (const key of DEFAULT_LEARN_MORE_BLOCK_ORDER) {
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(key);
+      }
+    }
+    return out;
+  }, [story.blockOrder]);
 
   const handledPlacements = ["after-hero", "after-highlights", "after-film", "end"];
   const afterHeroSections = useMemo(
@@ -251,18 +348,62 @@ export function MinimalEditorialProductStory({
     [showcases]
   );
 
-  const navLinks = [
-    { href: "#overview", label: "Overview" },
-    ...(highlights.length > 0 ? [{ href: "#highlights", label: "Highlights" }] : []),
-    ...(interactive?.finishShowcase ? [{ href: "#finishes", label: "Finishes" }] : []),
-    ...(interactive?.featureTabs ? [{ href: "#deep-dive", label: "Deep Dive" }] : []),
-    ...(chapters.length > 0 ? [{ href: "#features", label: "Features" }] : []),
-    ...(interactive?.comparison ? [{ href: "#compare", label: "Compare" }] : []),
-    ...(interactive?.curatedShowcase ? [{ href: "#shop-related", label: "Shop" }] : []),
-    ...(infoItems.length > 0 && !interactive?.curatedShowcase
-      ? [{ href: "#details", label: "Details" }]
-      : []),
-  ];
+  const showHighlights =
+    !hiddenSet.has("highlights") &&
+    story.highlightsHeader?.enabled !== false &&
+    highlights.length > 0;
+  const showFinishStudio =
+    !hiddenSet.has("finish-showcase") &&
+    Boolean(interactive?.finishShowcase) &&
+    interactive?.finishShowcase?.enabled !== false &&
+    (interactive?.finishShowcase?.finishes?.length || 0) > 0;
+  const showFilm =
+    !hiddenSet.has("cinematic-video") &&
+    Boolean(story.cinematicVideo && (resolvedFilmSrc || resolvedFilmPoster));
+  const showFeatureTabs =
+    !hiddenSet.has("feature-tabs") &&
+    Boolean(interactive?.featureTabs) &&
+    interactive?.featureTabs?.enabled !== false &&
+    (interactive?.featureTabs?.tabs?.length || 0) > 0;
+  const showChapters = !hiddenSet.has("chapters") && chapters.length > 0;
+  const showComparison =
+    !hiddenSet.has("comparison") &&
+    Boolean(interactive?.comparison) &&
+    interactive?.comparison?.enabled !== false &&
+    (interactive?.comparison?.columns?.length || 0) > 0;
+  const showInformation = !hiddenSet.has("information") && infoItems.length > 0;
+  const showCuratedShelf =
+    !hiddenSet.has("curated-shelf") &&
+    Boolean(interactive?.curatedShowcase) &&
+    interactive?.curatedShowcase?.enabled !== false &&
+    (interactive?.curatedShowcase?.items?.length || 0) > 0;
+  const showAssurance = !hiddenSet.has("assurance") && story.assurance?.enabled !== false;
+  const showFinalBanner = !hiddenSet.has("final-banner") && story.finalBanner?.enabled !== false;
+
+  const navLinks = useMemo(() => {
+    const links: Array<{ href: string; label: string }> = [{ href: "#overview", label: "Overview" }];
+    for (const key of effectiveBlockOrder) {
+      if (key === "highlights" && showHighlights) links.push({ href: "#highlights", label: "Highlights" });
+      if (key === "finish-showcase" && showFinishStudio) links.push({ href: "#finishes", label: "Finishes" });
+      if (key === "feature-tabs" && showFeatureTabs) links.push({ href: "#deep-dive", label: "Deep Dive" });
+      if (key === "chapters" && showChapters) links.push({ href: "#features", label: "Features" });
+      if (key === "comparison" && showComparison) links.push({ href: "#compare", label: "Compare" });
+      if (key === "curated-shelf" && showCuratedShelf) links.push({ href: "#shop-related", label: "Shop" });
+      if (key === "information" && showInformation && !showCuratedShelf) {
+        links.push({ href: "#details", label: "Details" });
+      }
+    }
+    return links;
+  }, [
+    effectiveBlockOrder,
+    showHighlights,
+    showFinishStudio,
+    showFeatureTabs,
+    showChapters,
+    showComparison,
+    showCuratedShelf,
+    showInformation,
+  ]);
 
   const seoImage = resolvedHeroImg || resolvedHeroPoster || story.hero?.src;
   const canonicalPath =
@@ -272,6 +413,328 @@ export function MinimalEditorialProductStory({
     () => buildLearnMoreJsonLd(story, canonicalPath, seoImage),
     [story, canonicalPath, seoImage]
   );
+
+  const assuranceCards =
+    story.assurance?.items && story.assurance.items.length > 0
+      ? story.assurance.items
+      : DEFAULT_ASSURANCE_CARDS;
+
+  const renderOrderedBlock = (key: LearnMoreBlockKey) => {
+    switch (key) {
+      case "highlights":
+        return showHighlights ? (
+          <section
+            id="highlights"
+            className="editorial-highlights minimal-editorial-highlights"
+            aria-labelledby="editorial-highlights-heading"
+            data-testid="learn-more-highlights-section"
+          >
+            <div className="editorial-highlights-heading">
+              <div>
+                <p className="minimal-editorial-eyebrow">
+                  {story.highlightsHeader?.eyebrow || "Highlights"}
+                </p>
+                <h2 id="editorial-highlights-heading">
+                  {story.highlightsHeader?.title || "Get the highlights."}
+                </h2>
+              </div>
+              <div className="editorial-rail-controls" aria-label="Highlights carousel controls">
+                <button
+                  type="button"
+                  aria-label="Previous highlight"
+                  onClick={highlightsCarousel.scrollPrev}
+                  disabled={!highlightsCarousel.canScrollLeft}
+                >
+                  <ChevronLeft size={20} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next highlight"
+                  onClick={highlightsCarousel.scrollNext}
+                  disabled={!highlightsCarousel.canScrollRight}
+                >
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={highlightsCarousel.trackRef}
+              className={`editorial-highlight-rail ${highlightsCarousel.isDragging ? "is-dragging" : ""}`}
+              role="region"
+              aria-label={`${story.name} feature highlights`}
+              tabIndex={0}
+              {...highlightsCarousel.trackHandlers}
+            >
+              {highlights.map((item, idx) => (
+                <article
+                  key={`${item.label}-${idx}`}
+                  className={`editorial-highlight editorial-tone-${item.tone || "light"}`}
+                >
+                  <div className="editorial-highlight-copy">
+                    <p className="editorial-eyebrow">{item.label}</p>
+                    <h3>{item.title}</h3>
+                  </div>
+                  {item.image?.src ? (
+                    <div className="editorial-highlight-art">
+                      <ResolvedEditorialImg
+                        image={item.image}
+                        loading="eager"
+                        sectionBackground={toneBackgroundHex(item.tone)}
+                        isMobile={isMobile}
+                      />
+                    </div>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+
+            {highlightsCarousel.hasOverflow && (
+              <div className="minimal-carousel-progress-wrap" aria-hidden="true">
+                <div className="minimal-carousel-progress-track">
+                  <div
+                    className="minimal-carousel-progress-fill"
+                    style={{
+                      width: `${Math.max(18, Math.round(highlightsCarousel.scrollProgress * 100))}%`,
+                    }}
+                  />
+                </div>
+                <span className="minimal-carousel-hint">
+                  Swipe or use arrows to explore all {highlights.length} highlights
+                </span>
+              </div>
+            )}
+          </section>
+        ) : null;
+
+      case "finish-showcase":
+        return (
+          <>
+            {showFinishStudio && interactive?.finishShowcase && (
+              <LearnMoreFinishStudio
+                showcase={interactive.finishShowcase}
+                defaultBuyPath={story.buyPath}
+              />
+            )}
+            {afterHighlightsSections.length > 0 && (
+              <LearnMoreSections sections={afterHighlightsSections} />
+            )}
+          </>
+        );
+
+      case "cinematic-video":
+        return (
+          <>
+            {showFilm && story.cinematicVideo && (
+              <section className="minimal-editorial-film" aria-label={`${story.name} film`}>
+                {(story.cinematicVideo.headline || story.cinematicVideo.subheadline) && (
+                  <div className="minimal-editorial-film-copy">
+                    {story.cinematicVideo.eyebrow && (
+                      <p className="minimal-editorial-eyebrow">{story.cinematicVideo.eyebrow}</p>
+                    )}
+                    {story.cinematicVideo.headline && <h2>{story.cinematicVideo.headline}</h2>}
+                    {story.cinematicVideo.subheadline && <p>{story.cinematicVideo.subheadline}</p>}
+                  </div>
+                )}
+                <div className="minimal-editorial-film-media">
+                  <CinematicVideo
+                    src={resolvedFilmSrc || story.cinematicVideo.src}
+                    mobileSrc={resolvedFilmMobileSrc || story.cinematicVideo.mobileSrc}
+                    poster={resolvedFilmPoster || story.cinematicVideo.poster}
+                    alt={story.cinematicVideo.alt}
+                    aspectRatio={story.cinematicVideo.aspectRatio || "16/9"}
+                    isClean={story.cinematicVideo.isClean}
+                    fit={story.cinematicVideo.fit || "contain"}
+                    loopStart={story.cinematicVideo.loopStart}
+                    loopEnd={story.cinematicVideo.loopEnd}
+                    playbackRate={story.cinematicVideo.playbackRate}
+                    mobileLoopStart={story.cinematicVideo.mobileLoopStart}
+                    mobileLoopEnd={story.cinematicVideo.mobileLoopEnd}
+                    mobilePlaybackRate={story.cinematicVideo.mobilePlaybackRate}
+                    priority
+                  />
+                </div>
+              </section>
+            )}
+            {afterFilmSections.length > 0 && <LearnMoreSections sections={afterFilmSections} />}
+          </>
+        );
+
+      case "feature-tabs":
+        return showFeatureTabs && interactive?.featureTabs ? (
+          <LearnMoreFeatureTabs group={interactive.featureTabs} />
+        ) : null;
+
+      case "chapters":
+        return showChapters ? (
+          <div id="features" className="minimal-editorial-chapters" data-testid="learn-more-chapters">
+            {chapters.map((chapter, index) => {
+              const isStage = chapter.layout === "stage";
+              const toneClass = `editorial-tone-${chapter.tone || (index % 2 === 0 ? "light" : "ink")}`;
+              return (
+                <section
+                  key={chapter.id || `chapter-${index}`}
+                  id={chapter.id}
+                  className={`editorial-chapter ${toneClass}`}
+                  aria-labelledby={`chapter-title-${chapter.id || index}`}
+                >
+                  <div className={isStage ? "editorial-chapter-stage" : "editorial-chapter-split"}>
+                    <div className="editorial-chapter-copy">
+                      {chapter.label ? <p className="editorial-eyebrow">{chapter.label}</p> : null}
+                      <h2 id={`chapter-title-${chapter.id || index}`}>{chapter.title}</h2>
+                      {chapter.copy ? (
+                        <p className="editorial-chapter-description">{chapter.copy}</p>
+                      ) : null}
+                      {chapter.metric ? (
+                        <div className="editorial-chapter-metric">
+                          <span className="editorial-metric-val">{chapter.metric.value}</span>
+                          <span className="editorial-metric-lbl">{chapter.metric.label}</span>
+                        </div>
+                      ) : null}
+                      {chapter.pills && chapter.pills.length > 0 ? (
+                        <div className="editorial-chapter-pills">
+                          {chapter.pills.map((pill) => (
+                            <span key={pill} className="editorial-chapter-pill">
+                              {pill}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                    {chapter.image?.src ? (
+                      <div className="editorial-chapter-art">
+                        <ResolvedEditorialImg
+                          image={chapter.image}
+                          loading="eager"
+                          sectionBackground={toneBackgroundHex(
+                            chapter.tone || (index % 2 === 0 ? "light" : "ink")
+                          )}
+                          isMobile={isMobile}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        ) : null;
+
+      case "comparison":
+        return (
+          <>
+            {showComparison && interactive?.comparison && (
+              <LearnMoreComparisonMatrix matrix={interactive.comparison} />
+            )}
+            {endSections.length > 0 && <LearnMoreSections sections={endSections} />}
+          </>
+        );
+
+      case "information":
+        return showInformation ? (
+          <section
+            id="details"
+            className="editorial-information minimal-editorial-info"
+            aria-labelledby="editorial-info-title"
+            data-testid="learn-more-info-section"
+          >
+            <div className="editorial-info-container">
+              <div className="editorial-info-header">
+                <p className="editorial-eyebrow minimal-editorial-eyebrow">
+                  {story.information?.eyebrow || "EVERYTHING TO KNOW"}
+                </p>
+                <h2 id="editorial-info-title">
+                  {story.information?.title || `Designed around what matters most.`}
+                </h2>
+                {story.information?.intro ? (
+                  <p className="minimal-editorial-info-intro">{story.information.intro}</p>
+                ) : null}
+              </div>
+              <div className="minimal-editorial-info-grid">
+                {infoItems.map((item, idx) => (
+                  <article key={`${item.category}-${idx}`} className="minimal-editorial-info-card">
+                    <span className="minimal-editorial-info-cat">{item.category}</span>
+                    <h3>{item.heading}</h3>
+                    <p>{item.description}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null;
+
+      case "curated-shelf":
+        return showCuratedShelf && interactive?.curatedShowcase ? (
+          <LearnMoreCuratedShelf shelf={interactive.curatedShowcase} />
+        ) : null;
+
+      case "assurance":
+        return showAssurance ? (
+          <section className="minimal-editorial-assurance" aria-label="Why shop with Buy & Sell GH">
+            <div className="minimal-editorial-assurance-inner">
+              <div className="minimal-editorial-assurance-head">
+                <p className="minimal-editorial-eyebrow">
+                  {story.assurance?.eyebrow || "BUY & SELL GH ACCRA"}
+                </p>
+                <h2>
+                  {story.assurance?.title || `Why buy ${story.name} from Buy & Sell GH.`}
+                </h2>
+              </div>
+              <div className="minimal-editorial-assurance-grid">
+                {assuranceCards.map((card, idx) => {
+                  const Icon = ASSURANCE_ICONS[idx % ASSURANCE_ICONS.length];
+                  return (
+                    <article key={`${card.title}-${idx}`} className="minimal-editorial-assurance-card">
+                      <Icon size={22} aria-hidden="true" />
+                      <h3>{card.title}</h3>
+                      <p>{card.description}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        ) : null;
+
+      case "final-banner":
+        return showFinalBanner ? (
+          <section className="minimal-editorial-final" aria-label={`${story.name} purchase`}>
+            {story.finalImage?.src ? (
+              <div className="minimal-editorial-final-media">
+                <ResolvedEditorialImg
+                  image={story.finalImage}
+                  loading="eager"
+                  sectionBackground="#f5f5f7"
+                  isMobile={isMobile}
+                />
+              </div>
+            ) : null}
+            <p className="minimal-editorial-eyebrow">
+              {story.finalBanner?.eyebrow || story.eyebrow || "BUY & SELL GH"}
+            </p>
+            <h2>{story.finalBanner?.title || story.name}</h2>
+            <p className="minimal-editorial-final-sub">
+              {story.finalBanner?.subtitle || story.tagline}
+            </p>
+            <div className="minimal-editorial-hero-actions">
+              <StoryActionLink
+                to={story.buyPath || "/store"}
+                label={story.buyLabel ?? "Buy"}
+                className="minimal-editorial-buy"
+              />
+              <StoryActionLink
+                to={story.secondaryPath || exploreAll.to}
+                label={story.secondaryLabel || exploreAll.label}
+                className="minimal-editorial-secondary-cta"
+              />
+            </div>
+          </section>
+        ) : null;
+
+      default:
+        return null;
+    }
+  };
 
   return (
     <div className={`minimal-editorial-story editorial-story minimal-editorial-story-${story.slug}`}>
@@ -396,14 +859,10 @@ export function MinimalEditorialProductStory({
             });
             const heroFrameStyle = resolveImageFrameStyle(story.hero?.imagePresentation, {
               isMobile,
+              clearContainerTintOnInherit: true,
             });
-            const effectiveHeroImg = resolveEffectiveImageUrl(
-              resolvedHeroImg || resolvedHeroPoster,
-              story.hero?.imagePresentation
-            );
-            const effectiveHeroMobileImg = resolvedHeroMobileImg
-              ? resolveEffectiveImageUrl(resolvedHeroMobileImg, story.hero?.imagePresentation)
-              : undefined;
+            const effectiveHeroImg = resolvedHeroImg || resolvedHeroPoster || heroEffectiveRaw;
+            const effectiveHeroMobileImg = resolvedHeroMobileImg || heroMobileEffectiveRaw;
             const rawHeroEl = effectiveHeroMobileImg ? (
               <picture
                 key={`${effectiveHeroImg}-${effectiveHeroMobileImg}`}
@@ -460,297 +919,10 @@ export function MinimalEditorialProductStory({
       {/* Admin Custom Sections placed immediately after Hero */}
       {afterHeroSections.length > 0 && <LearnMoreSections sections={afterHeroSections} />}
 
-      {/* Get the highlights. Interactive Horizontal Carousel */}
-      {highlights.length > 0 && (
-        <section
-          id="highlights"
-          className="editorial-highlights minimal-editorial-highlights"
-          aria-labelledby="editorial-highlights-heading"
-          data-testid="learn-more-highlights-section"
-        >
-          <div className="editorial-highlights-heading">
-            <div>
-              <p className="minimal-editorial-eyebrow">Highlights</p>
-              <h2 id="editorial-highlights-heading">Get the highlights.</h2>
-            </div>
-            <div className="editorial-rail-controls" aria-label="Highlights carousel controls">
-              <button
-                type="button"
-                aria-label="Previous highlight"
-                onClick={highlightsCarousel.scrollPrev}
-                disabled={!highlightsCarousel.canScrollLeft}
-              >
-                <ChevronLeft size={20} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next highlight"
-                onClick={highlightsCarousel.scrollNext}
-                disabled={!highlightsCarousel.canScrollRight}
-              >
-                <ChevronRight size={20} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            ref={highlightsCarousel.trackRef}
-            className={`editorial-highlight-rail ${highlightsCarousel.isDragging ? "is-dragging" : ""}`}
-            role="region"
-            aria-label={`${story.name} feature highlights`}
-            tabIndex={0}
-            {...highlightsCarousel.trackHandlers}
-          >
-            {highlights.map((item, idx) => (
-              <article
-                key={`${item.label}-${idx}`}
-                className={`editorial-highlight editorial-tone-${item.tone || "light"}`}
-              >
-                <div className="editorial-highlight-copy">
-                  <p className="editorial-eyebrow">{item.label}</p>
-                  <h3>{item.title}</h3>
-                </div>
-                {item.image?.src ? (
-                  <div className="editorial-highlight-art">
-                    <ResolvedEditorialImg
-                      image={item.image}
-                      loading="eager"
-                      sectionBackground={toneBackgroundHex(item.tone)}
-                      isMobile={isMobile}
-                    />
-                  </div>
-                ) : null}
-              </article>
-            ))}
-          </div>
-
-          {highlightsCarousel.hasOverflow && (
-            <div className="minimal-carousel-progress-wrap" aria-hidden="true">
-              <div className="minimal-carousel-progress-track">
-                <div
-                  className="minimal-carousel-progress-fill"
-                  style={{ width: `${Math.max(18, Math.round(highlightsCarousel.scrollProgress * 100))}%` }}
-                />
-              </div>
-              <span className="minimal-carousel-hint">Swipe or use arrows to explore all {highlights.length} highlights</span>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Interactive Finish & Size Studio */}
-      {interactive?.finishShowcase && (
-        <LearnMoreFinishStudio
-          showcase={interactive.finishShowcase}
-          defaultBuyPath={story.buyPath}
-        />
-      )}
-
-      {/* Admin Custom Sections placed after Highlights */}
-      {afterHighlightsSections.length > 0 && (
-        <LearnMoreSections sections={afterHighlightsSections} />
-      )}
-
-      {/* Cinematic Product Video */}
-      {story.cinematicVideo && (resolvedFilmSrc || resolvedFilmPoster) && (
-        <section className="minimal-editorial-film" aria-label={`${story.name} film`}>
-          {(story.cinematicVideo.headline || story.cinematicVideo.subheadline) && (
-            <div className="minimal-editorial-film-copy">
-              {story.cinematicVideo.eyebrow && (
-                <p className="minimal-editorial-eyebrow">{story.cinematicVideo.eyebrow}</p>
-              )}
-              {story.cinematicVideo.headline && <h2>{story.cinematicVideo.headline}</h2>}
-              {story.cinematicVideo.subheadline && <p>{story.cinematicVideo.subheadline}</p>}
-            </div>
-          )}
-          <div className="minimal-editorial-film-media">
-            <CinematicVideo
-              src={resolvedFilmSrc || story.cinematicVideo.src}
-              mobileSrc={resolvedFilmMobileSrc || story.cinematicVideo.mobileSrc}
-              poster={resolvedFilmPoster || story.cinematicVideo.poster}
-              alt={story.cinematicVideo.alt}
-              aspectRatio={story.cinematicVideo.aspectRatio || "16/9"}
-              isClean={story.cinematicVideo.isClean}
-              fit={story.cinematicVideo.fit || "contain"}
-              loopStart={story.cinematicVideo.loopStart}
-              loopEnd={story.cinematicVideo.loopEnd}
-              playbackRate={story.cinematicVideo.playbackRate}
-              mobileLoopStart={story.cinematicVideo.mobileLoopStart}
-              mobileLoopEnd={story.cinematicVideo.mobileLoopEnd}
-              mobilePlaybackRate={story.cinematicVideo.mobilePlaybackRate}
-              priority
-            />
-          </div>
-        </section>
-      )}
-
-      {/* Admin Custom Sections placed after Film */}
-      {afterFilmSections.length > 0 && <LearnMoreSections sections={afterFilmSections} />}
-
-      {/* Interactive Feature Deep-Dive Tabs */}
-      {interactive?.featureTabs && (
-        <LearnMoreFeatureTabs group={interactive.featureTabs} />
-      )}
-
-      {/* Deep Editorial Story Chapters */}
-      {chapters.length > 0 && (
-        <div id="features" className="minimal-editorial-chapters" data-testid="learn-more-chapters">
-          {chapters.map((chapter, index) => {
-            const isStage = chapter.layout === "stage";
-            const toneClass = `editorial-tone-${chapter.tone || (index % 2 === 0 ? "light" : "ink")}`;
-            return (
-              <section
-                key={chapter.id || `chapter-${index}`}
-                id={chapter.id}
-                className={`editorial-chapter ${toneClass}`}
-                aria-labelledby={`chapter-title-${chapter.id || index}`}
-              >
-                <div className={isStage ? "editorial-chapter-stage" : "editorial-chapter-split"}>
-                  <div className="editorial-chapter-copy">
-                    {chapter.label ? <p className="editorial-eyebrow">{chapter.label}</p> : null}
-                    <h2 id={`chapter-title-${chapter.id || index}`}>{chapter.title}</h2>
-                    {chapter.copy ? (
-                      <p className="editorial-chapter-description">{chapter.copy}</p>
-                    ) : null}
-                    {chapter.metric ? (
-                      <div className="editorial-chapter-metric">
-                        <span className="editorial-metric-val">{chapter.metric.value}</span>
-                        <span className="editorial-metric-lbl">{chapter.metric.label}</span>
-                      </div>
-                    ) : null}
-                    {chapter.pills && chapter.pills.length > 0 ? (
-                      <div className="editorial-chapter-pills">
-                        {chapter.pills.map((pill) => (
-                          <span key={pill} className="editorial-chapter-pill">
-                            {pill}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                  {chapter.image?.src ? (
-                    <div className="editorial-chapter-art">
-                      <ResolvedEditorialImg
-                        image={chapter.image}
-                        loading="eager"
-                        sectionBackground={toneBackgroundHex(chapter.tone || (index % 2 === 0 ? "light" : "ink"))}
-                        isMobile={isMobile}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Interactive Side-by-Side Comparison Matrix */}
-      {interactive?.comparison && (
-        <LearnMoreComparisonMatrix matrix={interactive.comparison} />
-      )}
-
-      {/* Owner-Published / Admin Custom Learn More Sections (default / end placement) */}
-      {endSections.length > 0 && <LearnMoreSections sections={endSections} />}
-
-      {/* Everything to Know Information Grid */}
-      {infoItems.length > 0 && (
-        <section
-          id="details"
-          className="editorial-information minimal-editorial-info"
-          aria-labelledby="editorial-info-title"
-          data-testid="learn-more-info-section"
-        >
-          <div className="editorial-info-container">
-            <div className="editorial-info-header">
-              <p className="editorial-eyebrow minimal-editorial-eyebrow">
-                {story.information?.eyebrow || "EVERYTHING TO KNOW"}
-              </p>
-              <h2 id="editorial-info-title">
-                {story.information?.title || `Designed around what matters most.`}
-              </h2>
-              {story.information?.intro ? (
-                <p className="minimal-editorial-info-intro">{story.information.intro}</p>
-              ) : null}
-            </div>
-            <div className="minimal-editorial-info-grid">
-              {infoItems.map((item, idx) => (
-                <article key={`${item.category}-${idx}`} className="minimal-editorial-info-card">
-                  <span className="minimal-editorial-info-cat">{item.category}</span>
-                  <h3>{item.heading}</h3>
-                  <p>{item.description}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Interactive Curated Products / Gift Finder Shelf */}
-      {interactive?.curatedShowcase && (
-        <LearnMoreCuratedShelf shelf={interactive.curatedShowcase} />
-      )}
-
-      {/* Buy & Sell GH Accra Shopping Assurance Strip */}
-      <section className="minimal-editorial-assurance" aria-label="Why shop with Buy & Sell GH">
-        <div className="minimal-editorial-assurance-inner">
-          <div className="minimal-editorial-assurance-head">
-            <p className="minimal-editorial-eyebrow">BUY &amp; SELL GH ACCRA</p>
-            <h2>Why buy {story.name} from Buy &amp; Sell GH.</h2>
-          </div>
-          <div className="minimal-editorial-assurance-grid">
-            <article className="minimal-editorial-assurance-card">
-              <ShieldCheck size={22} aria-hidden="true" />
-              <h3>Verified Original Hardware</h3>
-              <p>Every sealed Brand New and inspected UK Used device is verified for authenticity, serial integrity, and warranty support.</p>
-            </article>
-            <article className="minimal-editorial-assurance-card">
-              <MapPin size={22} aria-hidden="true" />
-              <h3>Dome Pillar 2 &amp; Ghana Delivery</h3>
-              <p>Collect in person at our Dome Pillar 2 showroom in Accra or arrange fast doorstep dispatch anywhere across Ghana.</p>
-            </article>
-            <article className="minimal-editorial-assurance-card">
-              <Wallet size={22} aria-hidden="true" />
-              <h3>Flexible Local Payments</h3>
-              <p>Checkout smoothly with Mobile Money (MTN, Telecel, AT), Payment on Pickup, or Pay on Delivery upon confirmation.</p>
-            </article>
-            <article className="minimal-editorial-assurance-card">
-              <RefreshCw size={22} aria-hidden="true" />
-              <h3>Trade-In &amp; Installments</h3>
-              <p>Offset your upgrade with fair trade-in credit or ask our team about structured monthly installment options.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      {/* Final Conversion CTA Band */}
-      <section className="minimal-editorial-final" aria-label={`${story.name} purchase`}>
-        {story.finalImage?.src ? (
-          <div className="minimal-editorial-final-media">
-            <ResolvedEditorialImg
-              image={story.finalImage}
-              loading="eager"
-              sectionBackground="#f5f5f7"
-              isMobile={isMobile}
-            />
-          </div>
-        ) : null}
-        <p className="minimal-editorial-eyebrow">{story.eyebrow || "BUY & SELL GH"}</p>
-        <h2>{story.name}</h2>
-        <p className="minimal-editorial-final-sub">{story.tagline}</p>
-        <div className="minimal-editorial-hero-actions">
-          <StoryActionLink
-            to={story.buyPath || "/store"}
-            label={story.buyLabel ?? "Buy"}
-            className="minimal-editorial-buy"
-          />
-          <StoryActionLink
-            to={story.secondaryPath || exploreAll.to}
-            label={story.secondaryLabel || exploreAll.label}
-            className="minimal-editorial-secondary-cta"
-          />
-        </div>
-      </section>
+      {/* Ordered Editorial & Interactive Blocks */}
+      {effectiveBlockOrder.map((blockKey) => (
+        <Fragment key={blockKey}>{renderOrderedBlock(blockKey)}</Fragment>
+      ))}
     </div>
   );
 }

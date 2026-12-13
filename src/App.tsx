@@ -155,6 +155,7 @@ function PublicShell() {
           <Route path="/airpods" element={<ProductFamilyPage family="airpods" />} />
           <Route path="/accessories" element={<ProductFamilyPage family="accessories" />} />
           <Route path="/iphone/:slug" element={<ProductStoryPage family="iphone" />} />
+          <Route path="/mac/mac-studio" element={<MacLaunchPage product="mac-studio" />} />
           <Route path="/mac/:slug" element={<ProductStoryPage family="mac" />} />
           <Route path="/ipad/:slug" element={<ProductStoryPage family="ipad" />} />
           <Route path="/watch/:slug" element={<ProductStoryPage family="watch" />} />

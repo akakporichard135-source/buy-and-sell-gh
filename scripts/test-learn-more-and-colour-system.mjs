@@ -80,6 +80,16 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
     path.join(projectRoot, "src/utils/structuredData.ts"),
     path.join(outdir, "structuredData.mjs")
   );
+  const homepageBuilderUtilsMod = await bundle(
+    path.join(projectRoot, "src/cms/homepageBuilderUtils.ts"),
+    path.join(outdir, "homepageBuilderUtils-lm.mjs"),
+    "browser"
+  );
+  const imagePresMod = await bundle(
+    path.join(projectRoot, "src/cms/imagePresentation.ts"),
+    path.join(outdir, "imagePresentation-lm.mjs"),
+    "browser"
+  );
 
   // =========================================================================
   // 1. All 23 Editorial Learn More Destinations (9 Homepage + 14 Secondary)
@@ -224,6 +234,178 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
     macLaunchSrc.includes("defaultEditorialShowcases"),
     false,
     "MacLaunchPage does not duplicate defaultEditorialShowcases for mac-mini"
+  );
+
+  // =========================================================================
+  // 1b. iPhone Learn More Registration, Route Distinction & Mac Neo Guard
+  // =========================================================================
+  const iphoneContent = {
+    kind: "editorial",
+    story: structuredClone(editorialStoriesMod.editorialStories["iphone"]),
+    sections: [],
+  };
+  assert.equal(
+    learnMoreRepoMod.getLearnMoreFamily(iphoneContent),
+    "iphone",
+    "iPhone Learn More page must classify under iphone family in Admin"
+  );
+  assert.equal(
+    learnMoreRepoMod.getLearnMorePublicPath(iphoneContent),
+    "/learn-more/iphone",
+    "iPhone Learn More public route must stay /learn-more/iphone (distinct from /iphone)"
+  );
+  assert.equal(
+    homepageBuilderUtilsMod.deriveCampaignLearnMorePath({
+      id: "iphone-hero",
+      title: "iPhone",
+      eyebrow: "Flagship",
+      subtitle: "Lineup",
+      primary: { label: "Shop", to: "/store" },
+      secondary: { label: "Learn more", to: "/learn-more/iphone" },
+      learnMoreSlug: "iphone",
+    }),
+    "/learn-more/iphone",
+    "deriveCampaignLearnMorePath must route slug=iphone to /learn-more/iphone"
+  );
+
+  const contaminatedIphone = {
+    kind: "editorial",
+    story: structuredClone(editorialStoriesMod.editorialStories["iphone"]),
+    sections: [
+      {
+        id: "mac-neo-leak",
+        type: "text-image",
+        enabled: true,
+        eyebrow: "MEET MAC NEO",
+        title: "MacBook Neo 13-inch",
+        body: "Accidental Mac content",
+      },
+      {
+        id: "iphone-legit",
+        type: "text-image",
+        enabled: true,
+        eyebrow: "iPhone Lineup",
+        title: "Pro Fusion Camera System",
+        body: "Genuine iPhone editorial section",
+      },
+    ],
+  };
+  const guardedIphone = learnMoreRepoMod.normalizeLearnMoreContent(contaminatedIphone, "iphone");
+  assert.equal(
+    guardedIphone.sections.length,
+    1,
+    "iPhone Learn More sanitizer strips accidental Mac Neo / MEET MAC NEO sections"
+  );
+  assert.equal(guardedIphone.sections[0].id, "iphone-legit");
+
+  // =========================================================================
+  // 1c. Staged Cutout Media Promotion & Interactive CMS Wiring
+  // =========================================================================
+  const sanitizedCutoutPres = imagePresMod.sanitizeImagePresentationForStorage({
+    backdropBlend: "cutout",
+    originalImageUrl: "local-media://staged-orig-123",
+    processedImageUrl: "local-media://staged-cutout-123",
+  });
+  assert.equal(
+    sanitizedCutoutPres?.processedImageUrl,
+    "local-media://staged-cutout-123",
+    "sanitizeImagePresentationForStorage preserves staged local-media:// cutouts during Learn More drafting"
+  );
+  assert.equal(
+    sanitizedCutoutPres?.originalImageUrl,
+    "local-media://staged-orig-123",
+    "sanitizeImagePresentationForStorage preserves staged local-media:// originals for Restore Original"
+  );
+
+  const stagedInteractivePage = {
+    kind: "editorial",
+    story: {
+      ...structuredClone(editorialStoriesMod.editorialStories["iphone"]),
+      hero: {
+        ...structuredClone(editorialStoriesMod.editorialStories["iphone"].hero),
+        imagePresentation: {
+          backdropBlend: "cutout",
+          originalImageUrl: "local-media://hero-orig",
+          processedImageUrl: "local-media://hero-cutout",
+        },
+      },
+      interactive: {
+        finishShowcase: {
+          eyebrow: "FINISHES",
+          title: "Finishes",
+          finishes: [
+            {
+              name: "Deep Burgundy",
+              swatchHex: "#5a1f2c",
+              image: "local-media://finish-1",
+              alt: "Deep Burgundy",
+              imagePresentation: {
+                backdropBlend: "cutout",
+                processedImageUrl: "local-media://finish-1-cutout",
+              },
+              gallery: [
+                {
+                  label: "Studio",
+                  src: "local-media://finish-1-gal-0",
+                  alt: "Studio",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+    sections: [],
+  };
+  const refs = learnMoreRepoMod.collectLearnMoreMediaReferences(stagedInteractivePage);
+  const refUris = refs.localRefs.map((r) => r.uri);
+  assert.ok(refUris.includes("local-media://hero-cutout"), "collectLearnMoreMediaReferences tracks hero cutout");
+  assert.ok(refUris.includes("local-media://finish-1"), "collectLearnMoreMediaReferences tracks finish primary photo");
+  assert.ok(refUris.includes("local-media://finish-1-cutout"), "collectLearnMoreMediaReferences tracks finish cutout");
+  assert.ok(refUris.includes("local-media://finish-1-gal-0"), "collectLearnMoreMediaReferences tracks colour gallery angle");
+
+  const promotedPage = learnMoreRepoMod.replaceLearnMoreMediaReferences(
+    stagedInteractivePage,
+    new Map([
+      ["local-media://hero-cutout", "https://cdn.example.com/hero-cutout.png"],
+      ["local-media://finish-1-cutout", "https://cdn.example.com/finish-1-cutout.png"],
+      ["local-media://finish-1-gal-0", "https://cdn.example.com/finish-1-gal-0.png"],
+    ])
+  );
+  assert.equal(promotedPage.story.hero.imagePresentation.processedImageUrl, "https://cdn.example.com/hero-cutout.png");
+  assert.equal(
+    promotedPage.story.interactive.finishShowcase.finishes[0].imagePresentation.processedImageUrl,
+    "https://cdn.example.com/finish-1-cutout.png"
+  );
+  assert.equal(
+    promotedPage.story.interactive.finishShowcase.finishes[0].gallery[0].src,
+    "https://cdn.example.com/finish-1-gal-0.png"
+  );
+
+  const interactiveModulesSrc = await readFile(
+    path.join(projectRoot, "src/components/LearnMoreInteractiveModules.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    interactiveModulesSrc.includes("SwipeableProductGallery"),
+    "LearnMoreFinishStudio reuses SwipeableProductGallery"
+  );
+  assert.ok(
+    interactiveModulesSrc.includes("showThumbnails") && interactiveModulesSrc.includes("showDots"),
+    "LearnMoreFinishStudio exposes thumbnails, counter, dots & editorial autoplay"
+  );
+
+  const adminLearnMoreSrc = await readFile(
+    path.join(projectRoot, "src/pages/admin/AdminLearnMorePages.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    adminLearnMoreSrc.includes("LearnMoreInteractiveInspector"),
+    "AdminLearnMorePages mounts complete interactive Learn More inspectors"
+  );
+  assert.ok(
+    adminLearnMoreSrc.includes("autoMatchUploadedImageInBrowser"),
+    "AdminLearnMorePages applies Automatic Background Matching on image uploads"
   );
 
   // =========================================================================

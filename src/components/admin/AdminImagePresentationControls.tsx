@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useOptionalCms } from "../../cms/CmsContext";
+import { useResolvedMediaUrl } from "../../cms/localMediaStore";
 import {
   applyAutoBackgroundMatchToPresentation,
   evaluateAutoBackgroundMatch,
@@ -236,6 +237,11 @@ export function ImageFrameBackgroundFields({
   const activeCutout = hasActiveImageCutout(norm, imageUrl);
   const sourceImageForAnalysis =
     (activeCutout && norm.originalImageUrl) ? norm.originalImageUrl : imageUrl;
+  const { resolvedUrl: resolvedSourceImage } = useResolvedMediaUrl(sourceImageForAnalysis);
+  const analyzableSourceUrl =
+    sourceImageForAnalysis && sourceImageForAnalysis.startsWith("local-media://")
+      ? resolvedSourceImage || ""
+      : resolvedSourceImage || sourceImageForAnalysis || "";
 
   const [hexDraft, setHexDraft] = useState(eff.backgroundColor);
   const [gradDraft, setGradDraft] = useState(eff.backgroundGradient);
@@ -294,11 +300,11 @@ export function ImageFrameBackgroundFields({
       });
     }
 
-    if (!sourceImageForAnalysis) {
+    if (!analyzableSourceUrl) {
       setAnalysis(null);
       return;
     }
-    void analyzeImageBackdropInBrowser(sourceImageForAnalysis).then((res) => {
+    void analyzeImageBackdropInBrowser(analyzableSourceUrl).then((res) => {
       if (cancelled) return;
       setAnalysis(res);
       // If the uploaded asset is already a transparent PNG/WebP, clear any stale solid-backdrop
@@ -314,29 +320,29 @@ export function ImageFrameBackgroundFields({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceImageForAnalysis]);
+  }, [sourceImageForAnalysis, analyzableSourceUrl]);
 
   useEffect(() => {
     if (
       autoOpenCutoutSignal &&
       autoOpenCutoutSignal > lastHandledAutoOpenRef.current &&
-      sourceImageForAnalysis
+      analyzableSourceUrl
     ) {
       lastHandledAutoOpenRef.current = autoOpenCutoutSignal;
       setCutoutOpen(true);
     }
-  }, [autoOpenCutoutSignal, sourceImageForAnalysis]);
+  }, [autoOpenCutoutSignal, analyzableSourceUrl]);
 
   // Regenerate live non-destructive cutout preview whenever studio is open & sliders adjust
   useEffect(() => {
-    if (!cutoutOpen || !sourceImageForAnalysis) {
+    if (!cutoutOpen || !analyzableSourceUrl) {
       onLiveCutoutPreviewChange?.(null);
       return;
     }
     let cancelled = false;
     setPreviewBusy(true);
     const timer = window.setTimeout(() => {
-      void generateCutoutPreviewInBrowser(sourceImageForAnalysis, {
+      void generateCutoutPreviewInBrowser(analyzableSourceUrl, {
         tolerance,
         edgeSoftness,
         preserveContactShadow: preserveShadow,
@@ -352,7 +358,7 @@ export function ImageFrameBackgroundFields({
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cutoutOpen, sourceImageForAnalysis, tolerance, edgeSoftness, preserveShadow]);
+  }, [cutoutOpen, analyzableSourceUrl, tolerance, edgeSoftness, preserveShadow]);
 
   const setBgMode = (nextMode: ImageBackgroundMode) => {
     if (isMobile) {
@@ -434,12 +440,12 @@ export function ImageFrameBackgroundFields({
   };
 
   const handleApplyCutout = async () => {
-    if (!sourceImageForAnalysis) return;
+    if (!sourceImageForAnalysis || !analyzableSourceUrl) return;
     setApplyingCutout(true);
     setCutoutStatus(null);
     try {
       const { file, analysis: exportAnalysis } = await exportCutoutFileFromImage(
-        sourceImageForAnalysis,
+        analyzableSourceUrl,
         slotId,
         {
           tolerance,
@@ -1050,7 +1056,7 @@ export function ImageFrameBackgroundFields({
                     }
                   >
                     <img
-                      src={sourceImageForAnalysis}
+                      src={analyzableSourceUrl || sourceImageForAnalysis}
                       alt="Original upload comparison"
                       className="max-h-full max-w-full object-contain"
                     />
@@ -1350,14 +1356,33 @@ export function AdminImagePresentationControls({
     }
   };
 
+  const { resolvedUrl: resolvedSlotImageUrl } = useResolvedMediaUrl(imageUrl);
+  const analyzableSlotImageUrl =
+    imageUrl && imageUrl.startsWith("local-media://")
+      ? resolvedSlotImageUrl || ""
+      : resolvedSlotImageUrl || imageUrl || "";
+
   // Automatic Background Matching whenever an administrator uploads or replaces the slot image.
   // Never mutates existing saved CMS records on initial mount (only fires when `imageUrl` changes).
   useEffect(() => {
     const previousUrl = prevImageUrlRef.current;
-    prevImageUrlRef.current = imageUrl;
+    if (!imageUrl) {
+      prevImageUrlRef.current = imageUrl;
+      return;
+    }
+    if (norm.autoBackgroundMatch === false) {
+      prevImageUrlRef.current = imageUrl;
+      return;
+    }
 
-    if (!imageUrl || imageUrl === previousUrl) return;
-    if (norm.autoBackgroundMatch === false) return;
+    const canUseUploadedAnalysis =
+      uploadedFileAnalysis &&
+      uploadedFileAnalysis.analysis !== consumedUploadAnalysisRef.current &&
+      (!uploadedFileAnalysis.url || uploadedFileAnalysis.url === imageUrl);
+
+    if (imageUrl === previousUrl && !canUseUploadedAnalysis) return;
+    if (!canUseUploadedAnalysis && !analyzableSlotImageUrl) return;
+    prevImageUrlRef.current = imageUrl;
 
     // Skip if the URL change is simply activating an already-applied cutout for this asset
     if (
@@ -1369,16 +1394,12 @@ export function AdminImagePresentationControls({
 
     let cancelled = false;
     const run = async () => {
-      const canUseUploadedAnalysis =
-        uploadedFileAnalysis &&
-        uploadedFileAnalysis.analysis !== consumedUploadAnalysisRef.current &&
-        (!uploadedFileAnalysis.url || uploadedFileAnalysis.url === imageUrl);
       if (canUseUploadedAnalysis && uploadedFileAnalysis) {
         consumedUploadAnalysisRef.current = uploadedFileAnalysis.analysis;
       }
       const localAnalysis = canUseUploadedAnalysis && uploadedFileAnalysis
         ? uploadedFileAnalysis.analysis
-        : await analyzeImageBackdropInBrowser(imageUrl);
+        : await analyzeImageBackdropInBrowser(analyzableSlotImageUrl);
       if (cancelled) return;
       applyPlanToSlot(localAnalysis, imageUrl, true);
     };
@@ -1388,11 +1409,11 @@ export function AdminImagePresentationControls({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageUrl, sectionBackground, uploadedFileAnalysis]);
+  }, [imageUrl, analyzableSlotImageUrl, sectionBackground, uploadedFileAnalysis]);
 
   const handleManualAutoMatch = async () => {
-    if (!imageUrl) return;
-    const analysisResult = await analyzeImageBackdropInBrowser(imageUrl);
+    if (!imageUrl || !analyzableSlotImageUrl) return;
+    const analysisResult = await analyzeImageBackdropInBrowser(analyzableSlotImageUrl);
     applyPlanToSlot(analysisResult, imageUrl, true);
   };
 
@@ -1430,7 +1451,11 @@ export function AdminImagePresentationControls({
     });
   };
 
-  const effectivePreviewImgUrl = liveCutoutPreviewUrl || resolveEffectiveImageUrl(imageUrl, norm);
+  const rawEffectivePreviewImgUrl = liveCutoutPreviewUrl || resolveEffectiveImageUrl(imageUrl, norm);
+  const { resolvedUrl: resolvedEffectivePreviewUrl } = useResolvedMediaUrl(
+    liveCutoutPreviewUrl ? undefined : rawEffectivePreviewImgUrl
+  );
+  const effectivePreviewImgUrl = liveCutoutPreviewUrl || resolvedEffectivePreviewUrl || rawEffectivePreviewImgUrl;
   const previewStyle = resolveImagePresentationStyle(norm, {
     isMobile,
     defaultFit,

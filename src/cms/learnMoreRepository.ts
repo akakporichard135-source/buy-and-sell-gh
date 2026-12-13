@@ -1,5 +1,6 @@
 import { assertAdminAal2, isLocalAdminActive, isPreviewMode } from "../admin/adminAuthorization";
 import { editorialStories, type EditorialStory } from "../catalog/editorialStories";
+import { getLearnMoreInteractiveExperience, type LearnMoreInteractiveExperience } from "../catalog/learnMoreModules";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { getProductFamily, productBuyPath, productStories, type ProductFamilyKey, type ProductStoryDefinition } from "../catalog/productExperience";
 import { seedCatalog } from "../catalog/productCatalog";
@@ -68,6 +69,12 @@ export interface LearnMoreSection {
   mobileImage?: string;
   images?: string[];
   galleryCaptions?: string[];
+  galleryImagePresentations?: Array<ImagePresentationConfig | undefined>;
+  galleryAutoplay?: boolean;
+  galleryAutoplayMs?: number;
+  galleryShowThumbnails?: boolean;
+  galleryShowCounter?: boolean;
+  galleryShowDots?: boolean;
   alt?: string;
   fit?: "contain" | "cover";
   position?: string;
@@ -84,6 +91,7 @@ export interface LearnMoreSection {
   buttonLabel?: string;
   buttonTo?: string;
   items?: LearnMoreSectionItem[];
+  itemImagePresentations?: Array<ImagePresentationConfig | undefined>;
 }
 
 export function sectionsAt(
@@ -223,11 +231,30 @@ export function mergeLearnMoreWithBundled(
         : bundled.finalImage;
 
     const mergedInformation =
-      hasCmsChapters && refreshed.information?.items?.length
+      (saved.story.cmsInformationManaged || hasCmsChapters) && refreshed.information?.items?.length
         ? refreshed.information
         : bundled.information?.items?.length
         ? bundled.information
         : refreshed.information;
+
+    const bundledInteractive = getLearnMoreInteractiveExperience(slug);
+    const mergedInteractive: LearnMoreInteractiveExperience | undefined =
+      saved.story.cmsInteractiveManaged
+        ? saved.story.interactive
+          ? bundledInteractive
+            ? refreshBundledStoryAssets(saved.story.interactive, bundledInteractive)
+            : saved.story.interactive
+          : undefined
+        : saved.story.interactive
+        ? bundledInteractive
+          ? {
+              ...structuredClone(bundledInteractive),
+              ...refreshBundledStoryAssets(saved.story.interactive, bundledInteractive),
+            }
+          : saved.story.interactive
+        : bundledInteractive
+        ? structuredClone(bundledInteractive)
+        : undefined;
 
     return {
       ...saved,
@@ -237,6 +264,7 @@ export function mergeLearnMoreWithBundled(
         chapters: mergedChapters,
         finalImage: mergedFinalImage,
         information: mergedInformation,
+        ...(mergedInteractive ? { interactive: mergedInteractive } : {}),
       },
     };
   }
@@ -323,6 +351,18 @@ export function normalizeLearnMoreContent(content: LearnMoreContent, id?: string
   }
 
   if (Array.isArray(normalized.sections)) {
+    // Safeguard: never allow accidental Mac Neo / "MEET MAC NEO" sections to leak onto the iPhone Learn More page
+    if (pageId === "iphone" || normalized.story?.slug === "iphone") {
+      normalized.sections = normalized.sections.filter((section) => {
+        const hay = `${section.eyebrow || ""} ${section.title || ""} ${section.internalName || ""} ${section.buttonTo || ""}`.toLowerCase();
+        const isAccidentalMacNeo =
+          hay.includes("meet mac neo") ||
+          hay.includes("macbook-neo") ||
+          hay.includes("macbook neo") ||
+          hay.includes("mac neo");
+        return !isAccidentalMacNeo;
+      });
+    }
     for (const section of normalized.sections) {
       if (typeof section.title === "string" && /\s+\(Copy\)$/i.test(section.title)) {
         section.title = section.title.replace(/\s+\(Copy\)$/i, "").trim();
@@ -609,12 +649,21 @@ export function collectLearnMoreMediaReferences(content: LearnMoreContent): {
     }
   };
 
+  const inspectPres = (pres?: ImagePresentationConfig | null) => {
+    if (!pres) return;
+    inspect(pres.processedImageUrl, "image");
+    inspect(pres.originalImageUrl, "image");
+  };
+
+  inspectPres(content.heroPresentation);
+
   if (content.kind === "editorial" && content.story) {
     inspect(content.story.hero?.src, "image");
     inspect(content.story.hero?.mobileSrc, "image");
     inspect(content.story.hero?.posterSrc, "image");
     inspect(content.story.hero?.videoSrc, "video");
     inspect(content.story.hero?.mobileVideoSrc, "video");
+    inspectPres(content.story.hero?.imagePresentation);
     if (content.story.cinematicVideo) {
       inspect(content.story.cinematicVideo.src, "video");
       inspect(content.story.cinematicVideo.mobileSrc, "video");
@@ -623,13 +672,51 @@ export function collectLearnMoreMediaReferences(content: LearnMoreContent): {
     for (const hl of content.story.highlights || []) {
       inspect(hl?.image?.src, "image");
       inspect(hl?.image?.mobileSrc, "image");
+      inspectPres(hl?.image?.imagePresentation);
     }
     for (const ch of content.story.chapters || []) {
       inspect(ch?.image?.src, "image");
       inspect(ch?.image?.mobileSrc, "image");
+      inspectPres(ch?.image?.imagePresentation);
     }
     inspect(content.story.finalImage?.src, "image");
     inspect(content.story.finalImage?.mobileSrc, "image");
+    inspectPres(content.story.finalImage?.imagePresentation);
+
+    const inter = content.story.interactive;
+    if (inter?.finishShowcase) {
+      for (const fin of inter.finishShowcase.finishes || []) {
+        inspect(fin?.image, "image");
+        inspectPres(fin?.imagePresentation);
+        for (const ang of fin?.gallery || []) {
+          inspect(ang?.src, "image");
+          inspectPres(ang?.imagePresentation);
+        }
+        for (const szImg of Object.values(fin?.sizeImages || {})) {
+          inspect(szImg?.src, "image");
+          inspectPres(szImg?.imagePresentation);
+        }
+      }
+    }
+    if (inter?.featureTabs) {
+      for (const tab of inter.featureTabs.tabs || []) {
+        inspect(tab?.image?.src, "image");
+        inspect(tab?.image?.mobileSrc, "image");
+        inspectPres(tab?.image?.imagePresentation);
+      }
+    }
+    if (inter?.comparison) {
+      for (const col of inter.comparison.columns || []) {
+        inspect(col?.image, "image");
+        inspectPres(col?.imagePresentation);
+      }
+    }
+    if (inter?.curatedShowcase) {
+      for (const item of inter.curatedShowcase.items || []) {
+        inspect(item?.fallbackImage, "image");
+        inspectPres(item?.imagePresentation);
+      }
+    }
   } else if (content.kind === "mac-studio" && content.story) {
     inspect(content.story.image?.src, "image");
     inspect(content.story.image?.mobileSrc, "image");
@@ -654,11 +741,18 @@ export function collectLearnMoreMediaReferences(content: LearnMoreContent): {
     inspect(section.poster, "image");
     inspect(section.video, "video");
     inspect(section.mobileVideo, "video");
+    inspectPres(section.imagePresentation);
     for (const img of section.images || []) {
       inspect(img, "image");
     }
+    for (const gp of section.galleryImagePresentations || []) {
+      inspectPres(gp);
+    }
     for (const item of section.items || []) {
       inspect(item?.image, "image");
+    }
+    for (const ip of section.itemImagePresentations || []) {
+      inspectPres(ip);
     }
   }
 
@@ -679,6 +773,19 @@ export function replaceLearnMoreMediaReferences(
     return mapped || val;
   };
 
+  const subPres = (pres?: ImagePresentationConfig): ImagePresentationConfig | undefined => {
+    if (!pres) return pres;
+    return {
+      ...pres,
+      ...(pres.processedImageUrl ? { processedImageUrl: sub(pres.processedImageUrl) } : {}),
+      ...(pres.originalImageUrl ? { originalImageUrl: sub(pres.originalImageUrl) } : {}),
+    };
+  };
+
+  if (next.heroPresentation) {
+    next.heroPresentation = subPres(next.heroPresentation);
+  }
+
   if (next.kind === "editorial" && next.story) {
     if (next.story.hero) {
       next.story.hero.src = sub(next.story.hero.src) || "";
@@ -686,6 +793,7 @@ export function replaceLearnMoreMediaReferences(
       next.story.hero.posterSrc = sub(next.story.hero.posterSrc);
       next.story.hero.videoSrc = sub(next.story.hero.videoSrc);
       next.story.hero.mobileVideoSrc = sub(next.story.hero.mobileVideoSrc);
+      next.story.hero.imagePresentation = subPres(next.story.hero.imagePresentation);
     }
     if (next.story.cinematicVideo) {
       next.story.cinematicVideo.src = sub(next.story.cinematicVideo.src) || "";
@@ -701,6 +809,7 @@ export function replaceLearnMoreMediaReferences(
                 ...hl.image,
                 src: sub(hl.image.src) || "",
                 mobileSrc: sub(hl.image.mobileSrc),
+                imagePresentation: subPres(hl.image.imagePresentation),
               },
             }
           : hl
@@ -715,6 +824,7 @@ export function replaceLearnMoreMediaReferences(
                 ...ch.image,
                 src: sub(ch.image.src) || "",
                 mobileSrc: sub(ch.image.mobileSrc),
+                imagePresentation: subPres(ch.image.imagePresentation),
               },
             }
           : ch
@@ -723,6 +833,59 @@ export function replaceLearnMoreMediaReferences(
     if (next.story.finalImage) {
       next.story.finalImage.src = sub(next.story.finalImage.src) || "";
       next.story.finalImage.mobileSrc = sub(next.story.finalImage.mobileSrc);
+      next.story.finalImage.imagePresentation = subPres(next.story.finalImage.imagePresentation);
+    }
+    if (next.story.interactive) {
+      const inter = next.story.interactive;
+      if (inter.finishShowcase?.finishes) {
+        inter.finishShowcase.finishes = inter.finishShowcase.finishes.map((fin) => ({
+          ...fin,
+          image: sub(fin.image) || "",
+          imagePresentation: subPres(fin.imagePresentation),
+          gallery: fin.gallery?.map((ang) => ({
+            ...ang,
+            src: sub(ang.src) || "",
+            imagePresentation: subPres(ang.imagePresentation),
+          })),
+          sizeImages: fin.sizeImages
+            ? Object.fromEntries(
+                Object.entries(fin.sizeImages).map(([k, v]) => [
+                  k,
+                  {
+                    ...v,
+                    src: sub(v.src) || "",
+                    imagePresentation: subPres(v.imagePresentation),
+                  },
+                ])
+              )
+            : undefined,
+        }));
+      }
+      if (inter.featureTabs?.tabs) {
+        inter.featureTabs.tabs = inter.featureTabs.tabs.map((tab) => ({
+          ...tab,
+          image: {
+            ...tab.image,
+            src: sub(tab.image.src) || "",
+            mobileSrc: sub(tab.image.mobileSrc),
+            imagePresentation: subPres(tab.image.imagePresentation),
+          },
+        }));
+      }
+      if (inter.comparison?.columns) {
+        inter.comparison.columns = inter.comparison.columns.map((col) => ({
+          ...col,
+          image: sub(col.image) || "",
+          imagePresentation: subPres(col.imagePresentation),
+        }));
+      }
+      if (inter.curatedShowcase?.items) {
+        inter.curatedShowcase.items = inter.curatedShowcase.items.map((item) => ({
+          ...item,
+          fallbackImage: sub(item.fallbackImage),
+          imagePresentation: subPres(item.imagePresentation),
+        }));
+      }
     }
   } else if (next.kind === "mac-studio" && next.story?.image) {
     next.story.image.src = sub(next.story.image.src) || "";
@@ -760,11 +923,14 @@ export function replaceLearnMoreMediaReferences(
       poster: sub(section.poster),
       video: sub(section.video),
       mobileVideo: sub(section.mobileVideo),
+      imagePresentation: subPres(section.imagePresentation),
       images: section.images?.map((img) => sub(img) || ""),
+      galleryImagePresentations: section.galleryImagePresentations?.map((p) => subPres(p)),
       items: section.items?.map((item) => ({
         ...item,
         image: sub(item.image),
       })),
+      itemImagePresentations: section.itemImagePresentations?.map((p) => subPres(p)),
     }));
   }
 
@@ -1247,18 +1413,19 @@ export function getLearnMoreFamily(content: LearnMoreContent): LearnMoreFamilyKe
   if (content.kind === "mac-studio") {
     return "mac";
   }
-  if (content.story.customRoute?.startsWith("/learn-more/") || content.story.customRoute?.startsWith("/campaigns/")) {
-    return "custom";
-  }
   const slug = content.story.slug.toLowerCase();
   const buyPath = (content.story.buyPath || "").toLowerCase();
-  if (buyPath.includes("/buy-iphone/") || slug.includes("iphone")) return "iphone";
-  if (buyPath.includes("/buy-mac/") || slug.includes("mac")) return "mac";
-  if (buyPath.includes("/buy-ipad/") || slug.includes("ipad")) return "ipad";
-  if (buyPath.includes("/buy-watch/") || slug.includes("watch")) return "watch";
-  if (buyPath.includes("/buy-airpods/") || slug.includes("airpod")) return "airpods";
-  if (buyPath.includes("/buy-accessory/") || slug.includes("adapter") || slug.includes("charger") || slug.includes("airtag")) {
+  // Ensure flagship family editorial pages (like /learn-more/iphone) appear under their true product family filter
+  if (buyPath.includes("/buy-iphone") || slug === "iphone" || slug.includes("iphone")) return "iphone";
+  if (buyPath.includes("/buy-mac") || slug.includes("mac")) return "mac";
+  if (buyPath.includes("/buy-ipad") || slug.includes("ipad")) return "ipad";
+  if (buyPath.includes("/buy-watch") || slug.includes("watch")) return "watch";
+  if (buyPath.includes("/buy-airpods") || slug.includes("airpod")) return "airpods";
+  if (buyPath.includes("/buy-accessory") || slug.includes("adapter") || slug.includes("charger") || slug.includes("airtag")) {
     return "accessories";
+  }
+  if (content.story.customRoute?.startsWith("/learn-more/") || content.story.customRoute?.startsWith("/campaigns/")) {
+    return "custom";
   }
   return "custom";
 }
@@ -1425,18 +1592,36 @@ export function getEligibleLearnMoreProducts(
   catalogProducts: Product[] = [],
   extraRegistered: LearnMoreContent[] = []
 ): LearnMoreContent[] {
+  const priorityOrder = new Map<string, number>(
+    HOMEPAGE_PRIORITY_LEARN_MORE_SLUGS.map((s, idx) => [s, idx])
+  );
+  const orderedEditorialStories = Object.values(editorialStories).sort((a, b) => {
+    const pa = priorityOrder.get(a.slug) ?? 999;
+    const pb = priorityOrder.get(b.slug) ?? 999;
+    if (pa !== pb) return pa - pb;
+    return 0;
+  });
+
   const choices: LearnMoreContent[] = [
-    ...Object.values(editorialStories).map((story) => ({
-      kind: "editorial" as const,
-      story,
-      // Mirror MinimalEditorialProductStory: only fall back to defaultEditorialShowcases when
-      // a story has neither highlights nor chapters so Admin never creates duplicate phantom sections.
-      sections:
-        (story.highlights?.length || 0) > 0 || (story.chapters?.length || 0) > 0
-          ? []
-          : defaultEditorialShowcases(story),
-      ...(story.slug === "iphone-18-pro" ? { education: iphone18ProEducation } : {}),
-    })),
+    ...orderedEditorialStories.map((story) => {
+      const defaultInteractive = getLearnMoreInteractiveExperience(story.slug);
+      return {
+        kind: "editorial" as const,
+        story: {
+          ...story,
+          ...(defaultInteractive && !story.interactive
+            ? { interactive: structuredClone(defaultInteractive) }
+            : {}),
+        },
+        // Mirror MinimalEditorialProductStory: only fall back to defaultEditorialShowcases when
+        // a story has neither highlights nor chapters so Admin never creates duplicate phantom sections.
+        sections:
+          (story.highlights?.length || 0) > 0 || (story.chapters?.length || 0) > 0
+            ? []
+            : defaultEditorialShowcases(story),
+        ...(story.slug === "iphone-18-pro" ? { education: iphone18ProEducation } : {}),
+      };
+    }),
     ...productStories
       .filter((story) => !editorialStories[story.slug])
       .map((story) => ({

@@ -1,5 +1,5 @@
 import { ChevronRight, ShoppingBag, Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import {
@@ -14,9 +14,21 @@ import type {
   EditorialFeatureTabGroup,
   EditorialFinishShowcase,
 } from "../catalog/learnMoreModules";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+  useIsMobileViewport,
+} from "../cms/imagePresentation";
+import { useResolvedMediaUrl } from "../cms/localMediaStore";
+import type { ImagePresentationConfig } from "../cms/types";
 import { resolveCatalogueProductImage, resolveProductImage } from "../utils/productImages";
 import { getCardPriceDisplay } from "../utils/productPricing";
 import type { Product } from "../types/product";
+import {
+  SwipeableProductGallery,
+  type SwipeableGalleryImage,
+} from "./buy/SwipeableProductGallery";
 
 function appendQueryParams(path: string, params: Record<string, string | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => Boolean(v && v.trim()));
@@ -26,6 +38,85 @@ function appendQueryParams(path: string, params: Record<string, string | undefin
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v!.trim())}`)
     .join("&");
   return `${path}${sep}${qs}`;
+}
+
+function ResolvedModuleImg({
+  src,
+  mobileSrc,
+  alt,
+  className,
+  imagePresentation,
+  defaultFit = "contain",
+  defaultPosition = "center",
+  sectionBackground = "#ffffff",
+  isMobile = false,
+}: {
+  src: string;
+  mobileSrc?: string;
+  alt: string;
+  className?: string;
+  imagePresentation?: ImagePresentationConfig;
+  defaultFit?: "contain" | "cover";
+  defaultPosition?: string;
+  sectionBackground?: string;
+  isMobile?: boolean;
+}) {
+  const effectiveRaw = resolveEffectiveImageUrl(src, imagePresentation);
+  const effectiveMobileRaw = mobileSrc
+    ? resolveEffectiveImageUrl(mobileSrc, imagePresentation)
+    : undefined;
+  const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
+  const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(effectiveMobileRaw);
+  const finalSrc = resolvedUrl || effectiveRaw;
+  const finalMobile = resolvedMobile || effectiveMobileRaw;
+
+  if (!finalSrc) return null;
+
+  const imgStyle = resolveImagePresentationStyle(imagePresentation, {
+    isMobile,
+    defaultFit,
+    defaultPosition,
+    sectionBackground,
+  });
+  const frameStyle = resolveImageFrameStyle(imagePresentation, {
+    isMobile,
+    clearContainerTintOnInherit: true,
+  });
+
+  const imgEl = finalMobile ? (
+    <picture>
+      <source media="(max-width: 768px)" srcSet={finalMobile} />
+      <img
+        src={finalSrc}
+        alt={alt}
+        loading="eager"
+        decoding="async"
+        className={className}
+        style={imgStyle}
+      />
+    </picture>
+  ) : (
+    <img
+      src={finalSrc}
+      alt={alt}
+      loading="eager"
+      decoding="async"
+      className={className}
+      style={imgStyle}
+    />
+  );
+
+  if (frameStyle) {
+    return (
+      <div
+        className="w-full h-full flex items-center justify-center overflow-hidden"
+        style={frameStyle}
+      >
+        {imgEl}
+      </div>
+    );
+  }
+  return imgEl;
 }
 
 export function LearnMoreFinishStudio({
@@ -39,32 +130,77 @@ export function LearnMoreFinishStudio({
   const [selectedAngleIdx, setSelectedAngleIdx] = useState(0);
   const [selectedSize, setSelectedSize] = useState<string>(showcase.sizeOptions?.[0] || "");
 
-  const activeFinish = showcase.finishes[selectedIdx] || showcase.finishes[0];
+  const finishes = showcase.finishes || [];
+  const safeSelectedIdx = finishes.length > 0 ? Math.min(selectedIdx, finishes.length - 1) : 0;
+
+  useEffect(() => {
+    if (showcase.sizeOptions && showcase.sizeOptions.length > 0) {
+      if (!selectedSize || !showcase.sizeOptions.includes(selectedSize)) {
+        setSelectedSize(showcase.sizeOptions[0]);
+      }
+    } else if (selectedSize) {
+      setSelectedSize("");
+    }
+  }, [showcase.sizeOptions, selectedSize]);
+
+  if (showcase.enabled === false) return null;
+
+  const activeFinish = finishes[safeSelectedIdx] || finishes[0];
   if (!activeFinish) return null;
 
   const sizeImg =
     selectedSize && activeFinish.sizeImages?.[selectedSize]
       ? activeFinish.sizeImages[selectedSize]
       : null;
-  const angles = activeFinish.gallery || [];
-  const activeAngle = angles[selectedAngleIdx] || null;
 
-  const displaySrc =
-    selectedAngleIdx > 0 && activeAngle
-      ? activeAngle.src
-      : sizeImg
-      ? sizeImg.src
-      : activeAngle
-      ? activeAngle.src
-      : activeFinish.image;
-  const displayAlt =
-    selectedAngleIdx > 0 && activeAngle
-      ? activeAngle.alt
-      : sizeImg
-      ? sizeImg.alt
-      : activeAngle
-      ? activeAngle.alt
-      : activeFinish.alt;
+  // Strictly colour-scoped gallery images: never leaks sibling finishes.
+  const galleryImages: SwipeableGalleryImage[] = [];
+  const seenSrc = new Set<string>();
+  const pushSlide = (slide: SwipeableGalleryImage) => {
+    const key = slide.src.trim();
+    if (!key || seenSrc.has(key)) return;
+    seenSrc.add(key);
+    galleryImages.push(slide);
+  };
+
+  if (sizeImg?.src) {
+    pushSlide({
+      src: sizeImg.src,
+      alt: sizeImg.alt || `${activeFinish.name} ${selectedSize}`,
+      caption: selectedSize,
+      imagePresentation: sizeImg.imagePresentation || activeFinish.imagePresentation,
+    });
+  }
+
+  const angles = activeFinish.gallery || [];
+  if (angles.length > 0) {
+    if (!sizeImg && activeFinish.image && !angles.some((a) => a.src === activeFinish.image)) {
+      pushSlide({
+        src: activeFinish.image,
+        alt: activeFinish.alt || activeFinish.name,
+        caption: "Studio View",
+        imagePresentation: activeFinish.imagePresentation,
+      });
+    }
+    for (const ang of angles) {
+      pushSlide({
+        src: ang.src,
+        alt: ang.alt || `${activeFinish.name} — ${ang.label}`,
+        caption: ang.label,
+        imagePresentation: ang.imagePresentation || activeFinish.imagePresentation,
+      });
+    }
+  } else if (activeFinish.image) {
+    pushSlide({
+      src: activeFinish.image,
+      alt: activeFinish.alt || activeFinish.name,
+      caption: activeFinish.name,
+      imagePresentation: activeFinish.imagePresentation,
+    });
+  }
+
+  const safeAngleIdx =
+    galleryImages.length > 0 ? Math.min(selectedAngleIdx, galleryImages.length - 1) : 0;
 
   const buyBase = showcase.buyPathOverride || defaultBuyPath || "/store";
   const buyHref = appendQueryParams(buyBase, {
@@ -73,6 +209,7 @@ export function LearnMoreFinishStudio({
   });
 
   const isDark = showcase.tone === "ink" || showcase.tone === "plum";
+  const colorKey = activeFinish.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
   return (
     <section
@@ -110,44 +247,59 @@ export function LearnMoreFinishStudio({
         )}
 
         <div className="lm-finish-stage-card">
-          <div className="lm-finish-stage-visual">
-            <img
-              key={`${activeFinish.name}-${selectedSize}-${selectedAngleIdx}`}
-              src={displaySrc}
-              alt={displayAlt}
-              loading="eager"
-              decoding="async"
-              data-testid="lm-finish-active-img"
-              className="lm-finish-stage-img"
+          <div className="lm-finish-gallery-wrap" data-testid="lm-finish-gallery">
+            <SwipeableProductGallery
+              key={`${colorKey}-${selectedSize}`}
+              images={galleryImages}
+              activeIndex={safeAngleIdx}
+              onSelectIndex={setSelectedAngleIdx}
+              productName={`${activeFinish.name}${selectedSize ? ` ${selectedSize}` : ""}`}
+              darkStage={isDark}
+              className={`lm-editorial-gallery ${isDark ? "is-editorial-dark" : ""}`}
+              showThumbnails={showcase.showThumbnails !== false}
+              showCounter={showcase.showCounter !== false}
+              showDots={showcase.showDots !== false}
+              autoPlay={Boolean(showcase.autoplay) && galleryImages.length > 1}
+              autoPlayIntervalMs={showcase.autoplayIntervalMs || 4500}
+              activeColorKey={colorKey}
+              activeColorLabel={activeFinish.name}
             />
           </div>
 
           <div className="lm-finish-controls">
-            <div className="lm-finish-swatch-row" role="radiogroup" aria-label="Select device finish">
-              {showcase.finishes.map((fin, idx) => {
-                const active = idx === selectedIdx;
-                return (
-                  <button
-                    key={fin.name}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    aria-label={`View ${fin.name} finish`}
-                    data-testid={`lm-finish-swatch-${fin.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-                    className={`lm-finish-swatch-btn ${active ? "is-active" : ""}`}
-                    onClick={() => {
-                      setSelectedIdx(idx);
-                      setSelectedAngleIdx(0);
-                    }}
-                  >
-                    <span
-                      className="lm-finish-swatch-dot"
-                      style={{ backgroundColor: fin.swatchHex }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            {finishes.length > 1 && (
+              <div
+                className="lm-finish-swatch-row"
+                role="radiogroup"
+                aria-label="Select device finish"
+              >
+                {finishes.map((fin, idx) => {
+                  const active = idx === safeSelectedIdx;
+                  return (
+                    <button
+                      key={`${fin.name}-${idx}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={`View ${fin.name} finish`}
+                      data-testid={`lm-finish-swatch-${fin.name
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, "-")}`}
+                      className={`lm-finish-swatch-btn ${active ? "is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedIdx(idx);
+                        setSelectedAngleIdx(0);
+                      }}
+                    >
+                      <span
+                        className="lm-finish-swatch-dot"
+                        style={{ backgroundColor: fin.swatchHex }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="lm-finish-meta">
               <p className="lm-finish-active-name" data-testid="lm-finish-active-name">
@@ -158,23 +310,6 @@ export function LearnMoreFinishStudio({
                 <p className="lm-finish-active-desc">{activeFinish.description}</p>
               )}
             </div>
-
-            {angles.length > 1 && (
-              <div className="lm-angle-pills" role="tablist" aria-label="Select product angle">
-                {angles.map((ang, idx) => (
-                  <button
-                    key={ang.label}
-                    type="button"
-                    role="tab"
-                    aria-selected={selectedAngleIdx === idx}
-                    className={`lm-angle-pill ${selectedAngleIdx === idx ? "is-active" : ""}`}
-                    onClick={() => setSelectedAngleIdx(idx)}
-                  >
-                    {ang.label}
-                  </button>
-                ))}
-              </div>
-            )}
 
             <div className="lm-finish-cta-row">
               <Link
@@ -198,11 +333,14 @@ export function LearnMoreFinishStudio({
 }
 
 export function LearnMoreFeatureTabs({ group }: { group: EditorialFeatureTabGroup }) {
+  const isMobile = useIsMobileViewport();
   const [activeId, setActiveId] = useState(group.tabs[0]?.id || "");
+  if (group.enabled === false) return null;
   const activeTab = group.tabs.find((t) => t.id === activeId) || group.tabs[0];
   if (!activeTab) return null;
 
   const isDark = group.tone === "ink" || activeTab.tone === "ink";
+  const panelSurface = isDark ? "#131317" : "#f5f5f7";
 
   return (
     <section
@@ -260,13 +398,17 @@ export function LearnMoreFeatureTabs({ group }: { group: EditorialFeatureTabGrou
           </div>
 
           <div className="lm-tab-panel-media">
-            <img
+            <ResolvedModuleImg
               key={activeTab.image.src}
               src={activeTab.image.src}
+              mobileSrc={activeTab.image.mobileSrc}
               alt={activeTab.image.alt}
-              loading="eager"
-              decoding="async"
               className={activeTab.image.fit === "cover" ? "is-cover" : "is-contain"}
+              imagePresentation={activeTab.image.imagePresentation}
+              defaultFit={activeTab.image.fit || "contain"}
+              defaultPosition={activeTab.image.position || "center"}
+              sectionBackground={panelSurface}
+              isMobile={isMobile}
             />
           </div>
         </div>
@@ -280,6 +422,7 @@ export function LearnMoreComparisonMatrix({
 }: {
   matrix: EditorialComparisonMatrix;
 }) {
+  const isMobile = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const bySlug = useMemo(() => {
     const map = new Map<string, Product>();
@@ -288,6 +431,8 @@ export function LearnMoreComparisonMatrix({
     }
     return map;
   }, [activeProducts]);
+
+  if (matrix.enabled === false || !matrix.columns?.length) return null;
 
   return (
     <section
@@ -306,7 +451,7 @@ export function LearnMoreComparisonMatrix({
         <div
           className={`lm-comparison-grid cols-${Math.min(4, Math.max(2, matrix.columns.length))}`}
         >
-          {matrix.columns.map((col) => {
+          {matrix.columns.map((col, idx) => {
             const product = bySlug.get(col.slug.toLowerCase());
             const priceDisp = product ? getCardPriceDisplay(product) : null;
             const livePrice =
@@ -318,16 +463,18 @@ export function LearnMoreComparisonMatrix({
 
             return (
               <article
-                key={col.slug}
+                key={`${col.slug}-${idx}`}
                 className="lm-compare-card"
                 data-testid={`lm-compare-col-${col.slug}`}
               >
                 <div className="lm-compare-media">
-                  <img
+                  <ResolvedModuleImg
                     src={col.image}
                     alt={col.alt}
-                    loading="eager"
-                    decoding="async"
+                    imagePresentation={col.imagePresentation}
+                    defaultFit="contain"
+                    sectionBackground="#ffffff"
+                    isMobile={isMobile}
                   />
                 </div>
                 {col.badge && <span className="lm-compare-badge">{col.badge}</span>}
@@ -349,8 +496,8 @@ export function LearnMoreComparisonMatrix({
                 </div>
 
                 <dl className="lm-compare-specs">
-                  {col.specs.map((spec) => (
-                    <div key={spec.label} className="lm-compare-spec-row">
+                  {col.specs.map((spec, sIdx) => (
+                    <div key={`${spec.label}-${sIdx}`} className="lm-compare-spec-row">
                       <dt>{spec.label}</dt>
                       <dd>{spec.value}</dd>
                     </div>
@@ -366,6 +513,7 @@ export function LearnMoreComparisonMatrix({
 }
 
 export function LearnMoreCuratedShelf({ shelf }: { shelf: EditorialCuratedShelf }) {
+  const isMobile = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const [activeCategory, setActiveCategory] = useState(shelf.categories?.[0]?.id || "all");
 
@@ -378,9 +526,11 @@ export function LearnMoreCuratedShelf({ shelf }: { shelf: EditorialCuratedShelf 
   }, [activeProducts]);
 
   const filteredItems = useMemo(() => {
-    if (!shelf.categories || activeCategory === "all") return shelf.items;
-    return shelf.items.filter((item) => item.categoryId === activeCategory);
+    if (!shelf.categories || activeCategory === "all") return shelf.items || [];
+    return (shelf.items || []).filter((item) => item.categoryId === activeCategory);
   }, [shelf.categories, shelf.items, activeCategory]);
+
+  if (shelf.enabled === false || !shelf.items?.length) return null;
 
   return (
     <section
@@ -423,7 +573,7 @@ export function LearnMoreCuratedShelf({ shelf }: { shelf: EditorialCuratedShelf 
         )}
 
         <div className="lm-curated-grid">
-          {filteredItems.map((item) => {
+          {filteredItems.map((item, idx) => {
             const product = productsBySlug.get(item.productSlug.toLowerCase());
             const family = product ? getProductFamily(product) : "accessories";
             const buyHref =
@@ -444,13 +594,20 @@ export function LearnMoreCuratedShelf({ shelf }: { shelf: EditorialCuratedShelf 
 
             return (
               <article
-                key={`${item.productSlug}-${item.categoryId || "default"}`}
+                key={`${item.productSlug}-${item.categoryId || "default"}-${idx}`}
                 className="lm-curated-card"
                 data-testid={`lm-curated-card-${item.productSlug}`}
               >
                 <Link to={buyHref} className="lm-curated-media" aria-label={`Explore ${title}`}>
                   {imgSrc ? (
-                    <img src={imgSrc} alt={imgAlt} loading="eager" decoding="async" />
+                    <ResolvedModuleImg
+                      src={imgSrc}
+                      alt={imgAlt}
+                      imagePresentation={item.imagePresentation}
+                      defaultFit="contain"
+                      sectionBackground="#ffffff"
+                      isMobile={isMobile}
+                    />
                   ) : (
                     <Sparkles size={28} aria-hidden="true" />
                   )}

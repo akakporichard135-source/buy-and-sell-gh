@@ -1,5 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import {
@@ -8,8 +7,9 @@ import {
   resolveImagePresentationStyle,
 } from "../cms/imagePresentation";
 import type { LearnMoreSection, LearnMoreSectionItem } from "../cms/learnMoreRepository";
-import { useHorizontalCarousel } from "../hooks/useHorizontalCarousel";
+import { SwipeableProductGallery } from "./buy/SwipeableProductGallery";
 import "../styles/learn-more-sections.css";
+import "../styles/apple-buy-experience.css";
 
 function SectionActionLink({
   to,
@@ -43,10 +43,13 @@ function SectionImage({
   alt: string;
   caption?: string;
 }) {
-  const { resolvedUrl: resolvedDesktop } = useResolvedMediaUrl(src);
-  const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(
-    src === section.image ? section.mobileImage : undefined
-  );
+  const effectiveDesktopRaw = resolveEffectiveImageUrl(src, section.imagePresentation);
+  const effectiveMobileRaw =
+    src === section.image && section.mobileImage
+      ? resolveEffectiveImageUrl(section.mobileImage, section.imagePresentation)
+      : undefined;
+  const { resolvedUrl: resolvedDesktop } = useResolvedMediaUrl(effectiveDesktopRaw);
+  const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(effectiveMobileRaw);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 768 : false
   );
@@ -66,11 +69,14 @@ function SectionImage({
       : section.position || "center";
 
   const sectionBg =
-    section.backgroundColor === "dark" || section.tone === "dark"
+    section.backgroundGradient ||
+    (section.backgroundColor === "dark" || section.tone === "dark"
       ? "#000000"
       : section.backgroundColor === "soft-gray"
       ? "#f5f5f7"
-      : "#ffffff";
+      : section.backgroundColor && !["white", "soft-gray", "dark"].includes(section.backgroundColor)
+      ? section.backgroundColor
+      : "#ffffff");
 
   const imgStyle = resolveImagePresentationStyle(section.imagePresentation, {
     isMobile,
@@ -83,11 +89,12 @@ function SectionImage({
       ...(section.frameAspectRatio ? { aspectRatio: section.frameAspectRatio } : {}),
     },
   });
-  const frameStyle = resolveImageFrameStyle(section.imagePresentation, { isMobile });
-  const effectiveDesktop = resolveEffectiveImageUrl(resolvedDesktop, section.imagePresentation);
-  const effectiveMobile = resolvedMobile
-    ? resolveEffectiveImageUrl(resolvedMobile, section.imagePresentation)
-    : undefined;
+  const frameStyle = resolveImageFrameStyle(section.imagePresentation, {
+    isMobile,
+    clearContainerTintOnInherit: true,
+  });
+  const effectiveDesktop = resolvedDesktop;
+  const effectiveMobile = resolvedMobile || undefined;
 
   const rawImgEl = effectiveMobile ? (
     <picture key={effectiveDesktop || effectiveMobile}>
@@ -237,57 +244,44 @@ function ComparisonCardItem({ col }: { col: LearnMoreSectionItem }) {
   );
 }
 
-function HorizontalSectionGallery({ section }: { section: LearnMoreSection }) {
-  const images = section.images || [];
-  const carousel = useHorizontalCarousel<HTMLDivElement>({
-    itemSelector: ".learn-more-gallery-slide",
-    itemCount: images.length,
-  });
+function SwipeableSectionGallery({
+  section,
+  isDark,
+}: {
+  section: LearnMoreSection;
+  isDark: boolean;
+}) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const galleryImages = useMemo(
+    () =>
+      (section.images || [])
+        .filter((src) => Boolean(src && src.trim()))
+        .map((src, idx) => ({
+          src,
+          alt: section.galleryCaptions?.[idx] || `${section.alt || section.title || "Product"} view ${idx + 1}`,
+          caption: section.galleryCaptions?.[idx] || undefined,
+          imagePresentation: section.galleryImagePresentations?.[idx] || section.imagePresentation,
+        })),
+    [section.images, section.galleryCaptions, section.alt, section.title, section.galleryImagePresentations, section.imagePresentation]
+  );
+
+  if (!galleryImages.length) return null;
 
   return (
-    <div className="learn-more-carousel-shell">
-      <div
-        ref={carousel.trackRef}
-        className={`learn-more-extra-gallery is-horizontal-gallery ${carousel.isDragging ? "is-dragging" : ""}`}
-        tabIndex={0}
-        role="region"
-        aria-label={`${section.title || "Product"} gallery`}
-        {...carousel.trackHandlers}
-      >
-        {images.map((src, index) => (
-          <div className="learn-more-gallery-slide" key={`${src}-${index}`}>
-            <SectionImage
-              section={section}
-              src={src}
-              alt={`${section.alt || section.title} ${index + 1}`}
-              caption={section.galleryCaptions?.[index]}
-            />
-          </div>
-        ))}
-      </div>
-      {carousel.hasOverflow && (
-        <div className="learn-more-carousel-controls" aria-label="Gallery navigation">
-          <button
-            type="button"
-            className="learn-more-carousel-arrow"
-            onClick={carousel.scrollPrev}
-            disabled={!carousel.canScrollLeft}
-            aria-label="Previous image"
-          >
-            <ChevronLeft size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="learn-more-carousel-arrow"
-            onClick={carousel.scrollNext}
-            disabled={!carousel.canScrollRight}
-            aria-label="Next image"
-          >
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-    </div>
+    <SwipeableProductGallery
+      images={galleryImages}
+      activeIndex={activeIndex}
+      onSelectIndex={setActiveIndex}
+      productName={section.title || "Product Gallery"}
+      darkStage={isDark}
+      className={isDark ? "lm-editorial-gallery is-editorial-dark" : "lm-editorial-gallery"}
+      showThumbnails={section.galleryShowThumbnails !== false}
+      showCounter={section.galleryShowCounter !== false}
+      showDots={section.galleryShowDots !== false}
+      autoPlay={Boolean(section.galleryAutoplay)}
+      autoPlayIntervalMs={section.galleryAutoplayMs || 4500}
+      enableZoom
+    />
   );
 }
 
@@ -394,11 +388,9 @@ export function LearnMoreSections({ sections }: { sections: LearnMoreSection[] }
                 </div>
               )}
 
-              {/* Multi-Angle Gallery */}
+              {/* Multi-Angle Gallery (reuses SwipeableProductGallery with counter, thumbnails, pagination dots, and optional autoplay) */}
               {isGallery && section.images?.length ? (
-                section.layout === "carousel" ? (
-                  <HorizontalSectionGallery section={section} />
-                ) : (
+                section.layout === "grid-2" || section.layout === "grid-3" ? (
                   <div className="learn-more-extra-gallery">
                     {section.images.map((src, index) => (
                       <SectionImage
@@ -410,6 +402,8 @@ export function LearnMoreSections({ sections }: { sections: LearnMoreSection[] }
                       />
                     ))}
                   </div>
+                ) : (
+                  <SwipeableSectionGallery section={section} isDark={resolvedTone === "dark"} />
                 )
               ) : null}
 

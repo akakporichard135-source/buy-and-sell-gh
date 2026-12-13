@@ -31,6 +31,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../cms/imagePresentation";
+import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import type { ImagePresentationConfig } from "../cms/types";
 import type { Product } from "../types/product";
 import { resolveProductImage } from "../utils/productImages";
@@ -537,8 +538,14 @@ function StoryMedia({
   presentation?: ImagePresentationConfig;
 }) {
   const isMobile = useIsMobileViewport();
+  const effectiveRaw =
+    media.type === "image" ? resolveEffectiveImageUrl(media.src, presentation) : "";
+  const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
   if (media.type === "image") {
-    const frameStyle = resolveImageFrameStyle(presentation, { isMobile });
+    const frameStyle = resolveImageFrameStyle(presentation, {
+      isMobile,
+      clearContainerTintOnInherit: true,
+    });
     const imgStyle = resolveImagePresentationStyle(presentation, {
       isMobile,
       defaultFit: media.fit === "cover" ? "cover" : "contain",
@@ -553,7 +560,7 @@ function StoryMedia({
         style={frameStyle}
       >
         <img
-          src={resolveEffectiveImageUrl(media.src, presentation)}
+          src={resolvedUrl || effectiveRaw}
           alt={media.alt}
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : undefined}

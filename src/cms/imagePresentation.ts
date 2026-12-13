@@ -188,7 +188,8 @@ function sanitizeSafeMediaUrl(input?: unknown): string | undefined {
     trimmed.startsWith("/") ||
     trimmed.startsWith("https://") ||
     trimmed.startsWith("http://") ||
-    trimmed.startsWith("data:image/")
+    trimmed.startsWith("data:image/") ||
+    trimmed.startsWith("local-media://")
   ) {
     return trimmed;
   }

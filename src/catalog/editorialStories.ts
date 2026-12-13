@@ -7,9 +7,35 @@ import ipadKeyboardWhite from "../assets/catalogue-products/apple-magic-keyboard
 import macbookAir13M4Catalogue from "../assets/catalogue-products/macbook-air-13-inch-m4-premium.webp";
 import macbookPro14M4Catalogue from "../assets/catalogue-products/macbook-pro-14-inch-m4-premium.webp";
 import { extendedEditorialStories } from "./extendedEditorialStories";
+import type { LearnMoreInteractiveExperience } from "./learnMoreModules";
 import type { ImagePresentationConfig } from "../cms/types";
 
 export type EditorialTone = "light" | "ink" | "blue" | "plum" | "sage";
+
+export type LearnMoreBlockKey =
+  | "highlights"
+  | "finish-showcase"
+  | "cinematic-video"
+  | "feature-tabs"
+  | "chapters"
+  | "comparison"
+  | "information"
+  | "curated-shelf"
+  | "assurance"
+  | "final-banner";
+
+export const DEFAULT_LEARN_MORE_BLOCK_ORDER: LearnMoreBlockKey[] = [
+  "highlights",
+  "finish-showcase",
+  "cinematic-video",
+  "feature-tabs",
+  "chapters",
+  "comparison",
+  "information",
+  "curated-shelf",
+  "assurance",
+  "final-banner",
+];
 
 export type EditorialImage = {
   src: string;
@@ -37,10 +63,36 @@ export type EditorialInfoItem = {
 };
 
 export type EditorialInformation = {
+  enabled?: boolean;
   eyebrow?: string;
   title: string;
   intro: string;
   items: EditorialInfoItem[];
+};
+
+export type EditorialAssuranceItem = {
+  title: string;
+  description: string;
+};
+
+export type EditorialAssuranceConfig = {
+  enabled?: boolean;
+  eyebrow?: string;
+  title?: string;
+  items?: EditorialAssuranceItem[];
+};
+
+export type EditorialHighlightsHeader = {
+  enabled?: boolean;
+  eyebrow?: string;
+  title?: string;
+};
+
+export type EditorialFinalBannerConfig = {
+  enabled?: boolean;
+  eyebrow?: string;
+  title?: string;
+  subtitle?: string;
 };
 
 export type EditorialCinematicVideo = {
@@ -77,7 +129,8 @@ export type EditorialStory = {
   backgroundGradient?: string;
   hero: EditorialImage;
   heroTone: EditorialTone;
-  highlights: Array<{ label: string; title: string; image: EditorialImage; tone: EditorialTone }>;
+  highlightsHeader?: EditorialHighlightsHeader;
+  highlights: Array<{ label: string; title: string; image: EditorialImage; tone: EditorialTone; enabled?: boolean }>;
   cinematicVideo?: EditorialCinematicVideo;
   chapters: Array<{
     id: string;
@@ -89,12 +142,22 @@ export type EditorialStory = {
     layout: "stage" | "split";
     metric?: { value: string; label: string };
     pills?: string[];
+    enabled?: boolean;
   }>;
   finalImage?: EditorialImage;
+  finalBanner?: EditorialFinalBannerConfig;
   information: EditorialInformation;
-  /** Set when highlights/chapters/finalImage have been explicitly edited in Admin CMS */
+  assurance?: EditorialAssuranceConfig;
+  /** Admin-managed interactive modules (Finish Studio, Feature Tabs, Comparison Matrix, Curated Shelf) */
+  interactive?: LearnMoreInteractiveExperience;
+  /** Explicit block ordering & visibility for the public Learn More page and Admin outline */
+  blockOrder?: LearnMoreBlockKey[];
+  hiddenBlocks?: Partial<Record<LearnMoreBlockKey, boolean>>;
+  /** Set when highlights/chapters/interactive/information have been explicitly edited in Admin CMS */
   cmsHighlightsManaged?: boolean;
   cmsChaptersManaged?: boolean;
+  cmsInteractiveManaged?: boolean;
+  cmsInformationManaged?: boolean;
 };
 
 const campaign = "/products/campaigns";

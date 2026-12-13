@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { ChevronLeft, ChevronRight, ImageOff, Maximize2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageOff, Maximize2, Pause, Play, X } from "lucide-react";
 import type { ImagePresentationConfig } from "../../cms/types";
 import {
   resolveEffectiveImageUrl,
@@ -7,10 +7,12 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import { useResolvedMediaUrl } from "../../cms/localMediaStore";
 
 export interface SwipeableGalleryImage {
   src: string;
   alt: string;
+  caption?: string;
   imagePresentation?: ImagePresentationConfig;
 }
 
@@ -23,9 +25,57 @@ export interface SwipeableProductGalleryProps {
   className?: string;
   showCounter?: boolean;
   showThumbnails?: boolean;
+  showDots?: boolean;
   enableZoom?: boolean;
+  /** Admin-controlled autoplay for editorial galleries ONLY. Never changes selected colour. */
+  autoPlay?: boolean;
+  autoPlayIntervalMs?: number;
   activeColorKey?: string;
   activeColorLabel?: string;
+}
+
+function ResolvedGalleryImg({
+  src,
+  alt,
+  imagePresentation,
+  className,
+  style,
+  dataTestId,
+  loading,
+  fetchPriority,
+  onClick,
+  ariaHidden,
+}: {
+  src: string;
+  alt: string;
+  imagePresentation?: ImagePresentationConfig;
+  className?: string;
+  style?: React.CSSProperties;
+  dataTestId?: string;
+  loading?: "eager" | "lazy";
+  fetchPriority?: "high" | "low" | "auto";
+  onClick?: () => void;
+  ariaHidden?: boolean;
+}) {
+  const effectiveRaw = resolveEffectiveImageUrl(src, imagePresentation);
+  const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
+  const finalSrc = resolvedUrl || effectiveRaw;
+
+  return (
+    <img
+      src={finalSrc}
+      alt={alt}
+      aria-hidden={ariaHidden}
+      className={className}
+      style={style}
+      data-testid={dataTestId}
+      loading={loading}
+      fetchPriority={fetchPriority}
+      decoding="async"
+      draggable={false}
+      onClick={onClick}
+    />
+  );
 }
 
 export function SwipeableProductGallery({
@@ -37,7 +87,10 @@ export function SwipeableProductGallery({
   className = "",
   showCounter = true,
   showThumbnails = false,
+  showDots = true,
   enableZoom = true,
+  autoPlay = false,
+  autoPlayIntervalMs = 4500,
   activeColorKey,
   activeColorLabel,
 }: SwipeableProductGalleryProps) {
@@ -46,10 +99,13 @@ export function SwipeableProductGallery({
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [autoPlayPausedByUser, setAutoPlayPausedByUser] = useState(false);
+  const [isHoveringOrFocused, setIsHoveringOrFocused] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const directionLockedRef = useRef<"horizontal" | "vertical" | null>(null);
   const mouseStartRef = useRef<{ x: number; isDown: boolean } | null>(null);
   const didDragRef = useRef(false);
+  const wheelLockUntilRef = useRef(0);
 
   // Safe active index boundary clamp
   const total = images.length;
@@ -61,6 +117,38 @@ export function SwipeableProductGallery({
       onSelectIndex(0);
     }
   }, [total, activeIndex, onSelectIndex]);
+
+  // Reset manual autoplay pause if admin toggles autoplay off/on
+  useEffect(() => {
+    if (!autoPlay) {
+      setAutoPlayPausedByUser(false);
+    }
+  }, [autoPlay]);
+
+  // Admin-controlled editorial autoplay: advances ONLY within the active colour's gallery
+  useEffect(() => {
+    if (!autoPlay || autoPlayPausedByUser || isHoveringOrFocused || isDragging || zoomOpen || total <= 1) {
+      return;
+    }
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    const intervalMs = Math.min(15000, Math.max(2000, autoPlayIntervalMs || 4500));
+    const timer = window.setInterval(() => {
+      onSelectIndex((safeIndex + 1) % total);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [
+    autoPlay,
+    autoPlayPausedByUser,
+    autoPlayIntervalMs,
+    isHoveringOrFocused,
+    isDragging,
+    zoomOpen,
+    safeIndex,
+    total,
+    onSelectIndex,
+  ]);
 
   // Close zoom lightbox on Escape and support Left/Right arrow navigation while zoomed
   useEffect(() => {
@@ -147,6 +235,25 @@ export function SwipeableProductGallery({
     }
   };
 
+  // Trackpad two-finger horizontal swipe support (debounced so one swipe moves one image cleanly)
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (total <= 1) return;
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 24) {
+      return;
+    }
+    const now = Date.now();
+    if (now < wheelLockUntilRef.current) {
+      return;
+    }
+    if (e.deltaX > 24 && safeIndex < total - 1) {
+      wheelLockUntilRef.current = now + 380;
+      onSelectIndex(safeIndex + 1);
+    } else if (e.deltaX < -24 && safeIndex > 0) {
+      wheelLockUntilRef.current = now + 380;
+      onSelectIndex(safeIndex - 1);
+    }
+  };
+
   // Mouse drag event handlers for desktop with window-level listeners
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (total <= 1) return;
@@ -206,6 +313,12 @@ export function SwipeableProductGallery({
       } else if (e.key === "ArrowRight" && safeIndex < total - 1) {
         e.preventDefault();
         onSelectIndex(safeIndex + 1);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        onSelectIndex(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        onSelectIndex(total - 1);
       }
     },
     [safeIndex, total, onSelectIndex]
@@ -251,8 +364,17 @@ export function SwipeableProductGallery({
       data-active-color-key={activeColorKey}
       data-active-color={activeColorLabel}
       data-image-count={total}
+      data-active-index={safeIndex}
+      onMouseEnter={() => setIsHoveringOrFocused(true)}
+      onMouseLeave={() => setIsHoveringOrFocused(false)}
+      onFocus={() => setIsHoveringOrFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsHoveringOrFocused(false);
+        }
+      }}
     >
-      {/* Viewport Stage: Single large image visible at a time with subtle arrows, zoom & mouse/touch drag */}
+      {/* Viewport Stage: Single large image visible at a time with arrows, counter, zoom & mouse/trackpad/touch swipe */}
       <div
         ref={containerRef}
         className={`apple-buy-stage apple-buy-swipe-stage ${darkStage ? "apple-buy-stage-dark" : ""} ${
@@ -263,6 +385,7 @@ export function SwipeableProductGallery({
         aria-roledescription="carousel"
         aria-label={`${productName}${activeColorLabel ? ` in ${activeColorLabel}` : ""} gallery, showing image ${safeIndex + 1} of ${total}`}
         onKeyDown={handleKeyDown}
+        onWheel={handleWheel}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -279,8 +402,7 @@ export function SwipeableProductGallery({
           }}
         >
           {images.map((img, idx) => {
-            const stageBg = darkStage ? "#111113" : "#f5f5f7";
-            const resolvedImgSrc = resolveEffectiveImageUrl(img.src, img.imagePresentation);
+            const stageBg = darkStage ? "#111113" : "#ffffff";
             return (
               <div
                 key={`${img.src}-${idx}`}
@@ -288,22 +410,22 @@ export function SwipeableProductGallery({
                 aria-hidden={idx !== safeIndex}
                 style={resolveImageFrameStyle(img.imagePresentation, {
                   isMobile: isMobileViewport,
+                  clearContainerTintOnInherit: true,
                 })}
               >
-                <img
-                  src={resolvedImgSrc}
+                <ResolvedGalleryImg
+                  src={img.src}
                   alt={img.alt || `${productName}${activeColorLabel ? ` in ${activeColorLabel}` : ""} angle ${idx + 1}`}
+                  imagePresentation={img.imagePresentation}
                   className="apple-buy-stage-img"
                   style={resolveImagePresentationStyle(img.imagePresentation, {
                     isMobile: isMobileViewport,
                     defaultFit: "contain",
                     sectionBackground: stageBg,
                   })}
-                  data-testid={idx === safeIndex ? "gallery-main-image" : undefined}
-                  loading={idx === 0 ? "eager" : "lazy"}
-                  fetchPriority={idx === 0 ? "high" : "low"}
-                  decoding="async"
-                  draggable={false}
+                  dataTestId={idx === safeIndex ? "gallery-main-image" : undefined}
+                  loading="eager"
+                  fetchPriority={idx === 0 ? "high" : "auto"}
                   onClick={() => {
                     if (enableZoom && !didDragRef.current) {
                       setZoomOpen(true);
@@ -314,6 +436,23 @@ export function SwipeableProductGallery({
             );
           })}
         </div>
+
+        {/* Optional Editorial Autoplay Pause / Play Control */}
+        {autoPlay && total > 1 && (
+          <button
+            type="button"
+            className="apple-buy-autoplay-btn"
+            data-testid="gallery-autoplay-toggle"
+            onClick={(e) => {
+              e.stopPropagation();
+              setAutoPlayPausedByUser((prev) => !prev);
+            }}
+            aria-label={autoPlayPausedByUser ? "Resume gallery autoplay" : "Pause gallery autoplay"}
+            title={autoPlayPausedByUser ? "Resume autoplay" : "Pause autoplay"}
+          >
+            {autoPlayPausedByUser ? <Play size={13} fill="currentColor" /> : <Pause size={13} fill="currentColor" />}
+          </button>
+        )}
 
         {/* Zoom / Expand Control */}
         {enableZoom && (
@@ -332,10 +471,11 @@ export function SwipeableProductGallery({
           </button>
         )}
 
-        {/* Desktop Prev Navigation Arrow */}
+        {/* Previous Navigation Arrow */}
         {total > 1 && (
           <button
             type="button"
+            data-testid="gallery-prev-btn"
             className={`apple-buy-nav-btn apple-buy-nav-btn-prev ${safeIndex === 0 ? "is-disabled" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
@@ -349,10 +489,11 @@ export function SwipeableProductGallery({
           </button>
         )}
 
-        {/* Desktop Next Navigation Arrow */}
+        {/* Next Navigation Arrow */}
         {total > 1 && (
           <button
             type="button"
+            data-testid="gallery-next-btn"
             className={`apple-buy-nav-btn apple-buy-nav-btn-next ${safeIndex === total - 1 ? "is-disabled" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
@@ -366,15 +507,22 @@ export function SwipeableProductGallery({
           </button>
         )}
 
-        {/* Discreet Image Counter Badge */}
+        {/* Image Counter Badge (e.g. 1 / 3) */}
         {total > 1 && showCounter && (
-          <div className="apple-buy-counter-badge" aria-hidden="true">
+          <div className="apple-buy-counter-badge" data-testid="gallery-counter" aria-live="polite">
             {safeIndex + 1} / {total}
           </div>
         )}
       </div>
 
-      {/* Apple-Style Colour-Scoped Clickable Thumbnails (never changes selected colour) */}
+      {/* Optional subtle active slide caption */}
+      {currentImage?.caption && (
+        <p className="apple-buy-slide-caption" data-testid="gallery-slide-caption">
+          {currentImage.caption}
+        </p>
+      )}
+
+      {/* Aligned Clickable Thumbnails (strictly colour-scoped — never switches selected colour) */}
       {showThumbnails && total > 1 && (
         <div
           className="apple-buy-thumbnails"
@@ -390,17 +538,16 @@ export function SwipeableProductGallery({
                 type="button"
                 data-testid={`gallery-thumb-${idx}`}
                 aria-pressed={isActive}
-                aria-label={`Show image ${idx + 1} of ${total}: ${img.alt || productName}`}
+                aria-label={`Show image ${idx + 1} of ${total}: ${img.caption || img.alt || productName}`}
                 className={`apple-buy-thumb ${isActive ? "is-selected" : ""}`}
                 onClick={() => onSelectIndex(idx)}
               >
-                <img
-                  src={resolveEffectiveImageUrl(img.src, img.imagePresentation)}
+                <ResolvedGalleryImg
+                  src={img.src}
                   alt=""
-                  aria-hidden="true"
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
+                  ariaHidden
+                  imagePresentation={img.imagePresentation}
+                  loading="eager"
                 />
               </button>
             );
@@ -408,26 +555,28 @@ export function SwipeableProductGallery({
         </div>
       )}
 
-      {/* Elegant Apple Pagination Dots */}
-      {total > 1 && (
+      {/* Pagination Dots (one dot per actual gallery image) */}
+      {showDots && total > 1 && (
         <div
           className="apple-buy-pagination-dots"
           role="tablist"
+          data-testid="gallery-pagination-dots"
           aria-label={`${productName} image pagination`}
         >
           {images.map((img, idx) => {
             const isActive = idx === safeIndex;
             return (
               <button
-                key={`${img.src}-${idx}-dot`}
+                key={`${activeColorKey || "c"}-${img.src}-${idx}-dot`}
                 type="button"
                 role="tab"
+                data-testid={`gallery-dot-${idx}`}
                 aria-selected={isActive}
                 tabIndex={isActive ? 0 : -1}
                 className={`apple-buy-dot ${isActive ? "is-active" : ""}`}
                 onClick={() => onSelectIndex(idx)}
-                aria-label={`View image ${idx + 1} of ${total}: ${img.alt || productName}`}
-                title={`Image ${idx + 1} of ${total}`}
+                aria-label={`View image ${idx + 1} of ${total}: ${img.caption || img.alt || productName}`}
+                title={img.caption ? `${img.caption} (${idx + 1} / ${total})` : `Image ${idx + 1} of ${total}`}
               >
                 <span className="apple-buy-dot-inner" />
               </button>
@@ -451,6 +600,7 @@ export function SwipeableProductGallery({
               <span className="apple-buy-lightbox-caption">
                 {productName}
                 {activeColorLabel ? ` — ${activeColorLabel}` : ""}
+                {currentImage.caption ? ` · ${currentImage.caption}` : ""}
                 {total > 1 ? ` (${safeIndex + 1} / ${total})` : ""}
               </span>
               <button
@@ -475,9 +625,10 @@ export function SwipeableProductGallery({
                   <ChevronLeft size={20} strokeWidth={2.2} />
                 </button>
               )}
-              <img
-                src={resolveEffectiveImageUrl(currentImage.src, currentImage.imagePresentation)}
+              <ResolvedGalleryImg
+                src={currentImage.src}
                 alt={currentImage.alt || productName}
+                imagePresentation={currentImage.imagePresentation}
                 className="apple-buy-lightbox-img"
               />
               {total > 1 && (
@@ -502,10 +653,11 @@ export function SwipeableProductGallery({
                     onClick={() => onSelectIndex(idx)}
                     aria-label={`View zoomed image ${idx + 1}`}
                   >
-                    <img
-                      src={resolveEffectiveImageUrl(img.src, img.imagePresentation)}
+                    <ResolvedGalleryImg
+                      src={img.src}
                       alt=""
-                      aria-hidden="true"
+                      ariaHidden
+                      imagePresentation={img.imagePresentation}
                     />
                   </button>
                 ))}

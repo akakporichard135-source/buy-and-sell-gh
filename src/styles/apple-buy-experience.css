@@ -277,15 +277,105 @@
   z-index: 4;
 }
 
+.apple-buy-autoplay-btn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1d1d1f;
+  cursor: pointer;
+  z-index: 5;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.apple-buy-autoplay-btn:hover {
+  transform: scale(1.06);
+  background: #ffffff;
+}
+
+.apple-buy-slide-caption {
+  margin: -4px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #6e6e73;
+  text-align: center;
+}
+
 @media (max-width: 768px) {
   .apple-buy-nav-btn {
-    display: none;
+    width: 34px;
+    height: 34px;
+    background: rgba(255, 255, 255, 0.88);
+  }
+  .apple-buy-nav-btn-prev {
+    left: 8px;
+  }
+  .apple-buy-nav-btn-next {
+    right: 8px;
   }
   .apple-buy-stage.apple-buy-swipe-stage {
     max-height: 420px;
   }
   .apple-buy-swipe-slide {
     padding: 20px;
+  }
+}
+
+/* Learn More Editorial Gallery Presentation Integration */
+.lm-editorial-gallery {
+  width: min(100%, 760px);
+  margin: 0 auto;
+}
+
+.lm-editorial-gallery .apple-buy-stage {
+  aspect-ratio: 16 / 10;
+  max-height: 480px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.04);
+}
+
+.lm-editorial-gallery.is-editorial-dark .apple-buy-stage {
+  background: #111113;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.lm-editorial-gallery.is-editorial-dark .apple-buy-thumb {
+  background: #18181c;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.lm-editorial-gallery.is-editorial-dark .apple-buy-thumb.is-selected {
+  border-color: var(--brand-gold, #d8a72d);
+  box-shadow: 0 0 0 2px rgba(216, 167, 45, 0.25);
+}
+
+.lm-editorial-gallery.is-editorial-dark .apple-buy-dot-inner {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.lm-editorial-gallery.is-editorial-dark .apple-buy-dot.is-active .apple-buy-dot-inner {
+  background: var(--brand-gold, #d8a72d);
+}
+
+.lm-editorial-gallery.is-editorial-dark .apple-buy-slide-caption {
+  color: #b8b8c0;
+}
+
+@media (max-width: 768px) {
+  .lm-editorial-gallery .apple-buy-stage {
+    aspect-ratio: 4 / 3;
+    max-height: 360px;
   }
 }
 

@@ -1,22 +1,33 @@
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Edit3,
+  Eye,
+  EyeOff,
   Image as ImageIcon,
   Layers,
+  Trash2,
   Upload,
 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { SUPPORTED_IMAGE_ACCEPT } from "../../cms/homepageBuilderUtils";
+import type { BackdropAnalysis } from "../../cms/imageBackgroundProcessor";
+import { resolveEffectiveImageUrl } from "../../cms/imagePresentation";
 import { useResolvedMediaUrl } from "../../cms/localMediaStore";
 import {
   extractAllLearnMoreImages,
+  getLearnMoreTargetSectionBackground,
   validateLearnMoreMediaUrl,
   type LearnMoreImageSlot,
   type LearnMoreMediaTarget,
 } from "../../cms/learnMoreMedia";
 import type { LearnMoreContent } from "../../cms/learnMoreRepository";
+import type { ImagePresentationConfig } from "../../cms/types";
 import type { EditorialTone } from "../../catalog/editorialStories";
+import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
+import { learnMoreMediaSlotKey } from "./AdminLearnMoreInteractiveInspectors";
 
 const FOCAL_POSITIONS = [
   { value: "top left", label: "Top Left" },
@@ -35,22 +46,26 @@ function PreviewImg({
   alt = "",
   fit = "contain",
   position = "center",
+  presentation,
   style,
 }: {
   src?: string | null;
   alt?: string;
   fit?: "contain" | "cover";
   position?: string;
+  presentation?: ImagePresentationConfig;
   style?: React.CSSProperties;
 }) {
-  const { resolvedUrl } = useResolvedMediaUrl(src);
+  const effectiveRaw = resolveEffectiveImageUrl(src || "", presentation);
+  const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
+  const finalSrc = resolvedUrl || effectiveRaw;
   const [errored, setErrored] = useState(false);
 
   useEffect(() => {
     setErrored(false);
-  }, [resolvedUrl]);
+  }, [finalSrc]);
 
-  if (!resolvedUrl || errored) {
+  if (!finalSrc || errored) {
     return (
       <div
         style={{
@@ -73,7 +88,7 @@ function PreviewImg({
 
   return (
     <img
-      src={resolvedUrl}
+      src={finalSrc}
       alt={alt}
       loading="lazy"
       onError={() => setErrored(true)}
@@ -439,19 +454,25 @@ interface StorySlotInspectorProps {
   activeItemKey: string;
   content: LearnMoreContent;
   onChangeContent: (next: LearnMoreContent) => void;
+  onSelectOutlineKey?: (key: string) => void;
   onUploadFile: (
     e: React.ChangeEvent<HTMLInputElement>,
     target: LearnMoreMediaTarget
   ) => Promise<boolean>;
   onOpenMediaLibrary: (target: LearnMoreMediaTarget) => void;
+  onUploadProcessedImage?: (file: File, label: string) => Promise<string>;
+  uploadedAnalysisBySlot?: Record<string, { url?: string; analysis: BackdropAnalysis }>;
 }
 
 export function LearnMoreStorySlotInspector({
   activeItemKey,
   content,
   onChangeContent,
+  onSelectOutlineKey,
   onUploadFile,
   onOpenMediaLibrary,
+  onUploadProcessedImage,
+  uploadedAnalysisBySlot = {},
 }: StorySlotInspectorProps) {
   const [urlError, setUrlError] = useState("");
   const clone = <T,>(v: T): T => structuredClone(v);
@@ -479,10 +500,76 @@ export function LearnMoreStorySlotInspector({
         <div
           className={`vlearn-live-stage-card ${hl.tone === "ink" || hl.tone === "plum" ? "is-dark" : "is-light"}`}
         >
-          <div className="vlearn-stage-top-bar">
+          <div className="vlearn-stage-top-bar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <span className="vlearn-stage-badge">
               HIGHLIGHTS CAROUSEL · CARD #{idx + 1} OF {content.story.highlights.length}
+              {hl.enabled === false ? " · HIDDEN" : ""}
             </span>
+            <div style={{ display: "flex", gap: 4 }}>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                title={hl.enabled === false ? "Show Highlight" : "Hide Highlight"}
+                onClick={() =>
+                  updateHighlight((item) => {
+                    item.enabled = item.enabled === false ? true : false;
+                  })
+                }
+              >
+                {hl.enabled === false ? <EyeOff size={12} /> : <Eye size={12} />}
+              </button>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                disabled={idx === 0}
+                onClick={() => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    const arr = [...next.story.highlights];
+                    [arr[idx], arr[idx - 1]] = [arr[idx - 1], arr[idx]];
+                    next.story.highlights = arr;
+                    next.story.cmsHighlightsManaged = true;
+                    onChangeContent(next);
+                    onSelectOutlineKey?.(`highlight:${idx - 1}`);
+                  }
+                }}
+              >
+                <ArrowUp size={12} />
+              </button>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                disabled={idx === content.story.highlights.length - 1}
+                onClick={() => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    const arr = [...next.story.highlights];
+                    [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                    next.story.highlights = arr;
+                    next.story.cmsHighlightsManaged = true;
+                    onChangeContent(next);
+                    onSelectOutlineKey?.(`highlight:${idx + 1}`);
+                  }
+                }}
+              >
+                <ArrowDown size={12} />
+              </button>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                onClick={() => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    next.story.highlights = next.story.highlights.filter((_, i) => i !== idx);
+                    next.story.cmsHighlightsManaged = true;
+                    onChangeContent(next);
+                    onSelectOutlineKey?.("highlights-header");
+                  }
+                }}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
           </div>
           <div className="vlearn-stage-inner is-layout-stacked">
             <div className="vlearn-stage-copy" style={{ textAlign: "center" }}>
@@ -495,6 +582,7 @@ export function LearnMoreStorySlotInspector({
                 alt={hl.image?.alt || hl.title}
                 fit={hl.image?.fit || "contain"}
                 position={hl.image?.position || "center"}
+                presentation={hl.image?.imagePresentation}
                 style={{ maxHeight: 220 }}
               />
             </div>
@@ -560,6 +648,7 @@ export function LearnMoreStorySlotInspector({
                 alt={hl.image?.alt || hl.title}
                 fit={hl.image?.fit || "contain"}
                 position={hl.image?.position || "center"}
+                presentation={hl.image?.imagePresentation}
               />
             </div>
             <div className="vlearn-media-actions">
@@ -693,6 +782,27 @@ export function LearnMoreStorySlotInspector({
                 </select>
               </div>
             </div>
+
+            <div style={{ marginTop: 12 }}>
+              <AdminImagePresentationControls
+                slotId={`lm-highlight-${idx}`}
+                imageUrl={hl.image?.src}
+                value={hl.image?.imagePresentation}
+                preset="editorial"
+                label={`Highlight #${idx + 1} Background Matching, Scale & Framing`}
+                sectionBackground={getLearnMoreTargetSectionBackground(content, target)}
+                onUploadProcessedImage={onUploadProcessedImage}
+                uploadedFileAnalysis={uploadedAnalysisBySlot[learnMoreMediaSlotKey(target)] || null}
+                onChange={(nextPres) =>
+                  updateHighlight((item) => {
+                    item.image = {
+                      ...(item.image || { src: "", alt: item.title }),
+                      imagePresentation: nextPres,
+                    };
+                  })
+                }
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -722,10 +832,76 @@ export function LearnMoreStorySlotInspector({
         <div
           className={`vlearn-live-stage-card ${ch.tone === "ink" || ch.tone === "plum" ? "is-dark" : "is-light"}`}
         >
-          <div className="vlearn-stage-top-bar">
+          <div className="vlearn-stage-top-bar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <span className="vlearn-stage-badge">
               EDITORIAL CHAPTER · #{idx + 1} OF {content.story.chapters.length} ({ch.layout.toUpperCase()})
+              {ch.enabled === false ? " · HIDDEN" : ""}
             </span>
+            <div style={{ display: "flex", gap: 4 }}>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                title={ch.enabled === false ? "Show Chapter" : "Hide Chapter"}
+                onClick={() =>
+                  updateChapter((item) => {
+                    item.enabled = item.enabled === false ? true : false;
+                  })
+                }
+              >
+                {ch.enabled === false ? <EyeOff size={12} /> : <Eye size={12} />}
+              </button>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                disabled={idx === 0}
+                onClick={() => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    const arr = [...next.story.chapters];
+                    [arr[idx], arr[idx - 1]] = [arr[idx - 1], arr[idx]];
+                    next.story.chapters = arr;
+                    next.story.cmsChaptersManaged = true;
+                    onChangeContent(next);
+                    onSelectOutlineKey?.(`chapter:${idx - 1}`);
+                  }
+                }}
+              >
+                <ArrowUp size={12} />
+              </button>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                disabled={idx === content.story.chapters.length - 1}
+                onClick={() => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    const arr = [...next.story.chapters];
+                    [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                    next.story.chapters = arr;
+                    next.story.cmsChaptersManaged = true;
+                    onChangeContent(next);
+                    onSelectOutlineKey?.(`chapter:${idx + 1}`);
+                  }
+                }}
+              >
+                <ArrowDown size={12} />
+              </button>
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm"
+                onClick={() => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    next.story.chapters = next.story.chapters.filter((_, i) => i !== idx);
+                    next.story.cmsChaptersManaged = true;
+                    onChangeContent(next);
+                    onSelectOutlineKey?.("chapters-manager");
+                  }
+                }}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
           </div>
           <div className="vlearn-stage-inner is-layout-split-right">
             <div className="vlearn-stage-copy" style={{ textAlign: "left" }}>
@@ -739,6 +915,7 @@ export function LearnMoreStorySlotInspector({
                 alt={ch.image?.alt || ch.title}
                 fit={ch.image?.fit || "contain"}
                 position={ch.image?.position || "center"}
+                presentation={ch.image?.imagePresentation}
                 style={{ maxHeight: 220 }}
               />
             </div>
@@ -808,7 +985,7 @@ export function LearnMoreStorySlotInspector({
               }
             />
           </div>
-          <div className="vlearn-form-group" style={{ marginBottom: 0 }}>
+          <div className="vlearn-form-group">
             <label className="vlearn-form-label">Editorial Description</label>
             <textarea
               className="vlearn-textarea"
@@ -821,6 +998,58 @@ export function LearnMoreStorySlotInspector({
               }
             />
           </div>
+          <div className="vlearn-grid-3">
+            <div className="vlearn-form-group" style={{ marginBottom: 0 }}>
+              <label className="vlearn-form-label">Metric Value (Optional)</label>
+              <input
+                type="text"
+                className="vlearn-input"
+                placeholder="e.g. 18 hrs"
+                value={ch.metric?.value || ""}
+                onChange={(e) =>
+                  updateChapter((item) => {
+                    const val = e.target.value;
+                    const lbl = item.metric?.label || "";
+                    item.metric = val || lbl ? { value: val, label: lbl } : undefined;
+                  })
+                }
+              />
+            </div>
+            <div className="vlearn-form-group" style={{ marginBottom: 0 }}>
+              <label className="vlearn-form-label">Metric Label (Optional)</label>
+              <input
+                type="text"
+                className="vlearn-input"
+                placeholder="e.g. All-day battery"
+                value={ch.metric?.label || ""}
+                onChange={(e) =>
+                  updateChapter((item) => {
+                    const lbl = e.target.value;
+                    const val = item.metric?.value || "";
+                    item.metric = val || lbl ? { value: val, label: lbl } : undefined;
+                  })
+                }
+              />
+            </div>
+            <div className="vlearn-form-group" style={{ marginBottom: 0 }}>
+              <label className="vlearn-form-label">Spec Pills (comma-separated)</label>
+              <input
+                type="text"
+                className="vlearn-input"
+                placeholder="e.g. A19 Pro, Ceramic Shield"
+                value={(ch.pills || []).join(", ")}
+                onChange={(e) =>
+                  updateChapter((item) => {
+                    const pills = e.target.value
+                      .split(",")
+                      .map((p) => p.trim())
+                      .filter(Boolean);
+                    item.pills = pills.length > 0 ? pills : undefined;
+                  })
+                }
+              />
+            </div>
+          </div>
         </div>
 
         <div className="vlearn-editor-card">
@@ -832,6 +1061,7 @@ export function LearnMoreStorySlotInspector({
                 alt={ch.image?.alt || ch.title}
                 fit={ch.image?.fit || "contain"}
                 position={ch.image?.position || "center"}
+                presentation={ch.image?.imagePresentation}
               />
             </div>
             <div className="vlearn-media-actions">
@@ -965,20 +1195,114 @@ export function LearnMoreStorySlotInspector({
                 </select>
               </div>
             </div>
+
+            <div style={{ marginTop: 12 }}>
+              <AdminImagePresentationControls
+                slotId={`lm-chapter-${idx}`}
+                imageUrl={ch.image?.src}
+                value={ch.image?.imagePresentation}
+                preset="editorial"
+                label={`Chapter #${idx + 1} Background Matching, Scale & Framing`}
+                sectionBackground={getLearnMoreTargetSectionBackground(content, target)}
+                onUploadProcessedImage={onUploadProcessedImage}
+                uploadedFileAnalysis={uploadedAnalysisBySlot[learnMoreMediaSlotKey(target)] || null}
+                onChange={(nextPres) =>
+                  updateChapter((item) => {
+                    item.image = {
+                      ...(item.image || { src: "", alt: item.title }),
+                      imagePresentation: nextPres,
+                    };
+                  })
+                }
+              />
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
-  // 3. Editorial Final CTA Image Inspector ("final-image")
+  // 3. Editorial Final CTA Image & Banner Inspector ("final-image")
   if (content.kind === "editorial" && activeItemKey === "final-image") {
     const img = content.story.finalImage;
+    const banner = content.story.finalBanner || { enabled: true };
     const target: LearnMoreMediaTarget = { field: "finalImage" };
     const mobileTarget: LearnMoreMediaTarget = { field: "finalMobileImage" };
 
     return (
       <div className="vlearn-inspector-cards" data-testid="final-image-inspector">
+        <div className="vlearn-editor-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h3 className="vlearn-card-section-heading" style={{ margin: 0 }}>
+              Final Conversion Banner Copy &amp; Visibility
+            </h3>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={banner.enabled !== false}
+                onChange={(e) => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    next.story.finalBanner = { ...(next.story.finalBanner || {}), enabled: e.target.checked };
+                    onChangeContent(next);
+                  }
+                }}
+              />
+              Visible
+            </label>
+          </div>
+          <div className="vlearn-grid-2">
+            <div className="vlearn-form-group">
+              <label className="vlearn-form-label">Banner Eyebrow Override</label>
+              <input
+                type="text"
+                className="vlearn-input"
+                placeholder={content.story.eyebrow || "BUY & SELL GH"}
+                value={banner.eyebrow || ""}
+                onChange={(e) => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    next.story.finalBanner = { ...(next.story.finalBanner || {}), eyebrow: e.target.value || undefined };
+                    onChangeContent(next);
+                  }
+                }}
+              />
+            </div>
+            <div className="vlearn-form-group">
+              <label className="vlearn-form-label">Banner Headline Override</label>
+              <input
+                type="text"
+                className="vlearn-input"
+                placeholder={content.story.name}
+                value={banner.title || ""}
+                onChange={(e) => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    next.story.finalBanner = { ...(next.story.finalBanner || {}), title: e.target.value || undefined };
+                    onChangeContent(next);
+                  }
+                }}
+              />
+            </div>
+          </div>
+          <div className="vlearn-form-group" style={{ marginBottom: 0 }}>
+            <label className="vlearn-form-label">Banner Subtitle Override</label>
+            <input
+              type="text"
+              className="vlearn-input"
+              placeholder={content.story.tagline}
+              value={banner.subtitle || ""}
+              onChange={(e) => {
+                const next = clone(content);
+                if (next.kind === "editorial") {
+                  next.story.finalBanner = { ...(next.story.finalBanner || {}), subtitle: e.target.value || undefined };
+                  onChangeContent(next);
+                }
+              }}
+            />
+          </div>
+        </div>
+
         <div className="vlearn-editor-card">
           <h3 className="vlearn-card-section-heading">Final Conversion Banner Image</h3>
           <div className="vlearn-media-picker-card">
@@ -988,6 +1312,7 @@ export function LearnMoreStorySlotInspector({
                 alt={img?.alt || content.story.name}
                 fit={img?.fit || "contain"}
                 position={img?.position || "center"}
+                presentation={img?.imagePresentation}
               />
             </div>
             <div className="vlearn-media-actions">
@@ -1055,6 +1380,28 @@ export function LearnMoreStorySlotInspector({
                   }}
                 />
               </div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <AdminImagePresentationControls
+                slotId="lm-final-banner"
+                imageUrl={img?.src}
+                value={img?.imagePresentation}
+                preset="editorial"
+                label="Final Banner Background Matching, Scale & Framing"
+                sectionBackground="#f5f5f7"
+                onUploadProcessedImage={onUploadProcessedImage}
+                uploadedFileAnalysis={uploadedAnalysisBySlot[learnMoreMediaSlotKey(target)] || null}
+                onChange={(nextPres) => {
+                  const next = clone(content);
+                  if (next.kind === "editorial") {
+                    next.story.finalImage = {
+                      ...(next.story.finalImage || { src: "", alt: next.story.name }),
+                      imagePresentation: nextPres,
+                    };
+                    onChangeContent(next);
+                  }
+                }}
+              />
             </div>
           </div>
         </div>
