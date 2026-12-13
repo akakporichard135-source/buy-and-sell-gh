@@ -3,7 +3,12 @@ import { ArrowRight, Braces, Cpu, Sparkles, Workflow, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
 import { SEO } from "../components/SEO";
 import { editorialStories } from "../catalog/editorialStories";
-import { fetchPublishedLearnMore, getPublishedLearnMoreSync, mergeLearnMoreWithBundled, refreshBundledStoryAssets, sectionsAt, type LearnMoreContent } from "../cms/learnMoreRepository";
+import { fetchPublishedLearnMore, getPublishedLearnMoreSync, mergeLearnMoreWithBundled, sectionsAt, type LearnMoreContent } from "../cms/learnMoreRepository";
+import {
+  resolveEffectiveImageUrl,
+  resolveImageFrameStyle,
+  resolveImagePresentationStyle,
+} from "../cms/imagePresentation";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import { MinimalEditorialProductStory } from "../components/MinimalEditorialProductStory";
 import { LearnMoreSections } from "../components/LearnMoreSections";
@@ -54,10 +59,12 @@ export function MacLaunchPage({ product, preview }: { product: NewMacLaunchKey; 
 
   const content = preview || published;
   const launch = newMacLaunches[product];
-  const macStudioResolvedStory =
+  const macStudioMerged =
     content?.kind === "mac-studio"
-      ? refreshBundledStoryAssets(content.story, macStudioStory)
-      : macStudioStory;
+      ? mergeLearnMoreWithBundled(content, "mac-studio")
+      : null;
+  const macStudioResolvedStory =
+    macStudioMerged?.kind === "mac-studio" ? macStudioMerged.story : macStudioStory;
   const { resolvedUrl: resolvedHeroSrc } = useResolvedMediaUrl(macStudioResolvedStory.image.src);
   const { resolvedUrl: resolvedMobileSrc } = useResolvedMediaUrl(macStudioResolvedStory.image.mobileSrc);
 
@@ -147,13 +154,57 @@ function MacStoryPanel({ section }: { section: MacStudioPanel }) {
   }, []);
 
   const Icon = panelIcons[section.icon] || Zap;
+  const effectiveRaw = section.image?.src
+    ? resolveEffectiveImageUrl(section.image.src, section.image.imagePresentation)
+    : "";
+  const { resolvedUrl: resolvedPanelImg } = useResolvedMediaUrl(effectiveRaw);
+  const panelImgSrc = resolvedPanelImg || effectiveRaw;
+  const panelBg =
+    section.tone === "dark"
+      ? "#0d0d0f"
+      : section.tone === "blue"
+      ? "#11131c"
+      : section.tone === "gold"
+      ? "#fff8e7"
+      : "#f5f5f7";
+  const panelImgStyle = section.image
+    ? resolveImagePresentationStyle(section.image.imagePresentation, {
+        defaultFit: section.image.fit || "contain",
+        defaultPosition: section.image.position || "center",
+        sectionBackground: panelBg,
+        baseStyle: {
+          objectFit: section.image.fit || "contain",
+          objectPosition: section.image.position || "center",
+        },
+      })
+    : undefined;
+  const panelFrameStyle = resolveImageFrameStyle(section.image?.imagePresentation, {
+    clearContainerTintOnInherit: true,
+  });
+
   return (
     <article ref={panelRef} className={`mac-story-panel mac-story-panel-${section.tone ?? "light"}`}>
-      <Icon size={30} aria-hidden="true" />
-      <p className="store-eyebrow">{section.eyebrow}</p>
-      <h2>{section.title}</h2>
-      <p>{section.description}</p>
-      <ul>{section.facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
+      <div className="mac-story-panel-copy">
+        <Icon size={30} aria-hidden="true" />
+        <p className="store-eyebrow">{section.eyebrow}</p>
+        <h2>{section.title}</h2>
+        <p>{section.description}</p>
+        <ul>{section.facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
+      </div>
+      {panelImgSrc ? (
+        <div
+          className={`mac-story-panel-media ${section.image?.fit === "cover" ? "is-cover" : "is-contain"}`}
+          style={panelFrameStyle}
+        >
+          <img
+            src={panelImgSrc}
+            alt={section.image?.alt || section.title}
+            loading="lazy"
+            decoding="async"
+            style={panelImgStyle}
+          />
+        </div>
+      ) : null}
     </article>
   );
 }

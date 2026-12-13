@@ -416,7 +416,7 @@ export function SwipeableProductGallery({
             transition:
               isDragging || prefersReducedMotion
                 ? "none"
-                : "transform 0.54s cubic-bezier(0.22, 1, 0.36, 1)",
+                : "transform 0.56s cubic-bezier(0.16, 1, 0.3, 1)",
           }}
         >
           {images.map((img, idx) => {

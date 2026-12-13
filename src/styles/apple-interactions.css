@@ -1,21 +1,24 @@
 /* ============================================================================
-   BUY & SELL GH — PREMIUM SLOW-MOTION INTERACTIONS & MOTION SYSTEM
-   Preserves Buy & Sell GH white-and-gold visual identity (#d8a72d / #c59f27).
-   Zero scroll-jacking · Zero layout shift · Full prefers-reduced-motion support.
+   BUY & SELL GH — PREMIUM CINEMATIC SLOW-MOTION SYSTEM
+   Preserves Buy & Sell GH white, grey & gold visual identity (#d8a72d / #c59f27).
+   Zero scroll-jacking · Zero layout shift · Zero CSS blur on product photos.
+   Full prefers-reduced-motion: reduce compliance.
    ============================================================================ */
 
 :root {
+  --bsg-ease-cinema: cubic-bezier(0.16, 1, 0.3, 1);
   --bsg-ease-luxury: cubic-bezier(0.22, 1, 0.36, 1);
   --bsg-ease-calm: cubic-bezier(0.16, 1, 0.3, 1);
   --bsg-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --bsg-ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --bsg-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 
-  --bsg-duration-reveal: 680ms;
-  --bsg-duration-media: 740ms;
-  --bsg-duration-slide: 540ms;
-  --bsg-duration-hover: 440ms;
-  --bsg-duration-route: 460ms;
+  --bsg-duration-reveal: 760ms;
+  --bsg-duration-media: 840ms;
+  --bsg-duration-hero-zoom: 3800ms;
+  --bsg-duration-slide: 560ms;
+  --bsg-duration-hover: 520ms;
+  --bsg-duration-route: 320ms;
   --bsg-duration-ui: 220ms;
 
   --bsg-gold-ring: rgba(216, 167, 45, 0.36);
@@ -31,7 +34,7 @@
 
 @keyframes bsgRouteFadeIn {
   from {
-    opacity: 0.01;
+    opacity: 0.48;
   }
   to {
     opacity: 1;
@@ -39,28 +42,28 @@
 }
 
 /* ----------------------------------------------------------------------------
-   2. Calm, Zero-CLS Progressive Scroll Reveals (A. Scroll Reveal)
+   2. Calm, Zero-CLS Progressive Scroll Reveals (Headings, Editorial & Media)
    ---------------------------------------------------------------------------- */
 [data-bsg-reveal] {
   opacity: 0;
   will-change: opacity, transform;
   transition-property: opacity, transform;
-  transition-timing-function: var(--bsg-ease-luxury);
+  transition-timing-function: var(--bsg-ease-cinema);
   transition-delay: var(--bsg-reveal-delay, 0ms);
 }
 
 [data-bsg-reveal="heading"] {
   transform: translate3d(0, 14px, 0);
-  transition-duration: 640ms;
+  transition-duration: 700ms;
 }
 
 [data-bsg-reveal="editorial"] {
-  transform: translate3d(0, 18px, 0);
+  transform: translate3d(0, 20px, 0);
   transition-duration: var(--bsg-duration-reveal);
 }
 
 [data-bsg-reveal="media"] {
-  transform: translate3d(0, 14px, 0) scale(0.984);
+  transform: translate3d(0, 18px, 0) scale(0.982);
   transition-duration: var(--bsg-duration-media);
 }
 
@@ -73,10 +76,10 @@
 /* Opt-in reveal class (useScrollReveal compatibility) */
 .bsg-reveal {
   opacity: 0;
-  transform: translate3d(0, 14px, 0);
+  transform: translate3d(0, 16px, 0);
   transition:
-    opacity var(--bsg-duration-reveal) var(--bsg-ease-luxury),
-    transform var(--bsg-duration-reveal) var(--bsg-ease-luxury);
+    opacity var(--bsg-duration-reveal) var(--bsg-ease-cinema),
+    transform var(--bsg-duration-reveal) var(--bsg-ease-cinema);
 }
 
 .bsg-reveal.is-visible {
@@ -85,10 +88,64 @@
 }
 
 /* ----------------------------------------------------------------------------
-   3. Silky Product Imagery & Hero Transitions (B. Product Imagery — Zero CSS Blur)
+   3. Cinematic Slow-Motion Hero Dolly-Out & Subtle GPU Scroll Parallax
+      Uses individual CSS `scale` and `translate` so Admin CMS inline `transform`
+      and scroll-reveal `transform` compose cleanly with zero conflicts.
+   ---------------------------------------------------------------------------- */
+.minimal-editorial-hero {
+  overflow: clip;
+}
+
+.editorial-chapter-art:has(.editorial-image-cover),
+.lm-tab-panel-media:has(.is-cover),
+.learn-more-extra-image:has(.editorial-image-cover) {
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+[data-bsg-cinematic-hero="studio"] {
+  animation: bsgHeroDollyStudio var(--bsg-duration-hero-zoom) var(--bsg-ease-cinema) both;
+  transform-origin: center center;
+}
+
+[data-bsg-cinematic-hero="cover"] {
+  animation: bsgHeroDollyCover var(--bsg-duration-hero-zoom) var(--bsg-ease-cinema) both;
+  transform-origin: center center;
+}
+
+@keyframes bsgHeroDollyStudio {
+  from {
+    scale: 1.038;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+@keyframes bsgHeroDollyCover {
+  from {
+    scale: 1.095;
+  }
+  to {
+    scale: 1.055;
+  }
+}
+
+/* Subtle GPU-composited scroll parallax (clamped <=10px desktop, <=5px mobile) */
+[data-bsg-parallax] {
+  translate: 0 var(--bsg-parallax-y, 0px);
+  transition: translate 90ms linear;
+}
+
+[data-bsg-parallax][data-bsg-parallax-cover="true"] {
+  scale: 1.055;
+}
+
+/* ----------------------------------------------------------------------------
+   4. Silky Product Imagery, Gallery & Feature-Tab Transitions (Zero CSS Blur)
    ---------------------------------------------------------------------------- */
 .apple-buy-color-fade {
-  animation: bsgColorCrossfade 520ms var(--bsg-ease-luxury);
+  animation: bsgColorCrossfade 540ms var(--bsg-ease-cinema);
   will-change: opacity, transform;
 }
 
@@ -103,24 +160,45 @@
   }
 }
 
-.apple-buy-stage-img {
+.apple-buy-swipe-slide {
   transition:
-    transform var(--bsg-duration-slide) var(--bsg-ease-luxury),
-    opacity 420ms var(--bsg-ease-luxury);
+    opacity 500ms var(--bsg-ease-cinema),
+    transform 540ms var(--bsg-ease-cinema);
 }
 
-/* Calm hero & interactive feature panel image transitions (excludes <video>) */
+.apple-buy-swipe-slide.is-inactive-slide {
+  opacity: 0.72;
+  transform: scale(0.976);
+}
+
+.apple-buy-swipe-slide.is-active-slide {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.apple-buy-stage-img {
+  transition:
+    transform var(--bsg-duration-slide) var(--bsg-ease-cinema),
+    scale 720ms var(--bsg-ease-cinema),
+    opacity 440ms var(--bsg-ease-cinema);
+}
+
+/* Calm feature-tab & category hero image transitions (excludes <video>) */
 .iphone-hero-stage-media img,
 .acc-hero-slide-media img,
 .lm-feature-panel-media img,
-.minimal-editorial-hero-image img {
-  animation: bsgSoftMediaEnter 620ms var(--bsg-ease-luxury);
+.lm-tab-panel-media img {
+  animation: bsgSoftMediaEnter 660ms var(--bsg-ease-cinema);
+}
+
+.bsg-tab-fade {
+  animation: bsgTabContentIn 460ms var(--bsg-ease-cinema);
 }
 
 @keyframes bsgSoftMediaEnter {
   from {
-    opacity: 0.15;
-    transform: scale(0.988);
+    opacity: 0.16;
+    transform: scale(0.986);
   }
   to {
     opacity: 1;
@@ -128,17 +206,37 @@
   }
 }
 
+@keyframes bsgTabContentIn {
+  from {
+    opacity: 0.08;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 /* ----------------------------------------------------------------------------
-   4. Tactile Gold Buttons, Cards & Configuration Controls (C. Buttons & Cards)
-   Immediate click responsiveness; calm hover lift on fine-pointer desktops only.
+   5. Tactile Gold Buttons, Cards & Configuration Controls
+      Immediate click responsiveness; calm hover lift on fine-pointer desktops.
    ---------------------------------------------------------------------------- */
 .btn-primary,
-.minimal-editorial-buy,
+.btn-secondary,
+.home-ref-button,
 .home-ref-btn-primary,
+.store-button,
+.minimal-editorial-buy,
+.minimal-editorial-secondary-cta,
+.minimal-editorial-subnav-buy,
+.editorial-buy,
 .bsg-cfg-add-btn,
 .apple-buy-add-btn,
+.apple-checkout-btn-primary,
 .lm-finish-buy-btn,
 .lm-compare-buy-btn,
+.lm-tab-pill,
+.lm-size-pill,
 .store-vibrant-buy-pill {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -146,17 +244,26 @@
     background-color var(--bsg-duration-ui) var(--bsg-ease-luxury),
     border-color var(--bsg-duration-ui) var(--bsg-ease-luxury),
     color var(--bsg-duration-ui) var(--bsg-ease-luxury),
-    box-shadow 300ms var(--bsg-ease-luxury),
-    transform 260ms var(--bsg-ease-luxury);
+    box-shadow 320ms var(--bsg-ease-cinema),
+    transform 280ms var(--bsg-ease-cinema);
 }
 
 .btn-primary:active:not(:disabled),
-.minimal-editorial-buy:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.home-ref-button:active:not(:disabled),
 .home-ref-btn-primary:active:not(:disabled),
+.store-button:active:not(:disabled),
+.minimal-editorial-buy:active:not(:disabled),
+.minimal-editorial-secondary-cta:active:not(:disabled),
+.minimal-editorial-subnav-buy:active:not(:disabled),
+.editorial-buy:active:not(:disabled),
 .bsg-cfg-add-btn:active:not(:disabled),
 .apple-buy-add-btn:active:not(:disabled),
+.apple-checkout-btn-primary:active:not(:disabled),
 .lm-finish-buy-btn:active:not(:disabled),
 .lm-compare-buy-btn:active:not(:disabled),
+.lm-tab-pill:active:not(:disabled),
+.lm-size-pill:active:not(:disabled),
 .store-vibrant-buy-pill:active:not(:disabled) {
   transform: scale(0.984);
   transition-duration: 110ms;
@@ -185,7 +292,10 @@
 .apple-buy-swatch:focus-visible,
 .bsg-disclosure-trigger:focus-visible,
 .btn-primary:focus-visible,
-.minimal-editorial-buy:focus-visible {
+.minimal-editorial-buy:focus-visible,
+.home-ref-button:focus-visible,
+.lm-tab-pill:focus-visible,
+.lm-size-pill:focus-visible {
   outline: 2.5px solid #c59f27;
   outline-offset: 2px;
 }
@@ -210,7 +320,8 @@
 }
 
 .bsg-cfg-swatch-btn,
-.apple-buy-swatch {
+.apple-buy-swatch,
+.lm-finish-swatch-btn {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -220,21 +331,34 @@
 }
 
 .bsg-cfg-swatch-btn:active,
-.apple-buy-swatch:active {
+.apple-buy-swatch:active,
+.lm-finish-swatch-btn:active {
   transform: scale(0.93);
 }
 
-/* Fine-pointer desktop hover polish: gentle elevation & slow image breath */
+/* Fine-pointer desktop hover polish: gentle elevation & slow cinematic image zoom */
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover:not(:disabled),
-  .minimal-editorial-buy:hover:not(:disabled),
+  .home-ref-button-primary:hover:not(:disabled),
   .home-ref-btn-primary:hover:not(:disabled),
+  .store-button-primary:hover:not(:disabled),
+  .minimal-editorial-buy:hover:not(:disabled),
+  .minimal-editorial-subnav-buy:hover:not(:disabled),
+  .editorial-buy:hover:not(:disabled),
   .bsg-cfg-add-btn:hover:not(:disabled),
   .apple-buy-add-btn:hover:not(:disabled),
+  .apple-checkout-btn-primary:hover:not(:disabled),
   .lm-finish-buy-btn:hover:not(:disabled),
   .lm-compare-buy-btn:hover:not(:disabled) {
     transform: translateY(-1.5px);
     box-shadow: 0 8px 22px var(--bsg-gold-glow);
+  }
+
+  .btn-secondary:hover:not(:disabled),
+  .home-ref-button-secondary:hover:not(:disabled),
+  .minimal-editorial-secondary-cta:hover:not(:disabled),
+  .store-button-secondary:hover:not(:disabled) {
+    transform: translateY(-1px);
   }
 
   .bsg-cfg-card:hover:not(:disabled),
@@ -243,62 +367,121 @@
     box-shadow: 0 8px 22px rgba(17, 17, 17, 0.06);
   }
 
+  /* Subtle stage breath on product gallery hover (disabled during drag) */
+  .apple-buy-stage:not(.is-dragging):hover .apple-buy-swipe-slide.is-active-slide .apple-buy-stage-img {
+    scale: 1.02;
+  }
+
+  /* Homepage showcase tiles: slow, restrained image glide on hover (preserves CMS inline transforms) */
+  .home-ref-tile:not([data-media-mode="video"]) .home-ref-tile-image,
+  .home-ref-custom-gallery-item img,
+  .home-ref-service-card img {
+    transition: scale 760ms var(--bsg-ease-cinema);
+  }
+
+  .home-ref-tile:not([data-media-mode="video"]):hover .home-ref-tile-image {
+    scale: 1.026;
+  }
+
+  .home-ref-custom-gallery-item:hover img,
+  .home-ref-service-card:hover img {
+    scale: 1.032;
+  }
+
+  /* Store, Category, Homepage & Learn More cards: refined elevation & smooth image scale */
   .product-card,
+  .store-product-card,
+  .store-vibrant-card,
+  .store-editorial-tile,
+  .store-recomm-card,
+  .store-help-card,
+  .store-difference-bento-card,
   .mac-lineup-card,
+  .mac-catalog-card,
   .ipad-lineup-card,
+  .ipad-custom-prod-card,
   .iphone-lineup-card,
   .watch-lineup-card,
+  .airpods-hero-tile,
   .mac-why-card,
   .ipad-why-card,
   .iphone-why-card,
   .watch-why-card,
+  .airpods-feature-card,
   .acc-bento-card,
+  .acc-why-card,
   .lm-compare-card,
   .lm-curated-card,
+  .minimal-editorial-info-card,
+  .minimal-editorial-assurance-card,
+  .pdp-info-card,
+  .home-ref-custom-gallery-item,
   .home-ref-service-card {
     transition:
-      transform var(--bsg-duration-hover) var(--bsg-ease-luxury),
-      box-shadow var(--bsg-duration-hover) var(--bsg-ease-luxury);
+      transform var(--bsg-duration-hover) var(--bsg-ease-cinema),
+      box-shadow var(--bsg-duration-hover) var(--bsg-ease-cinema);
   }
 
   .product-card:hover,
+  .store-product-card:hover,
+  .store-help-card:hover,
+  .store-difference-bento-card:hover,
   .mac-why-card:hover,
   .ipad-why-card:hover,
   .iphone-why-card:hover,
   .watch-why-card:hover,
+  .airpods-feature-card:hover,
+  .acc-bento-card:hover,
+  .acc-why-card:hover,
   .lm-compare-card:hover,
   .lm-curated-card:hover,
+  .minimal-editorial-info-card:hover,
+  .minimal-editorial-assurance-card:hover,
+  .pdp-info-card:hover,
+  .home-ref-custom-gallery-item:hover,
   .home-ref-service-card:hover {
     transform: translateY(-3px);
     box-shadow: 0 14px 34px rgba(17, 17, 17, 0.08);
   }
 
   .product-card img,
+  .store-product-card img,
   .mac-lineup-card img,
+  .mac-catalog-card img,
   .ipad-lineup-card img,
+  .ipad-custom-prod-card img,
   .iphone-lineup-card img,
   .watch-lineup-card img,
+  .airpods-hero-tile img,
+  .acc-bento-card img,
   .lm-compare-card img,
   .lm-curated-card img,
+  .editorial-highlight-art img,
   .store-recomm-img,
   .store-vibrant-card-bg,
   .store-editorial-tile-bg {
-    transition: transform 640ms var(--bsg-ease-luxury);
+    transition: transform 720ms var(--bsg-ease-cinema);
   }
 
   .product-card:hover img,
+  .store-product-card:hover img,
   .mac-lineup-card:hover img,
+  .mac-catalog-card:hover img,
   .ipad-lineup-card:hover img,
+  .ipad-custom-prod-card:hover img,
   .iphone-lineup-card:hover img,
   .watch-lineup-card:hover img,
+  .airpods-hero-tile:hover img,
+  .acc-bento-card:hover img,
   .lm-compare-card:hover img,
-  .lm-curated-card:hover img {
+  .lm-curated-card:hover img,
+  .editorial-highlight:hover .editorial-highlight-art img {
     transform: scale(1.028);
   }
 }
 
 /* ----------------------------------------------------------------------------
-   5. Smooth CSS-Grid Expandable Sections & Dropdowns (Zero Layout Jump)
+   6. Smooth CSS-Grid Expandable Sections & Dropdowns (Zero Layout Jump)
    ---------------------------------------------------------------------------- */
 .bsg-disclosure {
   border-radius: 16px;
@@ -369,8 +552,8 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 340ms var(--bsg-ease-luxury),
-    opacity 280ms var(--bsg-ease-luxury);
+    grid-template-rows 340ms var(--bsg-ease-cinema),
+    opacity 280ms var(--bsg-ease-cinema);
 }
 
 .bsg-disclosure.is-open .bsg-disclosure-panel {
@@ -393,14 +576,14 @@
 
 /* Native <details> & category ecosystem accordions smooth reveal */
 details[open] > *:not(summary) {
-  animation: bsgFadeSlideDown 300ms var(--bsg-ease-luxury);
+  animation: bsgFadeSlideDown 320ms var(--bsg-ease-cinema);
 }
 
 .mac-eco-panel,
 .ipad-eco-panel,
 .iphone-eco-body,
 .watch-eco-body {
-  animation: bsgFadeSlideDown 340ms var(--bsg-ease-luxury);
+  animation: bsgFadeSlideDown 360ms var(--bsg-ease-cinema);
 }
 
 @keyframes bsgFadeSlideDown {
@@ -415,16 +598,39 @@ details[open] > *:not(summary) {
 }
 
 /* ----------------------------------------------------------------------------
-   6. Polished Modal, Zoom Lightbox & Drawer Transitions
+   7. Polished Modal, Instant Search, Zoom Lightbox & Drawer Transitions
    ---------------------------------------------------------------------------- */
 .apple-buy-lightbox-overlay {
-  animation: bsgBackdropIn 280ms var(--bsg-ease-luxury);
+  animation: bsgBackdropIn 280ms var(--bsg-ease-cinema);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
 
 .apple-buy-lightbox-dialog {
-  animation: bsgDialogScaleIn 380ms var(--bsg-ease-luxury);
+  animation: bsgDialogScaleIn 380ms var(--bsg-ease-cinema);
+}
+
+.instant-search-backdrop {
+  animation: bsgBackdropIn 240ms var(--bsg-ease-cinema);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.instant-search-panel {
+  animation: bsgDialogScaleIn 320ms var(--bsg-ease-cinema);
+}
+
+.instant-search-result {
+  transition:
+    background-color 180ms var(--bsg-ease-luxury),
+    border-color 180ms var(--bsg-ease-luxury),
+    transform 220ms var(--bsg-ease-cinema);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .instant-search-result:hover {
+    transform: translateY(-1px);
+  }
 }
 
 .admin-drawer-panel {
@@ -443,7 +649,7 @@ details[open] > *:not(summary) {
 @keyframes bsgDialogScaleIn {
   from {
     opacity: 0;
-    transform: scale(0.965) translate3d(0, 10px, 0);
+    transform: scale(0.968) translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -463,15 +669,17 @@ details[open] > *:not(summary) {
 }
 
 /* ----------------------------------------------------------------------------
-   7. Strict Accessibility: Respect prefers-reduced-motion: reduce
+   8. Strict Accessibility: Respect prefers-reduced-motion: reduce
    ---------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .bsg-route-transition,
   .apple-buy-color-fade,
+  .bsg-tab-fade,
+  [data-bsg-cinematic-hero],
   .iphone-hero-stage-media img,
   .acc-hero-slide-media img,
   .lm-feature-panel-media img,
-  .minimal-editorial-hero-image img,
+  .lm-tab-panel-media img,
   .bsg-cfg-card.is-selected .bsg-cfg-check-badge,
   details[open] > *:not(summary),
   .mac-eco-panel,
@@ -480,8 +688,18 @@ details[open] > *:not(summary) {
   .watch-eco-body,
   .apple-buy-lightbox-overlay,
   .apple-buy-lightbox-dialog,
+  .instant-search-backdrop,
+  .instant-search-panel,
   .admin-drawer-panel {
     animation: none !important;
+  }
+
+  [data-bsg-parallax],
+  [data-bsg-parallax][data-bsg-parallax-cover="true"],
+  [data-bsg-cinematic-hero] {
+    translate: none !important;
+    scale: none !important;
+    transition: none !important;
   }
 
   [data-bsg-reveal],
@@ -498,41 +716,73 @@ details[open] > *:not(summary) {
   .apple-buy-dot,
   .apple-buy-dot-inner,
   .btn-primary,
-  .minimal-editorial-buy,
+  .btn-secondary,
+  .home-ref-button,
   .home-ref-btn-primary,
+  .store-button,
+  .minimal-editorial-buy,
+  .minimal-editorial-secondary-cta,
+  .minimal-editorial-subnav-buy,
+  .editorial-buy,
   .bsg-cfg-add-btn,
   .apple-buy-add-btn,
+  .apple-checkout-btn-primary,
   .lm-finish-buy-btn,
   .lm-compare-buy-btn,
+  .lm-tab-pill,
+  .lm-size-pill,
   .store-vibrant-buy-pill,
   .bsg-cfg-card,
   .apple-buy-option-card,
   .bsg-cfg-swatch-btn,
   .apple-buy-swatch,
+  .lm-finish-swatch-btn,
   .bsg-disclosure,
   .bsg-disclosure-trigger,
   .bsg-disclosure-chevron,
   .bsg-disclosure-panel,
+  .instant-search-result,
+  .home-ref-tile .home-ref-tile-image,
+  .home-ref-custom-gallery-item,
+  .home-ref-custom-gallery-item img,
+  .home-ref-service-card,
+  .home-ref-service-card img,
   .product-card,
   .product-card img,
+  .store-product-card,
+  .store-product-card img,
   .mac-lineup-card,
   .mac-lineup-card img,
+  .mac-catalog-card,
+  .mac-catalog-card img,
   .ipad-lineup-card,
   .ipad-lineup-card img,
+  .ipad-custom-prod-card,
+  .ipad-custom-prod-card img,
   .iphone-lineup-card,
   .iphone-lineup-card img,
   .watch-lineup-card,
   .watch-lineup-card img,
+  .airpods-hero-tile,
+  .airpods-hero-tile img,
+  .acc-bento-card,
+  .acc-bento-card img,
   .store-vibrant-card,
   .store-vibrant-card-bg,
   .store-editorial-tile,
   .store-editorial-tile-bg,
   .store-recomm-card,
   .store-recomm-img,
+  .store-help-card,
+  .store-difference-bento-card,
   .lm-compare-card,
   .lm-compare-card img,
   .lm-curated-card,
-  .lm-curated-card img {
+  .lm-curated-card img,
+  .editorial-highlight-art img,
+  .minimal-editorial-info-card,
+  .minimal-editorial-assurance-card,
+  .pdp-info-card {
     transition-duration: 0.01ms !important;
   }
 

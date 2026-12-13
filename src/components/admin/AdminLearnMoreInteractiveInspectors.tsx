@@ -383,7 +383,7 @@ export function LearnMoreInteractiveInspector({
             title: `Explore ${next.story.name} finishes.`,
             subtitle: "Choose a finish to inspect colour-specific photos before configuring your device.",
             tone: "light",
-            showThumbnails: true,
+            showThumbnails: false,
             showCounter: true,
             showDots: true,
             autoplay: false,
@@ -620,7 +620,7 @@ export function LearnMoreInteractiveInspector({
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
                 <input
                   type="checkbox"
-                  checked={showcase.showThumbnails !== false}
+                  checked={Boolean(showcase.showThumbnails)}
                   onChange={(e) => updateShowcase((sc) => { sc.showThumbnails = e.target.checked; })}
                 />
                 Thumbnails Row

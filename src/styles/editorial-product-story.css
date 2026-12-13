@@ -645,6 +645,9 @@
   min-width: 0;
   min-height: 0;
 }
+.editorial-chapter-art img.editorial-image-cover {
+  border-radius: 18px;
+}
 .editorial-chapter-stage {
   display: grid;
   grid-template-rows: auto auto;
@@ -739,6 +742,13 @@
   width: auto;
   height: auto;
   object-fit: contain;
+}
+.editorial-chapter-split .editorial-chapter-art img.editorial-image-cover {
+  max-width: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 20px;
 }
 .editorial-story-iphone-18-pro .editorial-chapter-split .editorial-chapter-art {
   height: clamp(340px, 42vw, 540px);

@@ -14070,9 +14070,74 @@ body {
   background: linear-gradient(145deg, #fff8e7, #f1e0ad);
 }
 
+.mac-story-panel-copy > svg {
+  margin-bottom: 1.1rem;
+  color: #b37a00;
+}
+
+.mac-story-panel-copy > p:not(.store-eyebrow) {
+  max-width: 39rem;
+  margin: 1.1rem 0 0;
+  color: #5e5e64;
+  font-size: clamp(1rem, 1.4vw, 1.2rem);
+  line-height: 1.6;
+}
+
+.mac-story-panel-dark .mac-story-panel-copy > p:not(.store-eyebrow),
+.mac-story-panel-blue .mac-story-panel-copy > p:not(.store-eyebrow) {
+  color: rgba(255, 255, 255, 0.7);
+}
+
 .mac-story-panel-blue {
   background: linear-gradient(145deg, #11131c, #071b2c);
   color: #fff;
+}
+
+.mac-story-panel-media {
+  margin-top: 1.75rem;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+
+.mac-story-panel-media.is-contain {
+  padding: 10px;
+}
+
+.mac-story-panel-light .mac-story-panel-media.is-contain img,
+.mac-story-panel-gold .mac-story-panel-media.is-contain img {
+  mix-blend-mode: multiply;
+}
+
+.mac-story-panel-media img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.mac-story-panel-media.is-cover img {
+  object-fit: cover;
+  border-radius: 16px;
+}
+
+@media (min-width: 900px) {
+  .mac-story-grid > .mac-story-panel:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: center;
+    gap: clamp(1.5rem, 4vw, 3.5rem);
+  }
+
+  .mac-story-grid > .mac-story-panel:last-child:nth-child(odd) .mac-story-panel-media {
+    margin-top: 0;
+  }
 }
 
 .mac-story-preorder {

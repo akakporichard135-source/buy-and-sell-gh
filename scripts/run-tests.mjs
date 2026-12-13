@@ -631,7 +631,7 @@ try {
     assert.equal(story.information.items.length, 4, `${slug} has a complete two-column information section`);
     assert.ok(story.information.items.every((item) => item.description.length >= 80), `${slug} explains every information item`);
     assert.ok(story.buyPath.startsWith("/shop/buy-") || story.buyPath.startsWith("/pre-order?"), `${slug} uses its existing commerce flow`);
-    assert.deepEqual(story.chapters.filter((chapter) => !chapter.image).map((chapter) => chapter.id), slug === "iphone-18-pro" ? ["endurance"] : [], `${slug} only omits explicitly unsupported imagery`);
+    assert.deepEqual(story.chapters.filter((chapter) => !chapter.image).map((chapter) => chapter.id), [], `${slug} includes imagery for every editorial chapter`);
     for (const media of [story.hero, ...story.highlights.map((item) => item.image), ...story.chapters.flatMap((item) => item.image ? [item.image] : []), ...(story.finalImage ? [story.finalImage] : [])]) {
       assert.ok(!/\.(mp4|webm)$/i.test(media.src), `${slug} uses still media`);
     }

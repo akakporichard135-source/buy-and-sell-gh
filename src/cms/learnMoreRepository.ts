@@ -1,6 +1,6 @@
 import { assertAdminAal2, isLocalAdminActive, isPreviewMode } from "../admin/adminAuthorization";
 import { editorialStories, type EditorialStory } from "../catalog/editorialStories";
-import { getLearnMoreInteractiveExperience, type LearnMoreInteractiveExperience } from "../catalog/learnMoreModules";
+import { getLearnMoreInteractiveExperience, learnMoreInteractiveExperiences, type LearnMoreInteractiveExperience } from "../catalog/learnMoreModules";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { getProductFamily, productBuyPath, productStories, type ProductFamilyKey, type ProductStoryDefinition } from "../catalog/productExperience";
 import { seedCatalog } from "../catalog/productCatalog";
@@ -157,14 +157,24 @@ export function refreshBundledStoryAssets<T>(published: T, current: T): T {
         if (isLegacyWatch12Poster && currentStr) {
           return [key, currentStr];
         }
-        if (
+        const isExplicitCmsMedia =
           (published as Record<string, unknown>).cmsAssetOverride === true ||
           publishedStr.startsWith("http://") ||
           publishedStr.startsWith("https://") ||
           publishedStr.startsWith("data:") ||
-          publishedStr.includes("/storage/v1/object/") ||
-          publishedStr !== currentStr
-        ) {
+          publishedStr.startsWith("local-media://") ||
+          publishedStr.includes("/storage/v1/object/");
+        if (isExplicitCmsMedia) {
+          return [key, publishedStr];
+        }
+        const isUpgradedBundledStatic =
+          Boolean(currentStr) &&
+          publishedStr !== currentStr &&
+          (publishedStr.startsWith("/products/") || publishedStr.startsWith("/assets/"));
+        if (isUpgradedBundledStatic) {
+          return [key, currentStr];
+        }
+        if (publishedStr !== currentStr) {
           return [key, publishedStr];
         }
       }
@@ -270,9 +280,21 @@ export function mergeLearnMoreWithBundled(
   }
 
   if (saved.kind === "mac-studio") {
+    const refreshedMac = refreshBundledStoryAssets(saved.story, macStudioStory);
+    const mergedPanels = (refreshedMac.panels || []).map((panel, idx) => {
+      const bundledPanel =
+        macStudioStory.panels.find((bp) => bp.id === panel.id) || macStudioStory.panels[idx];
+      if (!panel.image?.src && bundledPanel?.image) {
+        return { ...panel, image: structuredClone(bundledPanel.image) };
+      }
+      return panel;
+    });
     return {
       ...saved,
-      story: refreshBundledStoryAssets(saved.story, macStudioStory),
+      story: {
+        ...refreshedMac,
+        panels: mergedPanels,
+      },
     };
   }
 
@@ -720,6 +742,10 @@ export function collectLearnMoreMediaReferences(content: LearnMoreContent): {
   } else if (content.kind === "mac-studio" && content.story) {
     inspect(content.story.image?.src, "image");
     inspect(content.story.image?.mobileSrc, "image");
+    for (const panel of content.story.panels || []) {
+      inspect(panel?.image?.src, "image");
+      inspectPres(panel?.image?.imagePresentation);
+    }
   } else if (content.kind === "catalog" && content.story) {
     inspect(
       content.story.media?.src,
@@ -887,9 +913,25 @@ export function replaceLearnMoreMediaReferences(
         }));
       }
     }
-  } else if (next.kind === "mac-studio" && next.story?.image) {
-    next.story.image.src = sub(next.story.image.src) || "";
-    next.story.image.mobileSrc = sub(next.story.image.mobileSrc) || "";
+  } else if (next.kind === "mac-studio" && next.story) {
+    if (next.story.image) {
+      next.story.image.src = sub(next.story.image.src) || "";
+      next.story.image.mobileSrc = sub(next.story.image.mobileSrc) || "";
+    }
+    if (Array.isArray(next.story.panels)) {
+      next.story.panels = next.story.panels.map((panel) =>
+        panel?.image
+          ? {
+              ...panel,
+              image: {
+                ...panel.image,
+                src: sub(panel.image.src) || "",
+                imagePresentation: subPres(panel.image.imagePresentation),
+              },
+            }
+          : panel
+      );
+    }
   } else if (next.kind === "catalog" && next.story) {
     if (next.story.media) {
       next.story.media.src = sub(next.story.media.src) || "";
@@ -1678,5 +1720,22 @@ export function getBuiltInLearnMoreMedia(): string[] {
     }
   }
   if (macStudioStory.image?.src) urls.add(macStudioStory.image.src);
+  for (const panel of macStudioStory.panels || []) {
+    if (panel.image?.src) urls.add(panel.image.src);
+  }
+  for (const mod of Object.values(learnMoreInteractiveExperiences)) {
+    for (const fin of mod.finishShowcase?.finishes || []) {
+      if (fin.image) urls.add(fin.image);
+      for (const g of fin.gallery || []) {
+        if (g.src) urls.add(g.src);
+      }
+      for (const s of Object.values(fin.sizeImages || {})) {
+        if (s.src) urls.add(s.src);
+      }
+    }
+    for (const tab of mod.featureTabs?.tabs || []) {
+      if (tab.image?.src) urls.add(tab.image.src);
+    }
+  }
   return Array.from(urls);
 }

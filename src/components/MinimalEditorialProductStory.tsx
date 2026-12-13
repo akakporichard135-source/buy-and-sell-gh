@@ -778,6 +778,7 @@ export function MinimalEditorialProductStory({
         className={`minimal-editorial-hero ${isDark ? "is-dark" : "is-light"} ${
           heroIsFullWidth ? "is-full-width" : ""
         }`}
+        data-hero-fit={story.hero?.fit || "contain"}
         style={heroCustomStyle}
         data-testid="learn-more-hero-section"
         aria-labelledby="minimal-editorial-title"
@@ -851,7 +852,9 @@ export function MinimalEditorialProductStory({
               defaultFit: story.hero?.fit || "contain",
               defaultPosition: story.hero?.position || "center",
               sectionBackground:
-                story.backgroundGradient || story.backgroundColor || (isDark ? "#000000" : "#ffffff"),
+                story.backgroundGradient ||
+                story.backgroundColor ||
+                (isDark ? "#000000" : (story.hero?.fit || "contain") === "contain" ? "#ffffff" : "#f5f5f7"),
               baseStyle: {
                 objectPosition: story.hero?.position || "center",
                 objectFit: story.hero?.fit || "contain",

@@ -90,6 +90,21 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
     path.join(outdir, "imagePresentation-lm.mjs"),
     "browser"
   );
+  const learnMoreMediaMod = await bundle(
+    path.join(projectRoot, "src/cms/learnMoreMedia.ts"),
+    path.join(outdir, "learnMoreMedia-lm.mjs"),
+    "browser"
+  );
+  const macStudioMod = await bundle(
+    path.join(projectRoot, "src/data/macStudioStory.ts"),
+    path.join(outdir, "macStudioStory-lm.mjs"),
+    "browser"
+  );
+  const productExpMod = await bundle(
+    path.join(projectRoot, "src/catalog/productExperience.ts"),
+    path.join(outdir, "productExperience-lm.mjs"),
+    "browser"
+  );
 
   // =========================================================================
   // 1. All 23 Editorial Learn More Destinations (9 Homepage + 14 Secondary)
@@ -462,6 +477,11 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
 
   const motionCssSrc = await readFile(path.join(projectRoot, "src/styles/apple-interactions.css"), "utf8");
   assert.ok(motionCssSrc.includes("--bsg-ease-luxury"), "Motion system defines luxury easing curve");
+  assert.ok(motionCssSrc.includes("--bsg-ease-cinema"), "Motion system defines cinematic easing curve");
+  assert.ok(motionCssSrc.includes("--bsg-duration-hero-zoom"), "Motion system defines slow cinematic hero dolly-out duration");
+  assert.ok(motionCssSrc.includes("[data-bsg-parallax]"), "Motion system styles subtle GPU scroll parallax");
+  assert.ok(motionCssSrc.includes("[data-bsg-cinematic-hero="), "Motion system styles slow-motion hero zoom");
+  assert.ok(motionCssSrc.includes(".instant-search-panel"), "Motion system polishes InstantSearch modal transitions");
   assert.ok(motionCssSrc.includes("prefers-reduced-motion: reduce"), "Motion system honours prefers-reduced-motion");
   const motionCssWithoutBackdrop = motionCssSrc.replace(/(?:-webkit-)?backdrop-filter:\s*blur\([^)]*\)/gi, "");
   assert.equal(
@@ -472,10 +492,43 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
 
   const siteMotionSrc = await readFile(path.join(projectRoot, "src/motion/useSiteMotion.ts"), "utf8");
   assert.ok(siteMotionSrc.includes("IntersectionObserver"), "Site motion uses IntersectionObserver for progressive scroll reveals");
+  assert.ok(siteMotionSrc.includes("CINEMATIC_HERO_SELECTORS"), "Site motion orchestrates cinematic non-video hero photography");
+  assert.ok(siteMotionSrc.includes("PARALLAX_MEDIA_SELECTORS"), "Site motion orchestrates subtle bounded GPU scroll parallax");
+  assert.ok(
+    siteMotionSrc.includes(".home-ref-hero[data-media-mode='video']") && siteMotionSrc.includes('el.tagName === "VIDEO"'),
+    "Site motion strictly excludes cinematic video sections from reveal/zoom/parallax interference"
+  );
   assert.ok(siteMotionSrc.includes("prefers-reduced-motion: reduce"), "Site motion hook respects prefers-reduced-motion");
+  assert.ok(siteMotionSrc.includes("neutralizeAllMotion"), "Site motion clears parallax and reveals cleanly on reduced-motion change");
   const appSrc = await readFile(path.join(projectRoot, "src/App.tsx"), "utf8");
   assert.ok(appSrc.includes("useSiteMotion(mainRef"), "PublicShell activates centralized site motion system");
   assert.ok(appSrc.includes("bsg-route-transition"), "PublicShell applies restrained route fade transitions");
+
+  const bagCssSrc = await readFile(path.join(projectRoot, "src/styles/bag-review.css"), "utf8");
+  assert.ok(bagCssSrc.includes("bag-backdrop-in") && bagCssSrc.includes("prefers-reduced-motion: reduce"), "Bag drawer uses smooth backdrop + slide transitions with reduced-motion fallback");
+
+  // Verify reduced-motion CSS block explicitly disables parallax, hero zoom, tab fade, and search modal animations
+  const reducedBlockIdx = motionCssSrc.indexOf("@media (prefers-reduced-motion: reduce)");
+  assert.ok(reducedBlockIdx > 0, "apple-interactions.css includes @media (prefers-reduced-motion: reduce) block");
+  const reducedBlock = motionCssSrc.slice(reducedBlockIdx);
+  for (const requiredToken of [
+    ".bsg-route-transition",
+    ".apple-buy-color-fade",
+    ".bsg-tab-fade",
+    "[data-bsg-cinematic-hero]",
+    "[data-bsg-parallax]",
+    "[data-bsg-reveal]",
+    ".instant-search-panel",
+    ".apple-buy-lightbox-dialog",
+    "translate: none !important",
+    "scale: none !important",
+    "animation: none !important",
+  ]) {
+    assert.ok(
+      reducedBlock.includes(requiredToken),
+      `prefers-reduced-motion block neutralizes ${requiredToken}`
+    );
+  }
 
   const adminProdSrc = await readFile(path.join(projectRoot, "src/pages/admin/AdminProductManager.tsx"), "utf8");
   assert.ok(adminProdSrc.includes("deleteProductVariant"), "AdminProductManager supports deleting variants");
@@ -692,6 +745,140 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
   const orgSchema = structuredDataMod.buildStoreOrganizationJsonLd();
   assert.equal(orgSchema["@type"], "ElectronicsStore");
   assert.equal(orgSchema.address.addressCountry, "GH");
+
+  // =========================================================================
+  // 5. 25-Page Learn More Art Direction, Zero Missing Slots & CMS Protection
+  // =========================================================================
+  const EXPECTED_NEW_EDITORIAL_ASSETS = [
+    // Wave 1 (9 approved bespoke photographs)
+    "/products/learn-more-editorial/iphone/hero-lineup.jpg",
+    "/products/learn-more-editorial/iphone/camera-macro.jpg",
+    "/products/learn-more-editorial/iphone/lifestyle-accra-creator.jpg",
+    "/products/learn-more-editorial/iphone/closing-collection.jpg",
+    "/products/learn-more-editorial/macbook-neo/hero-studio.jpg",
+    "/products/learn-more-editorial/macbook-neo/keyboard-touchid-macro.jpg",
+    "/products/learn-more-editorial/macbook-neo/campus-accra-workspace.jpg",
+    "/products/learn-more-editorial/macbook-neo/closing-lineup.jpg",
+    "/products/learn-more-editorial/watch-s12/bands-flatlay.jpg",
+    // Wave 2 (14 approved bespoke photographs covering all remaining Homepage Priority 9 pages)
+    "/products/learn-more-editorial/watch-s12/crown-case-macro.jpg",
+    "/products/learn-more-editorial/watch-s12/wrist-lifestyle.jpg",
+    "/products/learn-more-editorial/watch-s12/closing-finishes.jpg",
+    "/products/learn-more-editorial/iphone-duo/hinge-macro.jpg",
+    "/products/learn-more-editorial/iphone-duo/multitasking-desk.jpg",
+    "/products/learn-more-editorial/iphone-duo/folded-hand-lifestyle.jpg",
+    "/products/learn-more-editorial/apple-home-view/kitchen-morning.jpg",
+    "/products/learn-more-editorial/apple-home-view/base-hinge-macro.jpg",
+    "/products/learn-more-editorial/gifts-they-will-love/audio-wearable-gift.jpg",
+    "/products/learn-more-editorial/ipad-air/creative-pencil-studio.jpg",
+    "/products/learn-more-editorial/ipad-air/keyboard-workspace.jpg",
+    "/products/learn-more-editorial/macbook-air/thin-profile-macro.jpg",
+    "/products/learn-more-editorial/macbook-air/portability-travel-lifestyle.jpg",
+    "/products/learn-more-editorial/airpods-pro-3/eartip-acoustic-macro.jpg",
+  ];
+  const builtInMedia = new Set(learnMoreRepoMod.getBuiltInLearnMoreMedia());
+  for (const assetUrl of EXPECTED_NEW_EDITORIAL_ASSETS) {
+    await assertPublicAssetExists(projectRoot, assetUrl, `new editorial asset ${assetUrl}`);
+    assert.ok(builtInMedia.has(assetUrl), `Admin Learn More Media Library exposes ${assetUrl}`);
+  }
+  assert.ok(
+    interactiveModulesSrc.includes("showThumbnails={Boolean(showcase.showThumbnails)}"),
+    "LearnMoreFinishStudio defaults to dot-only pagination matching Buy Configurators"
+  );
+
+  for (const slug of ALL_EDITORIAL_LEARN_MORE_SLUGS) {
+    const story = editorialStoriesMod.editorialStories[slug];
+    for (const ch of story.chapters || []) {
+      assert.ok(ch.image?.src, `"${slug}" chapter "${ch.id}" must have a non-empty image.src`);
+      assert.ok(
+        !ch.image.src.includes("iphone-18-pro-camera-macro.jpg"),
+        `"${slug}" must not use rejected AI-engraved macro`
+      );
+      if (slug === "macbook-pro") {
+        assert.ok(!ch.image.src.includes("macbook-air"), `macbook-pro chapter "${ch.id}" must not show macbook-air media`);
+      }
+      if (slug === "ipad-pro") {
+        assert.ok(!ch.image.src.includes("ipad-air"), `ipad-pro chapter "${ch.id}" must not show ipad-air media`);
+      }
+      await assertPublicAssetExists(projectRoot, ch.image.src, `${slug} chapter ${ch.id}`);
+    }
+    for (const hl of story.highlights || []) {
+      assert.ok(hl.image?.src, `"${slug}" highlight "${hl.label}" must have a non-empty image.src`);
+      if (slug === "macbook-pro") {
+        assert.ok(!hl.image.src.includes("macbook-air"), `macbook-pro highlight "${hl.label}" must not show macbook-air media`);
+      }
+      if (slug === "ipad-pro") {
+        assert.ok(!hl.image.src.includes("ipad-air"), `ipad-pro highlight "${hl.label}" must not show ipad-air media`);
+      }
+    }
+  }
+
+  // Mac Studio (Page #24): all 5 panels have imagery and are editable in Admin All Images
+  assert.equal(macStudioMod.macStudioStory.panels.length, 5, "Mac Studio must have 5 panels");
+  for (const panel of macStudioMod.macStudioStory.panels) {
+    assert.ok(panel.image?.src, `Mac Studio panel "${panel.id}" must include an editorial image`);
+    await assertPublicAssetExists(projectRoot, panel.image.src, `mac-studio panel ${panel.id}`);
+  }
+  const macStudioDoc = { kind: "mac-studio", story: structuredClone(macStudioMod.macStudioStory), sections: [] };
+  const macStudioSlots = learnMoreMediaMod.extractAllLearnMoreImages(macStudioDoc);
+  assert.ok(macStudioSlots.length >= 6, "Admin All Images exposes Mac Studio hero + all 5 panels");
+  const updatedMacStudio = learnMoreMediaMod.replaceLearnMoreMedia(
+    macStudioDoc,
+    { field: "macStudioPanelImage", panelIndex: 1 },
+    "https://example.supabase.co/storage/v1/object/public/learn-more-media/custom-panel.jpg"
+  );
+  assert.equal(
+    updatedMacStudio.story.panels[1].image.src,
+    "https://example.supabase.co/storage/v1/object/public/learn-more-media/custom-panel.jpg",
+    "Admin replaceLearnMoreMedia updates Mac Studio panel images cleanly"
+  );
+  assert.equal(updatedMacStudio.story.panels[1].image.cmsAssetOverride, true);
+
+  // Charging & Power (Page #25): every highlight, design, and gallery asset exists on disk
+  const chargingStory = productExpMod.productStories.find((s) => s.slug === "charging-and-power");
+  assert.ok(chargingStory, "charging-and-power story must exist");
+  await assertPublicAssetExists(projectRoot, chargingStory.media?.src, "charging-and-power hero");
+  await assertPublicAssetExists(projectRoot, chargingStory.designMedia?.src, "charging-and-power designMedia");
+  for (const hl of chargingStory.highlights || []) {
+    await assertPublicAssetExists(projectRoot, hl.media?.src, `charging-and-power highlight ${hl.label}`);
+  }
+  for (const g of chargingStory.galleryMedia || []) {
+    await assertPublicAssetExists(projectRoot, g.src, "charging-and-power gallery item");
+  }
+
+  // Owner-uploaded Supabase media preservation vs untouched legacy bundled refresh
+  const savedWithOwnerUpload = {
+    hero: {
+      src: "https://demo.supabase.co/storage/v1/object/public/learn-more-media/owner-hero.jpg",
+      alt: "Owner hero",
+      cmsAssetOverride: true,
+    },
+    finalImage: {
+      src: "/products/iphone-redesign/lineup-iphone-18-pro.webp",
+      alt: "Untouched legacy bundled default",
+    },
+  };
+  const bundledUpgrade = {
+    hero: {
+      src: "/products/learn-more-editorial/iphone/hero-lineup.jpg",
+      alt: "New bundled hero",
+    },
+    finalImage: {
+      src: "/products/learn-more-editorial/iphone/closing-collection.jpg",
+      alt: "New bundled closing",
+    },
+  };
+  const mergedProtection = learnMoreRepoMod.refreshBundledStoryAssets(savedWithOwnerUpload, bundledUpgrade);
+  assert.equal(
+    mergedProtection.hero.src,
+    "https://demo.supabase.co/storage/v1/object/public/learn-more-media/owner-hero.jpg",
+    "refreshBundledStoryAssets preserves owner-uploaded Supabase media"
+  );
+  assert.equal(
+    mergedProtection.finalImage.src,
+    "/products/learn-more-editorial/iphone/closing-collection.jpg",
+    "refreshBundledStoryAssets upgrades untouched legacy bundled static defaults"
+  );
 
   console.log("Learn More, Colour System, Cart/Order Specs & Structured Data tests passed");
 }

@@ -722,7 +722,7 @@ html {
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     opacity: 0;
-    transition: opacity 240ms cubic-bezier(0.28, 0.11, 0.32, 1);
+    transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .desktop-mega-backdrop.is-open {
@@ -751,8 +751,8 @@ html {
     transform: translate3d(0, -10px, 0);
     transform-origin: top center;
     transition:
-      opacity 230ms cubic-bezier(0.28, 0.11, 0.32, 1),
-      transform 260ms cubic-bezier(0.28, 0.11, 0.32, 1);
+      opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
     will-change: opacity, transform;
   }
 
@@ -779,7 +779,7 @@ html {
     grid-template-columns: minmax(260px, 1.35fr) minmax(200px, 1fr) minmax(200px, 1fr);
     gap: 28px 48px;
     box-sizing: border-box;
-    animation: desktopMegaContentIn 190ms cubic-bezier(0.28, 0.11, 0.32, 1) both;
+    animation: desktopMegaContentIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   @keyframes desktopMegaContentIn {
@@ -827,7 +827,10 @@ html {
     display: inline-block;
     text-decoration: none !important;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    transition: color 140ms ease, opacity 140ms ease;
+    transition:
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
     border-radius: 4px;
   }
 
@@ -852,6 +855,7 @@ html {
   .desktop-mega-link:hover,
   .desktop-mega-link:focus-visible {
     color: #8f650e !important;
+    transform: translateX(2px);
     outline: none;
   }
 
@@ -881,5 +885,6 @@ html {
     animation: none !important;
     transition: none !important;
     transition-delay: 0ms !important;
+    transform: none !important;
   }
 }

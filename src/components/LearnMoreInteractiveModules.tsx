@@ -23,6 +23,7 @@ import {
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import type { ImagePresentationConfig } from "../cms/types";
 import { resolveCatalogueProductImage, resolveProductImage } from "../utils/productImages";
+import { preloadProductImages } from "../utils/productColorImages";
 import { getCardPriceDisplay } from "../utils/productPricing";
 import type { Product } from "../types/product";
 import {
@@ -132,6 +133,16 @@ export function LearnMoreFinishStudio({
 
   const finishes = showcase.finishes || [];
   const safeSelectedIdx = finishes.length > 0 ? Math.min(selectedIdx, finishes.length - 1) : 0;
+
+  // Preload sibling finish primary images so swatch switches are instant with zero flicker
+  useEffect(() => {
+    const urls = finishes.flatMap((fin) => [
+      fin.image,
+      ...(fin.gallery || []).slice(0, 1).map((g) => g.src),
+      ...Object.values(fin.sizeImages || {}).map((s) => s.src),
+    ]);
+    if (urls.length > 0) preloadProductImages(urls);
+  }, [finishes]);
 
   useEffect(() => {
     if (showcase.sizeOptions && showcase.sizeOptions.length > 0) {
@@ -256,7 +267,7 @@ export function LearnMoreFinishStudio({
               productName={`${activeFinish.name}${selectedSize ? ` ${selectedSize}` : ""}`}
               darkStage={isDark}
               className={`lm-editorial-gallery ${isDark ? "is-editorial-dark" : ""}`}
-              showThumbnails={showcase.showThumbnails !== false}
+              showThumbnails={Boolean(showcase.showThumbnails)}
               showCounter={showcase.showCounter !== false}
               showDots={showcase.showDots !== false}
               autoPlay={Boolean(showcase.autoplay) && galleryImages.length > 1}
@@ -376,7 +387,7 @@ export function LearnMoreFeatureTabs({ group }: { group: EditorialFeatureTabGrou
         </div>
 
         <div className="lm-tab-panel" role="tabpanel" data-testid="lm-feature-tab-panel">
-          <div className="lm-tab-panel-copy">
+          <div key={activeTab.id} className="lm-tab-panel-copy bsg-tab-fade">
             {activeTab.eyebrow && <p className="minimal-editorial-eyebrow">{activeTab.eyebrow}</p>}
             <h3>{activeTab.title}</h3>
             <p className="lm-tab-panel-desc">{activeTab.copy}</p>

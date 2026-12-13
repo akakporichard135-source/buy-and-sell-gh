@@ -8,6 +8,7 @@ export interface LearnMoreMediaTarget {
   itemIndex?: number;
   highlightIndex?: number;
   chapterIndex?: number;
+  panelIndex?: number;
   finishIndex?: number;
   tabIndex?: number;
   columnIndex?: number;
@@ -115,6 +116,11 @@ export function getLearnMoreTargetSectionBackground(
         return content.story.theme === "ink" ? "#000000" : "#f5f5f7";
       }
       return "#000000";
+    }
+
+    if (content.kind === "mac-studio" && target.field === "macStudioPanelImage" && typeof target.panelIndex === "number") {
+      const panel = content.story.panels?.[target.panelIndex];
+      return toneToBackgroundHex(panel?.tone || "light");
     }
 
     if (content.kind === "editorial") {
@@ -231,6 +237,11 @@ export function getLearnMoreTargetPresentation(
       }
       if (target.field === "curatedItemImage" && typeof target.curatedIndex === "number") {
         return content.story.interactive?.curatedShowcase?.items?.[target.curatedIndex]?.imagePresentation;
+      }
+    }
+    if (content.kind === "mac-studio") {
+      if (target.field === "macStudioPanelImage" && typeof target.panelIndex === "number") {
+        return content.story.panels?.[target.panelIndex]?.image?.imagePresentation;
       }
     }
     return undefined;
@@ -361,6 +372,16 @@ export function setLearnMoreTargetPresentation(
         return next;
       }
     }
+    if (next.kind === "mac-studio") {
+      if (
+        target.field === "macStudioPanelImage" &&
+        typeof target.panelIndex === "number" &&
+        next.story.panels?.[target.panelIndex]?.image
+      ) {
+        next.story.panels[target.panelIndex].image!.imagePresentation = presentation;
+        return next;
+      }
+    }
     return next;
   }
 
@@ -466,6 +487,11 @@ export function getLearnMoreMediaSource(
         if (target.field === "videoPoster") return content.story.cinematicVideo.poster;
         if (target.field === "videoSrc") return content.story.cinematicVideo.src;
         if (target.field === "mobileVideoSrc") return content.story.cinematicVideo.mobileSrc;
+      }
+    }
+    if (content.kind === "mac-studio") {
+      if (target.field === "macStudioPanelImage" && typeof target.panelIndex === "number") {
+        return content.story.panels?.[target.panelIndex]?.image?.src;
       }
     }
     if (content.kind === "catalog") {
@@ -716,6 +742,19 @@ export function replaceLearnMoreMedia(
       if (target.field === "videoSrc") next.story.cinematicVideo.src = url;
       if (target.field === "mobileVideoSrc") next.story.cinematicVideo.mobileSrc = url;
       if (target.field === "videoPoster") next.story.cinematicVideo.poster = url;
+    } else if (next.kind === "mac-studio") {
+      if (
+        target.field === "macStudioPanelImage" &&
+        typeof target.panelIndex === "number" &&
+        next.story.panels?.[target.panelIndex]
+      ) {
+        const panel = next.story.panels[target.panelIndex];
+        panel.image = {
+          ...(panel.image || { alt: panel.title || next.story.name }),
+          src: url,
+          cmsAssetOverride: true,
+        };
+      }
     } else if (next.kind === "catalog") {
       if (
         target.field === "catalogHighlightImage" &&
@@ -1063,6 +1102,20 @@ export function extractAllLearnMoreImages(content: LearnMoreContent | null): Lea
       sectionBackground: "#000000",
       target: { field: "heroImage" },
       mobileTarget: { field: "heroMobileImage" },
+    });
+    (content.story.panels || []).forEach((panel, pIdx) => {
+      slots.push({
+        id: `mac-studio-panel-${panel.id || pIdx}`,
+        sectionGroup: "Editorial Chapter",
+        sectionTitle: `${panel.eyebrow}: ${panel.title}`,
+        roleLabel: `Panel #${pIdx + 1} Image`,
+        url: panel.image?.src || "",
+        alt: panel.image?.alt || panel.title,
+        enabled: panel.enabled !== false,
+        outlineKey: `panel:${pIdx}`,
+        sectionBackground: toneToBackgroundHex(panel.tone || "light"),
+        target: { field: "macStudioPanelImage", panelIndex: pIdx },
+      });
     });
   } else if (content.kind === "catalog") {
     if (content.story.media?.type === "image") {

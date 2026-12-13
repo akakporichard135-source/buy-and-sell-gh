@@ -621,7 +621,7 @@ function getProductFamilyKey(product: Product): ProductFamilyKey | null {
 
 function InfoBlock({ title, items }: { title: string; items: string[] }) {
   return (
-    <article className="rounded-lg border border-black/7 bg-white p-6 shadow-card">
+    <article className="pdp-info-card rounded-lg border border-black/7 bg-white p-6 shadow-card">
       <h2 className="text-xl font-black">{title}</h2>
       <ul className="mt-4 grid gap-3 text-base leading-7 text-ink/70">
         {items.map((item) => <li key={item}>- {item}</li>)}
