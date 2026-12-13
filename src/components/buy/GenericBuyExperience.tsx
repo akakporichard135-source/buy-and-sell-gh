@@ -260,7 +260,7 @@ export function GenericBuyExperience({
       activeColorKey={colorVariantId}
       activeColorLabel={color || undefined}
       hasDedicatedColorImages={hasDedicatedColorImages}
-      showThumbnails={true}
+      showThumbnails={false}
       mobileActionLabel={purchasable ? "Add to Bag" : "Enquire"}
       onMobileAction={handleAddToBag}
     >

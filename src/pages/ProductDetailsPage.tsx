@@ -181,6 +181,22 @@ export function ProductDetailsPage() {
     hasDedicatedColorImages,
   } = useBuyGallery(product, color, product?.slug, undefined, baseGallery);
 
+  const productJsonLd = useMemo(() => {
+    if (!product) return undefined;
+    const published = getPublishedBuyGallerySync(product.slug);
+    return buildProductVariantsJsonLd(product, {
+      canonicalPath: `/product/${product.slug}`,
+      resolveImageForColor: (col) =>
+        resolveColorGallery({
+          product,
+          slug: product.slug,
+          selectedColor: col,
+          publishedGallery: published,
+          fallbackImages: baseGallery,
+        }).mainImage?.src,
+    });
+  }, [product, baseGallery]);
+
   if (loading) {
     return <section className="page-hero"><h1>Loading product</h1><p>Please wait while the catalogue loads.</p></section>;
   }
@@ -312,20 +328,6 @@ export function ProductDetailsPage() {
   };
 
   const maxStepperStock = Math.max(1, configured.effectiveStock || product.stockQuantity);
-  const productJsonLd = useMemo(() => {
-    const published = getPublishedBuyGallerySync(product.slug);
-    return buildProductVariantsJsonLd(product, {
-      canonicalPath: `/product/${product.slug}`,
-      resolveImageForColor: (col) =>
-        resolveColorGallery({
-          product,
-          slug: product.slug,
-          selectedColor: col,
-          publishedGallery: published,
-          fallbackImages: baseGallery,
-        }).mainImage?.src,
-    });
-  }, [product, baseGallery]);
 
   return (
     <>
@@ -349,7 +351,8 @@ export function ProductDetailsPage() {
             activeIndex={activeImage}
             onSelectIndex={setActiveImage}
             productName={product.name}
-            showThumbnails={true}
+            showThumbnails={false}
+            showDots={true}
             activeColorKey={colorVariantId}
             activeColorLabel={color || undefined}
           />

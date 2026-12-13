@@ -802,7 +802,8 @@ export function AppleDeviceConfigurator({
             activeIndex={activeThumb}
             onSelectIndex={setActiveThumb}
             productName={activeProduct.name}
-            showThumbnails={true}
+            showThumbnails={false}
+            showDots={true}
             enableZoom
             activeColorKey={colorVariantId}
             activeColorLabel={selectedColor || undefined}

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AdminAuthProvider } from "./admin/AdminAuth";
 import { ProtectedAdminRoute } from "./admin/ProtectedAdminRoute";
 import { Footer } from "./components/Footer";
@@ -9,6 +9,7 @@ import { BuyJourneyProvider } from "./context/BuyJourneyContext";
 import { WhatsAppButton } from "./components/WhatsAppButton";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { isAdminHostname } from "./config/adminHost";
+import { useSiteMotion } from "./motion/useSiteMotion";
 
 const AboutPage = lazy(() => import("./pages/AboutPage").then((module) => ({ default: module.AboutPage })));
 const AccountPage = lazy(() => import("./pages/AccountPage").then((module) => ({ default: module.AccountPage })));
@@ -109,6 +110,11 @@ export default function App() {
 }
 
 function PublicShell() {
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement | null>(null);
+  useSiteMotion(mainRef, location.pathname);
+  const isInstantCommerceRoute = /^\/(cart|bag|checkout|order-success)/i.test(location.pathname);
+
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -143,7 +149,8 @@ function PublicShell() {
     <div className="public-shell min-h-screen bg-page text-ink">
       <Header />
       <BagDrawer />
-      <main className="public-main">
+      <main ref={mainRef} className="public-main">
+        <div key={isInstantCommerceRoute ? "commerce" : location.pathname} className={isInstantCommerceRoute ? undefined : "bsg-route-transition"}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/store" element={<ShopPage />} />
@@ -221,6 +228,7 @@ function PublicShell() {
           <Route path="/:categorySlug" element={<CategoryPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </div>
       </main>
       <Footer />
       <WhatsAppButton className="floating-whatsapp fixed z-40 px-4 py-3 shadow-2xl">Chat</WhatsAppButton>

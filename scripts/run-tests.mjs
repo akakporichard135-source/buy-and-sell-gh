@@ -924,15 +924,17 @@ try {
   assert.equal(repairedHomeView.primary.to, "/learn-more/apple-home-view", "Repairs malformed Apple Home View Learn More route");
   assert.equal(repairedHomeView.secondary.to, "/shop/buy-home-view", "Repairs malformed Apple Home View Buy route to /shop/buy-home-view");
 
-  // Phase 1–4: Gallery simplification, card colour-dot removal, Brand New / UK Used isolation, Global Image Presentation & Apple Interactions
+  // Phase 1–4: Dot-only buying gallery, card colour-dot removal, Brand New / UK Used isolation, Global Image Presentation & Apple Interactions
   const swipeGallerySrc = await readFile(path.join(projectRoot, "src/components/buy/SwipeableProductGallery.tsx"), "utf8");
   const buyPrimitivesSrc = await readFile(path.join(projectRoot, "src/components/buy/BuyPrimitives.tsx"), "utf8");
   const deviceCfgSrc = await readFile(path.join(projectRoot, "src/components/buy/AppleDeviceConfigurator.tsx"), "utf8");
+  const genericBuySrc = await readFile(path.join(projectRoot, "src/components/buy/GenericBuyExperience.tsx"), "utf8");
   const pdpSrc = await readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8");
-  assert.match(swipeGallerySrc, /showThumbnails\s*=\s*false/, "SwipeableProductGallery defaults showThumbnails safely to false unless opted in");
-  assert.match(buyPrimitivesSrc, /showThumbnails\s*=\s*true/, "BuyLayout displays selectable colour-synced thumbnails when multiple images exist");
-  assert.match(deviceCfgSrc, /showThumbnails=\{true\}/, "AppleDeviceConfigurator displays selectable colour-synced thumbnails");
-  assert.match(pdpSrc, /showThumbnails=\{true\}/, "ProductDetailsPage displays selectable colour-synced thumbnails");
+  assert.match(swipeGallerySrc, /showThumbnails\s*=\s*false/, "SwipeableProductGallery defaults showThumbnails to false (dot-only)");
+  assert.match(buyPrimitivesSrc, /showThumbnails\s*=\s*false/, "BuyLayout uses dot-only pagination without thumbnail strip");
+  assert.match(deviceCfgSrc, /showThumbnails=\{false\}/, "AppleDeviceConfigurator uses dot-only pagination without thumbnail strip");
+  assert.match(genericBuySrc, /showThumbnails=\{false\}/, "GenericBuyExperience uses dot-only pagination without thumbnail strip");
+  assert.match(pdpSrc, /showThumbnails=\{false\}/, "ProductDetailsPage uses dot-only pagination without thumbnail strip");
 
   for (const [relPath, forbiddenClass] of [
     ["src/components/shop/AppleShopExperience.tsx", "bsg-shop-swatch-dot"],

@@ -441,15 +441,41 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
   const buyPrimitivesSrc = await readFile(path.join(projectRoot, "src/components/buy/BuyPrimitives.tsx"), "utf8");
   assert.ok(buyPrimitivesSrc.includes('params.get("color")'), "useBuyEntrySelection reads ?color= query param");
   assert.ok(buyPrimitivesSrc.includes('params.get("size")'), "useBuyEntrySelection reads ?size= query param");
-  assert.ok(buyPrimitivesSrc.includes("showThumbnails = true"), "BuyLayout shows clickable thumbnails by default");
+  assert.ok(buyPrimitivesSrc.includes("showThumbnails = false"), "BuyLayout uses dot-only pagination without thumbnail row");
 
   const configuratorSrc = await readFile(path.join(projectRoot, "src/components/buy/AppleDeviceConfigurator.tsx"), "utf8");
-  assert.ok(configuratorSrc.includes("showThumbnails={true}"), "AppleDeviceConfigurator enables clickable gallery thumbnails");
+  assert.ok(configuratorSrc.includes("showThumbnails={false}"), "AppleDeviceConfigurator uses dot-only pagination without thumbnail row");
+  assert.ok(configuratorSrc.includes("showDots={true}"), "AppleDeviceConfigurator renders accessible pagination dots");
   assert.ok(configuratorSrc.includes("buildProductVariantsJsonLd"), "AppleDeviceConfigurator emits ProductGroup JSON-LD");
 
   const pdpSrc = await readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8");
-  assert.ok(pdpSrc.includes("showThumbnails={true}"), "ProductDetailsPage enables clickable gallery thumbnails");
+  assert.ok(pdpSrc.includes("showThumbnails={false}"), "ProductDetailsPage uses dot-only pagination without thumbnail row");
+  assert.ok(pdpSrc.includes("showDots={true}"), "ProductDetailsPage renders accessible pagination dots");
   assert.ok(pdpSrc.includes("buildProductVariantsJsonLd"), "ProductDetailsPage emits ProductGroup JSON-LD");
+
+  const buyCssSrc = await readFile(path.join(projectRoot, "src/styles/apple-buy-experience.css"), "utf8");
+  assert.ok(
+    buyCssSrc.includes(".apple-buy-dot.is-active .apple-buy-dot-inner") &&
+      buyCssSrc.includes("background: var(--brand-gold, #d8a72d)"),
+    "Active gallery pagination dot uses Buy & Sell GH gold brand colour"
+  );
+
+  const motionCssSrc = await readFile(path.join(projectRoot, "src/styles/apple-interactions.css"), "utf8");
+  assert.ok(motionCssSrc.includes("--bsg-ease-luxury"), "Motion system defines luxury easing curve");
+  assert.ok(motionCssSrc.includes("prefers-reduced-motion: reduce"), "Motion system honours prefers-reduced-motion");
+  const motionCssWithoutBackdrop = motionCssSrc.replace(/(?:-webkit-)?backdrop-filter:\s*blur\([^)]*\)/gi, "");
+  assert.equal(
+    /\bfilter:\s*blur\(/i.test(motionCssWithoutBackdrop),
+    false,
+    "Product image transitions never apply CSS blur filters"
+  );
+
+  const siteMotionSrc = await readFile(path.join(projectRoot, "src/motion/useSiteMotion.ts"), "utf8");
+  assert.ok(siteMotionSrc.includes("IntersectionObserver"), "Site motion uses IntersectionObserver for progressive scroll reveals");
+  assert.ok(siteMotionSrc.includes("prefers-reduced-motion: reduce"), "Site motion hook respects prefers-reduced-motion");
+  const appSrc = await readFile(path.join(projectRoot, "src/App.tsx"), "utf8");
+  assert.ok(appSrc.includes("useSiteMotion(mainRef"), "PublicShell activates centralized site motion system");
+  assert.ok(appSrc.includes("bsg-route-transition"), "PublicShell applies restrained route fade transitions");
 
   const adminProdSrc = await readFile(path.join(projectRoot, "src/pages/admin/AdminProductManager.tsx"), "utf8");
   assert.ok(adminProdSrc.includes("deleteProductVariant"), "AdminProductManager supports deleting variants");
@@ -474,8 +500,8 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
     "AdminBuyPageGallery exposes Restore Previous Image action"
   );
   assert.ok(
-    adminBuyGallerySrc.includes("showThumbnails={true}"),
-    "AdminBuyPageGallery preview matches storefront clickable thumbnails"
+    adminBuyGallerySrc.includes("showThumbnails={false}"),
+    "AdminBuyPageGallery preview matches dot-only storefront buying gallery"
   );
 
   const sitemapXml = await readFile(path.join(projectRoot, "public/sitemap.xml"), "utf8");

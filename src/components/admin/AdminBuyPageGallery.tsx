@@ -1712,7 +1712,8 @@ export function AdminBuyPageGallery({
                   activeIndex={previewIndex}
                   onSelectIndex={setPreviewIndex}
                   productName={product.name}
-                  showThumbnails={true}
+                  showThumbnails={false}
+                  showDots={true}
                   activeColorKey={previewResolved.colorVariantId}
                   activeColorLabel={previewColor || colorFinishes[0] || undefined}
                 />

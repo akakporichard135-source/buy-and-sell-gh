@@ -106,10 +106,25 @@ export function SwipeableProductGallery({
   const mouseStartRef = useRef<{ x: number; isDown: boolean } | null>(null);
   const didDragRef = useRef(false);
   const wheelLockUntilRef = useRef(0);
+  const prevColorKeyRef = useRef<string | undefined>(activeColorKey);
+  const dotButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
   // Safe active index boundary clamp
   const total = images.length;
   const safeIndex = total > 0 ? Math.min(Math.max(0, activeIndex), total - 1) : 0;
+
+  // Always reset to first image of the newly selected colour when colour variant changes
+  useEffect(() => {
+    if (prevColorKeyRef.current !== activeColorKey) {
+      prevColorKeyRef.current = activeColorKey;
+      if (activeIndex !== 0) {
+        onSelectIndex(0);
+      }
+    }
+  }, [activeColorKey, activeIndex, onSelectIndex]);
 
   // Keep parent active index clamped if switching to a colour with fewer images
   useEffect(() => {
@@ -398,16 +413,20 @@ export function SwipeableProductGallery({
           className="apple-buy-swipe-track apple-buy-color-fade"
           style={{
             transform: `translateX(calc(-${safeIndex * 100}% + ${dragOffset}px))`,
-            transition: isDragging ? "none" : "transform 0.36s cubic-bezier(0.25, 1, 0.5, 1)",
+            transition:
+              isDragging || prefersReducedMotion
+                ? "none"
+                : "transform 0.54s cubic-bezier(0.22, 1, 0.36, 1)",
           }}
         >
           {images.map((img, idx) => {
             const stageBg = darkStage ? "#111113" : "#ffffff";
+            const isActiveSlide = idx === safeIndex;
             return (
               <div
                 key={`${img.src}-${idx}`}
-                className="apple-buy-swipe-slide"
-                aria-hidden={idx !== safeIndex}
+                className={`apple-buy-swipe-slide ${isActiveSlide ? "is-active-slide" : "is-inactive-slide"}`}
+                aria-hidden={!isActiveSlide}
                 style={resolveImageFrameStyle(img.imagePresentation, {
                   isMobile: isMobileViewport,
                   clearContainerTintOnInherit: true,
@@ -555,19 +574,34 @@ export function SwipeableProductGallery({
         </div>
       )}
 
-      {/* Pagination Dots (one dot per actual gallery image) */}
+      {/* Pagination Dots (one accessible gold/neutral dot per actual gallery image) */}
       {showDots && total > 1 && (
         <div
-          className="apple-buy-pagination-dots"
+          className={`apple-buy-pagination-dots ${darkStage ? "is-dark-stage" : ""}`}
           role="tablist"
           data-testid="gallery-pagination-dots"
-          aria-label={`${productName} image pagination`}
+          aria-label={`${productName}${activeColorLabel ? ` (${activeColorLabel})` : ""} image pagination`}
         >
           {images.map((img, idx) => {
             const isActive = idx === safeIndex;
+            const handleDotKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+              let nextIdx: number | null = null;
+              if (e.key === "ArrowRight") nextIdx = Math.min(total - 1, idx + 1);
+              else if (e.key === "ArrowLeft") nextIdx = Math.max(0, idx - 1);
+              else if (e.key === "Home") nextIdx = 0;
+              else if (e.key === "End") nextIdx = total - 1;
+              if (nextIdx !== null && nextIdx !== idx) {
+                e.preventDefault();
+                onSelectIndex(nextIdx);
+                dotButtonRefs.current[nextIdx]?.focus();
+              }
+            };
             return (
               <button
                 key={`${activeColorKey || "c"}-${img.src}-${idx}-dot`}
+                ref={(el) => {
+                  dotButtonRefs.current[idx] = el;
+                }}
                 type="button"
                 role="tab"
                 data-testid={`gallery-dot-${idx}`}
@@ -575,7 +609,8 @@ export function SwipeableProductGallery({
                 tabIndex={isActive ? 0 : -1}
                 className={`apple-buy-dot ${isActive ? "is-active" : ""}`}
                 onClick={() => onSelectIndex(idx)}
-                aria-label={`View image ${idx + 1} of ${total}: ${img.caption || img.alt || productName}`}
+                onKeyDown={handleDotKeyDown}
+                aria-label={`Show ${productName}${activeColorLabel ? ` in ${activeColorLabel}` : ""} image ${idx + 1} of ${total}${img.caption ? `: ${img.caption}` : ""}`}
                 title={img.caption ? `${img.caption} (${idx + 1} / ${total})` : `Image ${idx + 1} of ${total}`}
               >
                 <span className="apple-buy-dot-inner" />
@@ -643,6 +678,30 @@ export function SwipeableProductGallery({
                 </button>
               )}
             </div>
+            {showDots && !showThumbnails && total > 1 && (
+              <div
+                className="apple-buy-pagination-dots apple-buy-lightbox-dots"
+                role="tablist"
+                aria-label={`${productName} zoomed image pagination`}
+              >
+                {images.map((img, idx) => {
+                  const isActive = idx === safeIndex;
+                  return (
+                    <button
+                      key={`zoom-dot-${img.src}-${idx}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`apple-buy-dot ${isActive ? "is-active" : ""}`}
+                      onClick={() => onSelectIndex(idx)}
+                      aria-label={`Show zoomed image ${idx + 1} of ${total}`}
+                    >
+                      <span className="apple-buy-dot-inner" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {showThumbnails && total > 1 && (
               <div className="apple-buy-thumbnails apple-buy-lightbox-thumbs">
                 {images.map((img, idx) => (
