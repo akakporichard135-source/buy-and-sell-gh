@@ -1230,6 +1230,81 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       );
     }
 
+    // =========================================================================
+    // 13. Website-Wide Image Background Unification & Non-Destructive Cutout Manifest
+    // =========================================================================
+    {
+      const manifest = await bundle(
+        path.join(projectRoot, "src/cms/transparentAssetManifest.ts"),
+        path.join(outdir, "transparentAssetManifest.mjs")
+      );
+      const { access } = await import("node:fs/promises");
+      const entries = Object.entries(manifest.TRANSPARENT_ASSET_MAP);
+      assert.ok(entries.length >= 440, `Expected >=440 verified studio cutouts in manifest, got ${entries.length}`);
+
+      // Verify every bundled cutout AND its untouched original source file exist on disk
+      for (const [origUrl, cutoutUrl] of entries) {
+        assert.ok(cutoutUrl.startsWith("/products/cutouts/") && cutoutUrl.endsWith(".png"), `Valid cutout path: ${cutoutUrl}`);
+        assert.ok(!origUrl.includes("/learn-more-editorial/"), `Editorial lifestyle photo must NOT be in studio cutout map: ${origUrl}`);
+        assert.ok(!origUrl.includes("/store-redesign/"), `Store vibrant card must NOT be in studio cutout map: ${origUrl}`);
+        await access(path.join(projectRoot, "public", origUrl));
+        await access(path.join(projectRoot, "public", cutoutUrl));
+      }
+
+      // Verify resolveEffectiveImageUrl upgrades opaque studio assets non-destructively while honoring Admin overrides
+      const darkStudioSample = "/products/colors/iphone-18-pro/deep-burgundy-studio.jpg";
+      const expectedCutout = "/products/cutouts/colors/iphone-18-pro/deep-burgundy-studio.png";
+      assert.equal(
+        pres.resolveEffectiveImageUrl(darkStudioSample),
+        expectedCutout,
+        "Default resolution maps bundled studio asset to transparent PNG cutout"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(darkStudioSample, { backdropBlend: "none" }),
+        darkStudioSample,
+        "Admin explicit Original (backdropBlend: none) preserves raw original asset"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(darkStudioSample, { objectFit: "cover" }),
+        darkStudioSample,
+        "Full-bleed cover fit preserves original composition untouched"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(darkStudioSample, {
+          backdropBlend: "cutout",
+          originalImageUrl: darkStudioSample,
+          processedImageUrl: "https://example.com/admin-custom-cutout.png",
+        }),
+        "https://example.com/admin-custom-cutout.png",
+        "Admin custom cutout always takes priority over bundled cutout"
+      );
+      assert.equal(
+        manifest.resolveOriginalFromBundledCutout(expectedCutout),
+        darkStudioSample,
+        "Original asset URL is cleanly recoverable from any bundled cutout"
+      );
+
+      // Verify indiscriminate stylesheet `mix-blend-mode: multiply` rules are eliminated across active public CSS
+      const activeCssFiles = [
+        "src/styles/store.css",
+        "src/styles/iphone-page.css",
+        "src/styles/watch-page.css",
+        "src/styles/airpods-page.css",
+        "src/styles/accessories-page.css",
+        "src/styles/apple-shop-experience.css",
+        "src/styles/iphone-showcase.css",
+        "src/styles/mobile-premium.css",
+      ];
+      for (const cssFile of activeCssFiles) {
+        const cssText = await readFile(path.join(projectRoot, cssFile), "utf8");
+        assert.equal(
+          /mix-blend-mode:\s*multiply/i.test(cssText),
+          false,
+          `${cssFile} must not apply indiscriminate mix-blend-mode: multiply`
+        );
+      }
+    }
+
     // Non-regression: iPhone Duo homepage cinematic video remains intact
     const homeDefaultsSrc = await readFile(path.join(projectRoot, "src/cms/defaultCmsData.ts"), "utf8");
     assert.ok(

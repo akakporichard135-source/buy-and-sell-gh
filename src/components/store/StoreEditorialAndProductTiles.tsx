@@ -7,6 +7,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import { useUnifiedStudioImageUrl } from "../../cms/unifiedProductCutout";
 import {
   getProductFamily,
   productBuyPath,
@@ -194,7 +195,15 @@ export function StoreWhiteProductTile({
       productImgPres = resolved.imagePresentation;
     }
   }
-  const resolvedProductImgSrc = resolveEffectiveImageUrl(imageSrc, productImgPres);
+  const { src: resolvedProductImgSrc, isUnifiedCutout } = useUnifiedStudioImageUrl(
+    imageSrc,
+    productImgPres,
+    {
+      sectionBackground: "#ffffff",
+      fit: "contain",
+      isMobile,
+    }
+  );
 
   const displayName = item.name?.trim() || product.name;
   const violator =
@@ -237,6 +246,7 @@ export function StoreWhiteProductTile({
             loading="eager"
             decoding="sync"
             className="store-recomm-img"
+            data-unified-cutout={isUnifiedCutout ? "true" : undefined}
             style={resolveImagePresentationStyle(productImgPres, {
               isMobile,
               defaultFit: "contain",

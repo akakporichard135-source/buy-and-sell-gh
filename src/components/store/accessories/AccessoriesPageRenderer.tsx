@@ -19,6 +19,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
+import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
 import { defaultAccessoriesPageConfig } from "../../../cms/accessoriesPageDefaults";
 import type {
   AccessoriesPageConfig,
@@ -167,8 +168,10 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                         className="acc-cat-thumb"
                         style={resolveImageFrameStyle(item.imagePresentation, { isMobile: isMobileViewport })}
                       >
-                        <img
-                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
+                        <UnifiedStudioImg
+                          src={item.image}
+                          imagePresentation={item.imagePresentation}
+                          sectionBackground="#ffffff"
                           alt={item.alt}
                           style={resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: isMobileViewport,

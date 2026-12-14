@@ -183,7 +183,6 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  mix-blend-mode: multiply;
 }
 
 .watch-chapter-label {
@@ -299,11 +298,6 @@
   max-height: 88%;
   object-fit: contain;
   transition: transform 0.35s ease;
-}
-
-.watch-lineup-tile.tone-cream img,
-.watch-lineup-tile.tone-sky img {
-  mix-blend-mode: multiply;
 }
 
 .watch-lineup-tile.tone-obsidian img {

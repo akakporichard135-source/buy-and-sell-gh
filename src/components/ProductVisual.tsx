@@ -2,12 +2,11 @@ import { Headphones, Laptop, Smartphone, Sparkles, Tablet, Watch } from "lucide-
 import type { Product } from "../types/product";
 import { requiresRealProductPhotos, resolveCatalogueProductImage, resolveProductImage } from "../utils/productImages";
 import {
-  hasCustomImageFrameBackground,
-  resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../cms/imagePresentation";
+import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
 
 function DeviceSilhouetteIcon({ category }: { category: string }) {
   if (category === "iPhones" || category === "Phones & Tablets") {
@@ -51,26 +50,32 @@ export function ProductVisual({
     ? { src: overrideImageSrc, alt: product.name, imagePresentation }
     : resolved;
   const cleanProductStage = product.category === "Accessories" || product.category === "AirPods";
+  const { src: unifiedProductSrc, isUnifiedCutout } = useUnifiedStudioImageUrl(
+    image?.src,
+    imagePresentation,
+    {
+      sectionBackground: "#ffffff",
+      fit: "contain",
+      isMobile,
+      enabled: Boolean(image?.src),
+    }
+  );
   if (image) {
-    const hasCustomFrame = hasCustomImageFrameBackground(
-      imagePresentation,
-      isMobile ? "mobile" : "desktop"
-    );
     const frameStyle = resolveImageFrameStyle(imagePresentation, {
       isMobile,
-      clearContainerTintOnInherit: Boolean(imagePresentation?.processedImageUrl),
+      clearContainerTintOnInherit: true,
     });
-    const resolvedSrc = resolveEffectiveImageUrl(image.src, imagePresentation);
+    const resolvedSrc = unifiedProductSrc || image.src;
     const imgStyle = resolveImagePresentationStyle(imagePresentation, {
       isMobile,
       defaultFit: "contain",
-      sectionBackground: "#fbfbfd",
+      sectionBackground: "#ffffff",
     });
     return (
       <div
         className={`product-visual product-image-frame ${cleanProductStage ? "product-visual-clean" : ""} relative grid min-w-0 overflow-hidden rounded-2xl ${
-          hasCustomFrame ? "" : `bg-gradient-to-br ${product.imageTone}`
-        } ${size === "large" ? "min-h-[360px]" : "min-h-[230px]"} place-items-center`}
+          size === "large" ? "min-h-[360px]" : "min-h-[230px]"
+        } place-items-center`}
         style={frameStyle}
       >
         <img
@@ -80,6 +85,7 @@ export function ProductVisual({
           loading={priority ? "eager" : "lazy"}
           decoding="async"
           className="product-render-image"
+          data-unified-cutout={isUnifiedCutout ? "true" : undefined}
           style={imgStyle}
         />
       </div>

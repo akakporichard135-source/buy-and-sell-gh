@@ -19,6 +19,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
+import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
 import { defaultIphonePageConfig } from "../../../cms/iphonePageDefaults";
 import type {
   IphoneBenefitCard,
@@ -259,8 +260,10 @@ export function IphonePageRenderer({
                             clearContainerTintOnInherit: true,
                           })}
                         >
-                          <img
-                            src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
+                          <UnifiedStudioImg
+                            src={item.image}
+                            imagePresentation={item.imagePresentation}
+                            sectionBackground="#ffffff"
                             alt={item.alt}
                             style={resolveImagePresentationStyle(item.imagePresentation, {
                               isMobile: isMobileViewport,
@@ -506,8 +509,10 @@ export function IphonePageRenderer({
                           isMobile: isMobileViewport,
                         })}
                       >
-                        <img
-                          src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
+                        <UnifiedStudioImg
+                          src={card.image}
+                          imagePresentation={card.imagePresentation}
+                          sectionBackground={tileBg}
                           alt={card.alt}
                           loading="lazy"
                           style={resolveImagePresentationStyle(card.imagePresentation, {

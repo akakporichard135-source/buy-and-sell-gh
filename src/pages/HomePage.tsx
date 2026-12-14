@@ -16,6 +16,7 @@ import {
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
 } from "../cms/imagePresentation";
+import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
@@ -792,6 +793,8 @@ function CampaignVideo({
               objectFit: mediaFit,
               objectPosition,
               mixBlendMode,
+              opacity: frameReady ? 0 : 1,
+              transition: "opacity 220ms ease-out",
             }}
           />
         ) : null}
@@ -822,10 +825,10 @@ function ProductHero({
   const { resolvedUrl: resolvedBgImage } = useResolvedMediaUrl(campaign.backgroundImage);
   const isMobile = useResponsiveMobileFlag(768, previewViewportWidth);
 
-  const mobileImg = resolvedMobile
+  const rawMobileImg = resolvedMobile
     ? resolveEffectiveImageUrl(resolvedMobile, campaign.imageTransform)
     : undefined;
-  const hasMobileArt = Boolean(mobileImg && mobileImg !== resolvedDesktop);
+  const hasMobileArt = Boolean(rawMobileImg && rawMobileImg !== resolvedDesktop);
 
   const tone = campaign.tone || "dark";
   const backgroundColor = resolveLegacyBackgroundColor(tone, campaign.backgroundColor);
@@ -851,7 +854,7 @@ function ProductHero({
     posterUrl: resolvedPoster,
     mobilePosterUrl: resolvedMobilePoster,
     desktopImage: resolvedDesktop,
-    mobileImage: mobileImg,
+    mobileImage: rawMobileImg,
     isMobile,
   });
   const videoSources = unifiedVideo.sources;
@@ -874,10 +877,32 @@ function ProductHero({
     "data-hero-transform-active": heroPresentation.isCustomized ? "true" : "false",
   };
 
-  const effectiveHeroDesktop = resolveEffectiveImageUrl(
+  const rawHeroDesktop = resolveEffectiveImageUrl(
     resolvedDesktop || activePosterSrc,
     campaign.imageTransform
   );
+  const heroBgCss = campaign.backgroundGradient || backgroundColor;
+  const { src: effectiveHeroDesktop } = useUnifiedStudioImageUrl(
+    rawHeroDesktop,
+    campaign.imageTransform,
+    {
+      sectionBackground: heroBgCss,
+      fit: mediaFit,
+      isMobile: false,
+      enabled: !hasAnyVideo && mediaFit === "contain",
+    }
+  );
+  const { src: unifiedHeroMobile } = useUnifiedStudioImageUrl(
+    rawMobileImg,
+    campaign.imageTransform,
+    {
+      sectionBackground: heroBgCss,
+      fit: mediaFit,
+      isMobile: true,
+      enabled: Boolean(rawMobileImg) && !hasAnyVideo && mediaFit === "contain",
+    }
+  );
+  const mobileImg = unifiedHeroMobile || rawMobileImg;
 
   const rawImageFallback = mobileImg ? (
     <picture key={`${campaign.id}-${effectiveHeroDesktop}-${mobileImg}`} className="home-ref-hero-picture">
@@ -1039,13 +1064,35 @@ function ProductTile({
     sectionBackground: campaign.backgroundGradient || backgroundColor,
   });
 
-  const effectiveTileDesktop = resolveEffectiveImageUrl(
+  const rawTileDesktop = resolveEffectiveImageUrl(
     resolvedDesktop || activePosterSrc,
     campaign.imageTransform
   );
-  const effectiveTileMobile = resolvedMobile
+  const rawTileMobile = resolvedMobile
     ? resolveEffectiveImageUrl(resolvedMobile, campaign.imageTransform)
     : undefined;
+  const tileBgCss = campaign.backgroundGradient || backgroundColor;
+  const { src: effectiveTileDesktop } = useUnifiedStudioImageUrl(
+    rawTileDesktop,
+    campaign.imageTransform,
+    {
+      sectionBackground: tileBgCss,
+      fit: mediaFit,
+      isMobile: false,
+      enabled: !hasAnyVideo && mediaFit === "contain",
+    }
+  );
+  const { src: unifiedTileMobile } = useUnifiedStudioImageUrl(
+    rawTileMobile,
+    campaign.imageTransform,
+    {
+      sectionBackground: tileBgCss,
+      fit: mediaFit,
+      isMobile: true,
+      enabled: Boolean(rawTileMobile) && !hasAnyVideo && mediaFit === "contain",
+    }
+  );
+  const effectiveTileMobile = unifiedTileMobile || rawTileMobile;
 
   const rawTileFallback = effectiveTileMobile ? (
     <picture key={`${campaign.id}-${effectiveTileDesktop}-${effectiveTileMobile}`} className="home-ref-hero-picture">

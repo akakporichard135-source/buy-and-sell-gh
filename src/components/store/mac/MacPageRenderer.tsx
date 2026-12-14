@@ -8,6 +8,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
+import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
 import { defaultMacPageConfig } from "../../../cms/macPageDefaults";
 import type {
   MacBenefitCard,
@@ -346,8 +347,10 @@ export function MacPageRenderer({
               isMobile: isMobileViewport,
             })}
           >
-            <img
-              src={resolveEffectiveImageUrl(cardImageSrc, card.imagePresentation)}
+            <UnifiedStudioImg
+              src={cardImageSrc}
+              imagePresentation={card.imagePresentation}
+              sectionBackground="#ffffff"
               alt={card.alt || card.title}
               className="mac-lineup-img"
               style={resolveImagePresentationStyle(card.imagePresentation, {
@@ -681,8 +684,10 @@ export function MacPageRenderer({
                           isMobile: previewDevice === "mobile" || isMobileViewport,
                         })}
                       >
-                        <img
-                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
+                        <UnifiedStudioImg
+                          src={item.image}
+                          imagePresentation={item.imagePresentation}
+                          sectionBackground="#ffffff"
                           alt={item.alt || item.label}
                           className="mac-chapter-img"
                           style={resolveImagePresentationStyle(item.imagePresentation, {

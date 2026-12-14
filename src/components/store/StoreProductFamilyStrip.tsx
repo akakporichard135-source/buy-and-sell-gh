@@ -3,14 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCms } from "../../cms/CmsContext";
 import {
-  resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import { useUnifiedStudioImageUrl } from "../../cms/unifiedProductCutout";
 import type { MainStoreConfig, StorePageSection } from "../../cms/types";
 import { resolveBuiltInSectionBgStyle } from "./storeSectionStyle";
-import { useSmartLightStripBlend } from "./storeCardContrast";
 
 function StoreFamilyStripItem({
   family,
@@ -21,16 +20,20 @@ function StoreFamilyStripItem({
   isMobile: boolean;
   sectionBackground: string;
 }) {
-  const resolvedSrc = resolveEffectiveImageUrl(family.image, family.imagePresentation);
-  const smartBlend = useSmartLightStripBlend(
-    resolvedSrc,
-    family.imagePresentation?.backdropBlend
+  const { src: resolvedSrc, isUnifiedCutout } = useUnifiedStudioImageUrl(
+    family.image,
+    family.imagePresentation,
+    {
+      sectionBackground,
+      fit: "contain",
+      isMobile,
+    }
   );
   const presStyle = resolveImagePresentationStyle(family.imagePresentation, {
     isMobile,
     defaultFit: "contain",
     sectionBackground,
-    baseStyle: smartBlend ? { mixBlendMode: smartBlend } : undefined,
+    baseStyle: { mixBlendMode: "normal" },
   });
 
   return (
@@ -49,6 +52,7 @@ function StoreFamilyStripItem({
           decoding="async"
           fetchPriority="high"
           className="store-family-img"
+          data-unified-cutout={isUnifiedCutout ? "true" : undefined}
           style={presStyle}
         />
       </span>

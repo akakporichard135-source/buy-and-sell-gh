@@ -186,7 +186,6 @@
   width: var(--scene-width);
   height: auto;
   max-width: none;
-  mix-blend-mode: multiply;
   transform: translate3d(calc(-50% + var(--scene-x)), 8%, 0) scale(var(--scene-start-scale));
   transform-origin: center top;
   will-change: transform, opacity;

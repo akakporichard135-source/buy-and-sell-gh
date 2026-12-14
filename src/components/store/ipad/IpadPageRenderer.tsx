@@ -8,6 +8,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
+import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
 import { defaultIpadPageConfig } from "../../../cms/ipadPageDefaults";
 import type {
   IpadBenefitCard,
@@ -310,8 +311,10 @@ export function IpadPageRenderer({
             isMobile: isMobileViewport,
           })}
         >
-          <img
-            src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
+          <UnifiedStudioImg
+            src={card.image}
+            imagePresentation={card.imagePresentation}
+            sectionBackground={toneBg}
             alt={card.alt || card.title}
             className="ipad-lineup-img"
             style={resolveImagePresentationStyle(card.imagePresentation, {
@@ -627,8 +630,10 @@ export function IpadPageRenderer({
                           isMobile: previewDevice === "mobile" || isMobileViewport,
                         })}
                       >
-                        <img
-                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
+                        <UnifiedStudioImg
+                          src={item.image}
+                          imagePresentation={item.imagePresentation}
+                          sectionBackground="#ffffff"
                           alt={item.alt || item.label}
                           className="ipad-chapter-img"
                           style={resolveImagePresentationStyle(item.imagePresentation, {

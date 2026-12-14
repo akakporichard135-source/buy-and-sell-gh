@@ -8,6 +8,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
+import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
 import { defaultWatchPageConfig } from "../../../cms/watchPageDefaults";
 import type { WatchBenefitCard, WatchPageConfig, WatchPageSection } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
@@ -177,8 +178,10 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                             isMobile: isMobileViewport,
                           })}
                         >
-                          <img
-                            src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
+                          <UnifiedStudioImg
+                            src={item.image}
+                            imagePresentation={item.imagePresentation}
+                            sectionBackground="#ffffff"
                             alt={item.alt}
                             style={resolveImagePresentationStyle(item.imagePresentation, {
                               isMobile: isMobileViewport,
@@ -295,8 +298,10 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                           isMobile: isMobileViewport,
                         })}
                       >
-                        <img
-                          src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
+                        <UnifiedStudioImg
+                          src={card.image}
+                          imagePresentation={card.imagePresentation}
+                          sectionBackground={tileBg}
                           alt={card.alt}
                           loading="lazy"
                           style={resolveImagePresentationStyle(card.imagePresentation, {

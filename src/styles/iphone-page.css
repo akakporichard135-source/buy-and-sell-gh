@@ -246,7 +246,6 @@
   width: auto;
   height: auto;
   object-fit: contain;
-  mix-blend-mode: multiply;
   filter: none;
 }
 
@@ -417,7 +416,6 @@
   max-width: 720px;
   max-height: 360px;
   object-fit: contain;
-  mix-blend-mode: multiply;
   display: block;
   margin-bottom: 24px;
 }
@@ -612,7 +610,6 @@
   width: auto;
   height: auto;
   object-fit: contain;
-  mix-blend-mode: multiply;
   transition: transform 0.35s ease;
 }
 
@@ -1146,7 +1143,6 @@
   width: 120px;
   height: 120px;
   object-fit: contain;
-  mix-blend-mode: multiply;
   margin-bottom: 12px;
 }
 

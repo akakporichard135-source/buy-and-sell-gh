@@ -26,6 +26,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
+import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
 import { defaultAirpodsPageConfig } from "../../../cms/airpodsPageDefaults";
 import type {
   AirpodsCompareModel,
@@ -253,8 +254,10 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                         className="airpods-chapter-thumb"
                         style={resolveImageFrameStyle(item.imagePresentation, { isMobile: isMobileViewport })}
                       >
-                        <img
-                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
+                        <UnifiedStudioImg
+                          src={item.image}
+                          imagePresentation={item.imagePresentation}
+                          sectionBackground="#ffffff"
                           alt={item.alt}
                           style={resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: isMobileViewport,
@@ -396,8 +399,10 @@ export function AirpodsPageRenderer({ configOverride }: AirpodsPageRendererProps
                               {card.wordmarkText || card.title}
                             </span>
                           )}
-                          <img
-                            src={resolveEffectiveImageUrl(card.image, card.imagePresentation)}
+                          <UnifiedStudioImg
+                            src={card.image}
+                            imagePresentation={card.imagePresentation}
+                            sectionBackground="#ffffff"
                             alt={card.alt}
                             style={resolveImagePresentationStyle(card.imagePresentation, {
                               isMobile: isMobileViewport,

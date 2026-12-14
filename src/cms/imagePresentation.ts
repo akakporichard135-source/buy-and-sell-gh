@@ -18,6 +18,7 @@ import {
   parseSectionBackgroundCss,
   rgbLuminance,
 } from "./imageBackgroundProcessor";
+import { resolveBundledTransparentCutout } from "./transparentAssetManifest";
 
 export const IMG_SCALE_MIN = 50;
 export const IMG_SCALE_MAX = 180;
@@ -421,26 +422,38 @@ export function normalizeImagePresentation(
 
 /**
  * Returns the active display image URL for a CMS-managed image slot.
- * When a non-destructive cutout is active AND matches the current source image
- * (or no originalImageUrl mismatch exists), returns the derived transparent cutout URL
- * while leaving the original uploaded image untouched.
+ * Resolution priority (strictly non-destructive):
+ * 1. Explicit Admin transparent cutout (`backdropBlend === "cutout"` + `processedImageUrl`)
+ * 2. Explicit Admin raw-original lock (`backdropBlend === "none"`) -> returns original URL untouched
+ * 3. Verified bundled transparent PNG cutout (`/products/cutouts/...`) when available for opaque
+ *    bundled studio product photos, unless an explicit opaque frame background was requested
+ * 4. Original `rawUrl` unchanged (for lifestyle scenes, already-transparent PNGs, and Supabase uploads)
  */
 export function resolveEffectiveImageUrl(
   rawUrl?: string | null,
   presentation?: ImagePresentationConfig | NormalizedImagePresentation | null
 ): string {
   const base = (rawUrl || "").trim();
-  if (!presentation || typeof presentation !== "object") return base;
-  const processed = sanitizeSafeMediaUrl(presentation.processedImageUrl);
-  if (presentation.backdropBlend !== "cutout" || !processed) {
-    return base;
+  if (!base) return "";
+  if (presentation && typeof presentation === "object") {
+    const processed = sanitizeSafeMediaUrl(presentation.processedImageUrl);
+    if (presentation.backdropBlend === "cutout" && processed) {
+      const orig = sanitizeSafeMediaUrl(presentation.originalImageUrl);
+      if (!orig || orig === base || processed === base) {
+        return processed;
+      }
+    }
+    // Admin explicitly chose to keep original baked pixels or disabled automatic matching
+    if (presentation.backdropBlend === "none" || presentation.autoBackgroundMatch === false) {
+      return base;
+    }
+    // Full-bleed cover imagery should retain its original composition untouched
+    if (presentation.objectFit === "cover") {
+      return base;
+    }
   }
-  const orig = sanitizeSafeMediaUrl(presentation.originalImageUrl);
-  if (orig && base && orig !== base && processed !== base) {
-    // Admin replaced the underlying image with a different asset — ignore stale cutout
-    return base;
-  }
-  return processed;
+  const bundledCutout = resolveBundledTransparentCutout(base);
+  return bundledCutout || base;
 }
 
 /**

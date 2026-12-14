@@ -20,6 +20,7 @@ import {
 import { getLearnMoreInteractiveExperience } from "../catalog/learnMoreModules";
 import { defaultEditorialShowcases } from "../catalog/minimalEditorialSections";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
+import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
 import {
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
@@ -97,9 +98,20 @@ function ResolvedEditorialImg({
     : undefined;
   const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
   const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(effectiveMobileRaw);
-  const src = resolvedUrl || effectiveRaw;
+  const baseSrc = resolvedUrl || effectiveRaw;
+  const baseMobile = resolvedMobile || effectiveMobileRaw;
+  const { src, isUnifiedCutout } = useUnifiedStudioImageUrl(baseSrc, image.imagePresentation, {
+    sectionBackground,
+    fit: image.fit || "contain",
+    isMobile,
+  });
+  const { src: effectiveMobile } = useUnifiedStudioImageUrl(baseMobile, image.imagePresentation, {
+    sectionBackground,
+    fit: image.fit || "contain",
+    isMobile: true,
+    enabled: Boolean(baseMobile),
+  });
   if (!src) return null;
-  const effectiveMobile = resolvedMobile || effectiveMobileRaw;
 
   const fitClass = image.fit === "cover" ? "editorial-image-cover" : "editorial-image-contain";
   const mergedClass = [fitClass, className].filter(Boolean).join(" ");
@@ -127,10 +139,26 @@ function ResolvedEditorialImg({
   const mediaEl = effectiveMobile ? (
     <picture>
       <source media="(max-width: 768px)" srcSet={effectiveMobile} />
-      <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />
+      <img
+        src={src}
+        alt={image.alt}
+        className={mergedClass}
+        style={style}
+        data-unified-cutout={isUnifiedCutout ? "true" : undefined}
+        loading={loading}
+        decoding="async"
+      />
     </picture>
   ) : (
-    <img src={src} alt={image.alt} className={mergedClass} style={style} loading={loading} decoding="async" />
+    <img
+      src={src}
+      alt={image.alt}
+      className={mergedClass}
+      style={style}
+      data-unified-cutout={isUnifiedCutout ? "true" : undefined}
+      loading={loading}
+      decoding="async"
+    />
   );
 
   if (frameStyle) {
@@ -227,6 +255,29 @@ export function MinimalEditorialProductStory({
     : undefined;
   const { resolvedUrl: resolvedHeroImg } = useResolvedMediaUrl(heroEffectiveRaw);
   const { resolvedUrl: resolvedHeroMobileImg } = useResolvedMediaUrl(heroMobileEffectiveRaw);
+  const heroBgForCutout =
+    story.backgroundGradient ||
+    story.backgroundColor ||
+    (isDark ? "#000000" : (story.hero?.fit || "contain") === "contain" ? "#ffffff" : "#f5f5f7");
+  const { src: unifiedHeroImg } = useUnifiedStudioImageUrl(
+    resolvedHeroImg || heroEffectiveRaw,
+    story.hero?.imagePresentation,
+    {
+      sectionBackground: heroBgForCutout,
+      fit: story.hero?.fit || "contain",
+      isMobile: false,
+    }
+  );
+  const { src: unifiedHeroMobileImg } = useUnifiedStudioImageUrl(
+    resolvedHeroMobileImg || heroMobileEffectiveRaw,
+    story.hero?.imagePresentation,
+    {
+      sectionBackground: heroBgForCutout,
+      fit: story.hero?.fit || "contain",
+      isMobile: true,
+      enabled: Boolean(resolvedHeroMobileImg || heroMobileEffectiveRaw),
+    }
+  );
   const { resolvedUrl: resolvedHeroVideo } = useResolvedMediaUrl(story.hero?.videoSrc);
   const { resolvedUrl: resolvedHeroMobileVideo } = useResolvedMediaUrl(story.hero?.mobileVideoSrc);
   const { resolvedUrl: resolvedHeroPoster } = useResolvedMediaUrl(story.hero?.posterSrc);
@@ -864,8 +915,8 @@ export function MinimalEditorialProductStory({
               isMobile,
               clearContainerTintOnInherit: true,
             });
-            const effectiveHeroImg = resolvedHeroImg || resolvedHeroPoster || heroEffectiveRaw;
-            const effectiveHeroMobileImg = resolvedHeroMobileImg || heroMobileEffectiveRaw;
+            const effectiveHeroImg = unifiedHeroImg || resolvedHeroImg || resolvedHeroPoster || heroEffectiveRaw;
+            const effectiveHeroMobileImg = unifiedHeroMobileImg || resolvedHeroMobileImg || heroMobileEffectiveRaw;
             const rawHeroEl = effectiveHeroMobileImg ? (
               <picture
                 key={`${effectiveHeroImg}-${effectiveHeroMobileImg}`}

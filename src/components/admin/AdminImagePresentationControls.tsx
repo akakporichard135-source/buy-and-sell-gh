@@ -23,6 +23,7 @@ import {
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useOptionalCms } from "../../cms/CmsContext";
 import { useResolvedMediaUrl } from "../../cms/localMediaStore";
+import { useUnifiedStudioImageUrl } from "../../cms/unifiedProductCutout";
 import {
   applyAutoBackgroundMatchToPresentation,
   evaluateAutoBackgroundMatch,
@@ -1455,7 +1456,14 @@ export function AdminImagePresentationControls({
   const { resolvedUrl: resolvedEffectivePreviewUrl } = useResolvedMediaUrl(
     liveCutoutPreviewUrl ? undefined : rawEffectivePreviewImgUrl
   );
-  const effectivePreviewImgUrl = liveCutoutPreviewUrl || resolvedEffectivePreviewUrl || rawEffectivePreviewImgUrl;
+  const basePreviewImgUrl = liveCutoutPreviewUrl || resolvedEffectivePreviewUrl || rawEffectivePreviewImgUrl;
+  const { src: unifiedPreviewImgUrl } = useUnifiedStudioImageUrl(basePreviewImgUrl, norm, {
+    sectionBackground,
+    fit: defaultFit,
+    isMobile,
+    enabled: !liveCutoutPreviewUrl,
+  });
+  const effectivePreviewImgUrl = liveCutoutPreviewUrl || unifiedPreviewImgUrl || basePreviewImgUrl;
   const previewStyle = resolveImagePresentationStyle(norm, {
     isMobile,
     defaultFit,

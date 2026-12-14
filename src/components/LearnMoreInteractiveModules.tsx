@@ -21,6 +21,7 @@ import {
   useIsMobileViewport,
 } from "../cms/imagePresentation";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
+import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
 import type { ImagePresentationConfig } from "../cms/types";
 import { resolveCatalogueProductImage, resolveProductImage } from "../utils/productImages";
 import { preloadProductImages } from "../utils/productColorImages";
@@ -68,8 +69,19 @@ function ResolvedModuleImg({
     : undefined;
   const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
   const { resolvedUrl: resolvedMobile } = useResolvedMediaUrl(effectiveMobileRaw);
-  const finalSrc = resolvedUrl || effectiveRaw;
-  const finalMobile = resolvedMobile || effectiveMobileRaw;
+  const baseSrc = resolvedUrl || effectiveRaw;
+  const baseMobile = resolvedMobile || effectiveMobileRaw;
+  const { src: finalSrc } = useUnifiedStudioImageUrl(baseSrc, imagePresentation, {
+    sectionBackground,
+    fit: defaultFit,
+    isMobile,
+  });
+  const { src: finalMobile } = useUnifiedStudioImageUrl(baseMobile, imagePresentation, {
+    sectionBackground,
+    fit: defaultFit,
+    isMobile: true,
+    enabled: Boolean(baseMobile),
+  });
 
   if (!finalSrc) return null;
 

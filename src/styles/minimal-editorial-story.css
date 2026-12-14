@@ -674,6 +674,13 @@
   min-width: 0;
 }
 
+/* Remove redundant inner stage frame inside Finish Studio so transparent cutouts float directly on the studio surface */
+.lm-finish-stage-card .apple-buy-stage {
+  background: transparent;
+  border: none;
+  padding: clamp(12px, 2vw, 24px);
+}
+
 .lm-finish-stage-visual {
   width: min(100%, 720px);
   height: clamp(250px, 40vh, 420px);

@@ -8,6 +8,7 @@ import {
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
 import { useResolvedMediaUrl } from "../../cms/localMediaStore";
+import { useUnifiedStudioImageUrl } from "../../cms/unifiedProductCutout";
 
 export interface SwipeableGalleryImage {
   src: string;
@@ -38,6 +39,8 @@ function ResolvedGalleryImg({
   src,
   alt,
   imagePresentation,
+  sectionBackground = "#ffffff",
+  isMobile = false,
   className,
   style,
   dataTestId,
@@ -49,6 +52,8 @@ function ResolvedGalleryImg({
   src: string;
   alt: string;
   imagePresentation?: ImagePresentationConfig;
+  sectionBackground?: string;
+  isMobile?: boolean;
   className?: string;
   style?: React.CSSProperties;
   dataTestId?: string;
@@ -59,7 +64,12 @@ function ResolvedGalleryImg({
 }) {
   const effectiveRaw = resolveEffectiveImageUrl(src, imagePresentation);
   const { resolvedUrl } = useResolvedMediaUrl(effectiveRaw);
-  const finalSrc = resolvedUrl || effectiveRaw;
+  const baseSrc = resolvedUrl || effectiveRaw;
+  const { src: finalSrc, isUnifiedCutout } = useUnifiedStudioImageUrl(baseSrc, imagePresentation, {
+    sectionBackground,
+    fit: "contain",
+    isMobile,
+  });
 
   return (
     <img
@@ -69,6 +79,7 @@ function ResolvedGalleryImg({
       className={className}
       style={style}
       data-testid={dataTestId}
+      data-unified-cutout={isUnifiedCutout ? "true" : undefined}
       loading={loading}
       fetchPriority={fetchPriority}
       decoding="async"
@@ -436,6 +447,8 @@ export function SwipeableProductGallery({
                   src={img.src}
                   alt={img.alt || `${productName}${activeColorLabel ? ` in ${activeColorLabel}` : ""} angle ${idx + 1}`}
                   imagePresentation={img.imagePresentation}
+                  sectionBackground={stageBg}
+                  isMobile={isMobileViewport}
                   className="apple-buy-stage-img"
                   style={resolveImagePresentationStyle(img.imagePresentation, {
                     isMobile: isMobileViewport,
