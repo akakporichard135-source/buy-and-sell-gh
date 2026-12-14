@@ -28,6 +28,11 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import {
+  isPrecomposedStoreEditorialBackdrop,
+  sanitizeProductAltText,
+} from "../../cms/mediaHygiene";
+import { useUnifiedStudioImageUrl } from "../../cms/unifiedProductCutout";
 import { resolveSolidCardTheme, useAdaptiveOverlayCardContrast } from "./storeCardContrast";
 
 const MINI_ICON_MAP = {
@@ -99,25 +104,47 @@ function StoreDifferenceEditorialCard({
   const destination = item.destination || "/store";
   const isExternal = Boolean(item.isExternal || /^https?:\/\//i.test(destination));
   const cardStyle = item.backgroundColor ? { backgroundColor: item.backgroundColor } : undefined;
-  const resolvedItemImg = resolveEffectiveImageUrl(item.image, item.imagePresentation);
+  const effectiveRawImg = resolveEffectiveImageUrl(item.image, item.imagePresentation);
+  const isFullBleedCover =
+    item.imagePresentation?.objectFit === "cover" ||
+    isPrecomposedStoreEditorialBackdrop(effectiveRawImg);
+  const itemSurfaceBg =
+    item.backgroundColor || (item.theme === "dark" ? "#121214" : "#ffffff");
+  const { src: unifiedItemImg, isUnifiedCutout } = useUnifiedStudioImageUrl(
+    item.image,
+    item.imagePresentation,
+    {
+      sectionBackground: itemSurfaceBg,
+      fit: isFullBleedCover ? "cover" : "contain",
+      isMobile,
+      enabled: !isFullBleedCover,
+    }
+  );
+  const resolvedItemImg = isFullBleedCover ? effectiveRawImg : unifiedItemImg;
   const contrast = useAdaptiveOverlayCardContrast({
-    imageUrl: resolvedItemImg,
+    imageUrl: isFullBleedCover ? resolvedItemImg : "",
     configuredTheme: item.theme === "dark" ? "dark" : "light",
     backgroundColor: item.backgroundColor,
     objectFit: item.imagePresentation?.objectFit || "cover",
     objectPosition: "center bottom",
     cardAspect: 400 / 500,
   });
-  const isDark = contrast.effectiveTheme === "dark";
+  const effectiveTheme = isFullBleedCover
+    ? contrast.effectiveTheme
+    : resolveSolidCardTheme(item.theme === "dark" ? "dark" : "light", item.backgroundColor);
+  const isDark = effectiveTheme === "dark";
   const itemSectionBg = item.backgroundColor || (isDark ? "#121214" : "#ffffff");
   const imgFrameStyle = resolveImageFrameStyle(item.imagePresentation, {
     isMobile,
     clearContainerTintOnInherit: true,
   });
+  const itemAlt = sanitizeProductAltText(item.alt, item.title || "Buy & Sell GH highlight");
+  const isPhotoScene = resolvedItemImg.includes("help-whatsapp-team");
 
   const inner = (
     <>
-      {resolvedItemImg &&
+      {isFullBleedCover &&
+        resolvedItemImg &&
         (imgFrameStyle ? (
           <div
             className="store-editorial-tile-bg overflow-hidden"
@@ -126,7 +153,7 @@ function StoreDifferenceEditorialCard({
           >
             <img
               src={resolvedItemImg}
-              alt={item.alt || item.title || "Buy & Sell GH highlight"}
+              alt={itemAlt}
               loading="eager"
               decoding="async"
               className="w-full h-full max-w-full max-h-full"
@@ -140,7 +167,7 @@ function StoreDifferenceEditorialCard({
         ) : (
           <img
             src={resolvedItemImg}
-            alt={item.alt || item.title || "Buy & Sell GH highlight"}
+            alt={itemAlt}
             loading="eager"
             decoding="async"
             className="store-editorial-tile-bg"
@@ -151,7 +178,7 @@ function StoreDifferenceEditorialCard({
             })}
           />
         ))}
-      {contrast.scrimCss && (
+      {isFullBleedCover && contrast.scrimCss && (
         <div
           className={`store-card-readability-scrim is-${contrast.scrimStrength}`}
           style={{ background: contrast.scrimCss }}
@@ -163,6 +190,29 @@ function StoreDifferenceEditorialCard({
         {item.title && <h3 className="store-editorial-tile-title">{item.title}</h3>}
         {item.subtitle && <p className="store-editorial-tile-subtitle">{item.subtitle}</p>}
       </div>
+      {!isFullBleedCover && resolvedItemImg && (
+        <div
+          className={`store-editorial-tile-stage ${isPhotoScene ? "is-photo-inset" : ""}`}
+          style={imgFrameStyle}
+        >
+          <img
+            src={resolvedItemImg}
+            alt={itemAlt}
+            loading="eager"
+            decoding="async"
+            className="store-editorial-tile-stage-img"
+            data-unified-cutout={isUnifiedCutout ? "true" : undefined}
+            style={resolveImagePresentationStyle(item.imagePresentation, {
+              isMobile,
+              defaultFit: isPhotoScene ? "cover" : "contain",
+              sectionBackground: itemSectionBg,
+              baseStyle: isPhotoScene
+                ? { objectPosition: "center 20%" }
+                : { maxWidth: "74%", maxHeight: isMobile ? "200px" : "228px" },
+            })}
+          />
+        </div>
+      )}
       <span className="store-tile-circle-cta" aria-hidden="true">
         {isExternal ? (
           <ArrowUpRight size={17} strokeWidth={2.2} />
@@ -179,9 +229,9 @@ function StoreDifferenceEditorialCard({
         href={destination}
         target="_blank"
         rel="noopener noreferrer"
-        className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
-        data-contrast-theme={contrast.effectiveTheme}
-        data-contrast-reason={contrast.reason}
+        className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"} ${isFullBleedCover ? "is-cover-backdrop" : "is-studio-framed"}`}
+        data-contrast-theme={effectiveTheme}
+        data-contrast-reason={isFullBleedCover ? contrast.reason : "solid-card-surface"}
         style={cardStyle}
         aria-label={item.actionLabel ? `${item.title} — ${item.actionLabel}` : item.title}
       >
@@ -193,9 +243,9 @@ function StoreDifferenceEditorialCard({
   return (
     <Link
       to={destination}
-      className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
-      data-contrast-theme={contrast.effectiveTheme}
-      data-contrast-reason={contrast.reason}
+      className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"} ${isFullBleedCover ? "is-cover-backdrop" : "is-studio-framed"}`}
+      data-contrast-theme={effectiveTheme}
+      data-contrast-reason={isFullBleedCover ? contrast.reason : "solid-card-surface"}
       style={cardStyle}
       aria-label={item.actionLabel ? `${item.title} — ${item.actionLabel}` : item.title}
     >

@@ -7,7 +7,17 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import {
+  isPrecomposedStoreEditorialBackdrop,
+  sanitizeProductAltText,
+} from "../../cms/mediaHygiene";
 import { useUnifiedStudioImageUrl } from "../../cms/unifiedProductCutout";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../../utils/productImageProportions";
+import { resolveSolidCardTheme, useAdaptiveOverlayCardContrast } from "./storeCardContrast";
+
 import {
   getProductFamily,
   productBuyPath,
@@ -19,7 +29,6 @@ import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
 import { getCardPriceDisplay } from "../../utils/productPricing";
 import { whatsappUrl } from "../../utils/whatsapp";
-import { useAdaptiveOverlayCardContrast } from "./storeCardContrast";
 
 export function getSwatchHex(name: string): string {
   const n = name.toLowerCase();
@@ -62,25 +71,62 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
   const isMobile = useIsMobileViewport();
   const isExternal = /^https?:\/\//i.test(tile.destination || "");
   const cardStyle = tile.backgroundColor ? { backgroundColor: tile.backgroundColor } : undefined;
-  const resolvedTileImg = resolveEffectiveImageUrl(tile.image, tile.imagePresentation);
+  const effectiveRawTileImg = resolveEffectiveImageUrl(tile.image, tile.imagePresentation);
+  const isFullBleedCover =
+    tile.imagePresentation?.objectFit === "cover" ||
+    isPrecomposedStoreEditorialBackdrop(effectiveRawTileImg);
+  const tileSurfaceBg =
+    tile.backgroundColor || (tile.theme === "dark" ? "#121214" : "#ffffff");
+  const { src: unifiedTileImg, isUnifiedCutout } = useUnifiedStudioImageUrl(
+    tile.image,
+    tile.imagePresentation,
+    {
+      sectionBackground: tileSurfaceBg,
+      fit: isFullBleedCover ? "cover" : "contain",
+      isMobile,
+      enabled: !isFullBleedCover,
+    }
+  );
+  const resolvedTileImg = isFullBleedCover ? effectiveRawTileImg : unifiedTileImg;
   const contrast = useAdaptiveOverlayCardContrast({
-    imageUrl: resolvedTileImg,
+    imageUrl: isFullBleedCover ? resolvedTileImg : "",
     configuredTheme: tile.theme === "dark" ? "dark" : "light",
     backgroundColor: tile.backgroundColor,
     objectFit: tile.imagePresentation?.objectFit || "cover",
     objectPosition: "center bottom",
     cardAspect: 400 / 500,
   });
-  const isDark = contrast.effectiveTheme === "dark";
+  const effectiveTheme = isFullBleedCover
+    ? contrast.effectiveTheme
+    : resolveSolidCardTheme(tile.theme === "dark" ? "dark" : "light", tile.backgroundColor);
+  const isDark = effectiveTheme === "dark";
   const tileSectionBg = tile.backgroundColor || (isDark ? "#121214" : "#ffffff");
   const imgFrameStyle = resolveImageFrameStyle(tile.imagePresentation, {
     isMobile,
     clearContainerTintOnInherit: true,
   });
+  const tileAlt = sanitizeProductAltText(tile.alt, tile.title);
+  const proportionProfile = getProductImageProportionProfile({
+    slug: tile.id,
+    name: tile.title,
+    alt: tileAlt,
+  });
+  const framedImgStyle = applyProductProportionStyle(
+    resolveImagePresentationStyle(tile.imagePresentation, {
+      isMobile,
+      defaultFit: "contain",
+      sectionBackground: tileSectionBg,
+    }),
+    proportionProfile,
+    "editorial",
+    tile.imagePresentation,
+    isMobile
+  );
 
   const inner = (
     <>
-      {resolvedTileImg &&
+      {isFullBleedCover &&
+        resolvedTileImg &&
         (imgFrameStyle ? (
           <div
             className="store-editorial-tile-bg overflow-hidden"
@@ -89,7 +135,7 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
           >
             <img
               src={resolvedTileImg}
-              alt={tile.alt || tile.title}
+              alt={tileAlt}
               loading="eager"
               decoding="async"
               className="w-full h-full max-w-full max-h-full"
@@ -103,7 +149,7 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
         ) : (
           <img
             src={resolvedTileImg}
-            alt={tile.alt || tile.title}
+            alt={tileAlt}
             loading="eager"
             decoding="async"
             className="store-editorial-tile-bg"
@@ -114,7 +160,7 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
             })}
           />
         ))}
-      {contrast.scrimCss && (
+      {isFullBleedCover && contrast.scrimCss && (
         <div
           className={`store-card-readability-scrim is-${contrast.scrimStrength}`}
           style={{ background: contrast.scrimCss }}
@@ -126,6 +172,19 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
         <h3 className="store-editorial-tile-title">{tile.title}</h3>
         {tile.subtitle && <p className="store-editorial-tile-subtitle">{tile.subtitle}</p>}
       </div>
+      {!isFullBleedCover && resolvedTileImg && (
+        <div className="store-editorial-tile-stage" style={imgFrameStyle}>
+          <img
+            src={resolvedTileImg}
+            alt={tileAlt}
+            loading="eager"
+            decoding="async"
+            className="store-editorial-tile-stage-img"
+            data-unified-cutout={isUnifiedCutout ? "true" : undefined}
+            style={framedImgStyle}
+          />
+        </div>
+      )}
       <span className="store-tile-circle-cta" aria-hidden="true">
         {isExternal ? <ArrowUpRight size={17} strokeWidth={2.2} /> : <ChevronRight size={18} strokeWidth={2.3} />}
       </span>
@@ -138,9 +197,9 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
         href={tile.destination}
         target="_blank"
         rel="noopener noreferrer"
-        className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
-        data-contrast-theme={contrast.effectiveTheme}
-        data-contrast-reason={contrast.reason}
+        className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"} ${isFullBleedCover ? "is-cover-backdrop" : "is-studio-framed"}`}
+        data-contrast-theme={effectiveTheme}
+        data-contrast-reason={isFullBleedCover ? contrast.reason : "solid-card-surface"}
         style={cardStyle}
         aria-label={tile.actionLabel ? `${tile.title} — ${tile.actionLabel}` : tile.title}
       >
@@ -152,9 +211,9 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
   return (
     <Link
       to={tile.destination || "/store"}
-      className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"}`}
-      data-contrast-theme={contrast.effectiveTheme}
-      data-contrast-reason={contrast.reason}
+      className={`store-editorial-tile ${isDark ? "is-dark" : "is-light"} ${isFullBleedCover ? "is-cover-backdrop" : "is-studio-framed"}`}
+      data-contrast-theme={effectiveTheme}
+      data-contrast-reason={isFullBleedCover ? contrast.reason : "solid-card-surface"}
       style={cardStyle}
       aria-label={tile.actionLabel ? `${tile.title} — ${tile.actionLabel}` : tile.title}
     >
@@ -206,6 +265,25 @@ export function StoreWhiteProductTile({
   );
 
   const displayName = item.name?.trim() || product.name;
+  const cleanImageAlt = sanitizeProductAltText(imageAlt, displayName);
+  const proportionProfile = getProductImageProportionProfile({
+    slug: product.slug,
+    name: displayName,
+    category: product.category,
+    family,
+    alt: cleanImageAlt,
+  });
+  const productImgStyle = applyProductProportionStyle(
+    resolveImagePresentationStyle(productImgPres, {
+      isMobile,
+      defaultFit: "contain",
+      sectionBackground: "#ffffff",
+    }),
+    proportionProfile,
+    "card",
+    productImgPres,
+    isMobile
+  );
   const violator =
     action === "buy"
       ? item.eyebrow?.trim() || "In Stock"
@@ -229,6 +307,7 @@ export function StoreWhiteProductTile({
       className="store-recomm-card"
       data-product-id={product.id}
       data-product-slug={product.slug}
+      data-proportion={proportionProfile.archetype}
     >
       <Link
         to={buyPath}
@@ -242,16 +321,12 @@ export function StoreWhiteProductTile({
         {resolvedProductImgSrc ? (
           <img
             src={resolvedProductImgSrc}
-            alt={imageAlt}
+            alt={cleanImageAlt}
             loading="eager"
             decoding="sync"
             className="store-recomm-img"
             data-unified-cutout={isUnifiedCutout ? "true" : undefined}
-            style={resolveImagePresentationStyle(productImgPres, {
-              isMobile,
-              defaultFit: "contain",
-              sectionBackground: "#ffffff",
-            })}
+            style={productImgStyle}
           />
         ) : (
           <div className="store-recomm-placeholder">

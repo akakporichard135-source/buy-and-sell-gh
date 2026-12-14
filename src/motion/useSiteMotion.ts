@@ -186,6 +186,7 @@ function shouldSkipElement(el: HTMLElement): boolean {
 }
 
 function revealImmediately(el: HTMLElement): void {
+  el.dataset.bsgRevealed = "true";
   el.classList.add("is-revealed");
   el.style.removeProperty("--bsg-reveal-delay");
 }
@@ -253,6 +254,7 @@ export function useSiteMotion(
         for (const entry of entries) {
           if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight * 0.96) {
             const target = entry.target as HTMLElement;
+            target.dataset.bsgRevealed = "true";
             target.classList.add("is-revealed");
             pendingReveals.delete(target);
             revealObserver.unobserve(target);
@@ -347,10 +349,15 @@ export function useSiteMotion(
           if (el.dataset.bsgReveal || shouldSkipElement(el)) return;
           if (el.children.length === 0 && !el.textContent?.trim() && el.tagName !== "IMG") return;
           const rect = el.getBoundingClientRect();
-          // Skip collapsed elements; NEVER hide above-the-fold LCP content or horizontal carousel off-screen cards
+          // Skip collapsed elements; NEVER hide above-the-fold LCP content or horizontal carousel cards
           if (rect.height <= 0 || rect.width <= 0) return;
-          if (rect.top <= foldThreshold || rect.left >= viewportW) {
+          if (
+            rect.top <= foldThreshold ||
+            rect.left >= viewportW ||
+            Boolean(el.closest(".store-carousel-track"))
+          ) {
             el.dataset.bsgReveal = kind;
+            el.dataset.bsgRevealed = "true";
             el.classList.add("is-revealed");
             return;
           }
@@ -417,6 +424,7 @@ export function useSiteMotion(
         pendingReveals.forEach((el) => {
           const rect = el.getBoundingClientRect();
           if ((rect.height <= 0 && rect.width <= 0) || rect.top <= thresholdY || rect.bottom <= 0) {
+            el.dataset.bsgRevealed = "true";
             el.classList.add("is-revealed");
             pendingReveals.delete(el);
             revealObserver.unobserve(el);

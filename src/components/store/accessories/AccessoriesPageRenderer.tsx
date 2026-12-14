@@ -20,6 +20,11 @@ import {
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
 import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
+import { sanitizeProductAltText } from "../../../cms/mediaHygiene";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../../../utils/productImageProportions";
 import { defaultAccessoriesPageConfig } from "../../../cms/accessoriesPageDefaults";
 import type {
   AccessoriesPageConfig,
@@ -424,16 +429,30 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
                         aria-label={`View ${item.title}`}
                         style={resolveImageFrameStyle(item.imagePresentation, {
                           isMobile: isMobileViewport,
+                          clearContainerTintOnInherit: true,
                         })}
                       >
-                        <img
-                          src={resolveEffectiveImageUrl(item.image, item.imagePresentation)}
-                          alt={item.alt}
-                          style={resolveImagePresentationStyle(item.imagePresentation, {
-                            isMobile: isMobileViewport,
-                            defaultFit: "contain",
-                            sectionBackground: item.tintColor || "#ffffff",
-                          })}
+                        <UnifiedStudioImg
+                          src={item.image}
+                          imagePresentation={item.imagePresentation}
+                          sectionBackground={item.tintColor || "#ffffff"}
+                          alt={sanitizeProductAltText(item.alt, item.title)}
+                          style={applyProductProportionStyle(
+                            resolveImagePresentationStyle(item.imagePresentation, {
+                              isMobile: isMobileViewport,
+                              defaultFit: "contain",
+                              sectionBackground: item.tintColor || "#ffffff",
+                            }),
+                            getProductImageProportionProfile({
+                              slug: item.productSlug || item.id,
+                              name: item.title,
+                              category: "Accessories",
+                              alt: item.alt,
+                            }),
+                            "card",
+                            item.imagePresentation,
+                            isMobileViewport
+                          )}
                         />
                       </Link>
 

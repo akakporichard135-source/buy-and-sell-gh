@@ -9,6 +9,11 @@ import {
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
 import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
+import { sanitizeProductAltText } from "../../../cms/mediaHygiene";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../../../utils/productImageProportions";
 import { defaultWatchPageConfig } from "../../../cms/watchPageDefaults";
 import type { WatchBenefitCard, WatchPageConfig, WatchPageSection } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
@@ -284,6 +289,24 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                       ? "linear-gradient(180deg, #f8f1dc 0%, #fcfaf3 100%)"
                       : "linear-gradient(180deg, #d7e9f9 0%, #eef6fd 100%)";
 
+                  const proportionProfile = getProductImageProportionProfile({
+                    slug: card.productSlug || card.id,
+                    name: card.title,
+                    category: "Apple Watches",
+                    alt: card.alt,
+                  });
+                  const lineupImgStyle = applyProductProportionStyle(
+                    resolveImagePresentationStyle(card.imagePresentation, {
+                      isMobile: isMobileViewport,
+                      defaultFit: "contain",
+                      sectionBackground: tileBg,
+                    }),
+                    proportionProfile,
+                    "lineup",
+                    card.imagePresentation,
+                    isMobileViewport
+                  );
+
                   return (
                     <article
                       key={card.id}
@@ -302,13 +325,9 @@ export function WatchPageRenderer({ configOverride }: WatchPageRendererProps) {
                           src={card.image}
                           imagePresentation={card.imagePresentation}
                           sectionBackground={tileBg}
-                          alt={card.alt}
-                          loading="lazy"
-                          style={resolveImagePresentationStyle(card.imagePresentation, {
-                            isMobile: isMobileViewport,
-                            defaultFit: "contain",
-                            sectionBackground: tileBg,
-                          })}
+                          alt={sanitizeProductAltText(card.alt, card.title)}
+                          loading="eager"
+                          style={lineupImgStyle}
                         />
                       </Link>
 

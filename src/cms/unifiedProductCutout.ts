@@ -1,8 +1,11 @@
 import { createElement, useEffect, useState, type ImgHTMLAttributes } from "react";
 import {
   analyzeBackdropFromPixels,
+  deltaELab,
+  hexToRgb,
   parseSectionBackgroundCss,
   removeUniformBackgroundFromImageData,
+  rgbToLab,
 } from "./imageBackgroundProcessor";
 import {
   normalizeImagePresentation,
@@ -196,6 +199,28 @@ async function computeRuntimeUnifiedCutout(
         return cleanOutcome;
       }
 
+      // If the image's studio backdrop already visually matches a solid light section surface
+      // (ΔE <= 2.4, e.g. #f4f3f7 AirPods on #f5f5f7 Store strip or #ffffff MacBook Neo on #ffffff Mac nav),
+      // keep the original pixels untouched to avoid unnecessary re-encoding or white-body over-removal.
+      if (!parsedSection.isDark && parsedSection.representativeHex && parsedSection.kind !== "gradient") {
+        const sectionRgb = hexToRgb(parsedSection.representativeHex);
+        if (sectionRgb) {
+          const surfaceDelta = deltaELab(
+            rgbToLab(analysis.detectedRgb[0], analysis.detectedRgb[1], analysis.detectedRgb[2]),
+            rgbToLab(sectionRgb[0], sectionRgb[1], sectionRgb[2])
+          );
+          if (surfaceDelta <= 2.4) {
+            const matchedOutcome: CachedCutoutOutcome = {
+              url,
+              wasCutout: false,
+              detectedHex: analysis.detectedHex,
+            };
+            runtimeCutoutCache.set(cacheKey, matchedOutcome);
+            return matchedOutcome;
+          }
+        }
+      }
+
       // Calibrated tight tolerance for uniform studio backdrops:
       // Ultra-uniform light studio backgrounds (uniformity >= 0.92, luma >= 0.90 — including pure white
       // #FFFFFF and studio off-white/lavender #F2F0F5) remove 100% of the rectangle at tolerance 7 while
@@ -214,9 +239,30 @@ async function computeRuntimeUnifiedCutout(
       if (
         !result.success ||
         !result.outputData ||
-        result.preservedForegroundRatio < 0.06 ||
+        result.preservedForegroundRatio < 0.12 ||
         result.removedPixelRatio < 0.02
       ) {
+        runtimeCutoutCache.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      // White-subject safety check: verify the central 36% × 36% core was not hollow-erased
+      // (protects glossy white AirPods cases, white Apple Pencils, and white chargers on light studio shots).
+      const coreX0 = Math.floor(w * 0.32);
+      const coreX1 = Math.max(coreX0 + 1, Math.ceil(w * 0.68));
+      const coreY0 = Math.floor(h * 0.32);
+      const coreY1 = Math.max(coreY0 + 1, Math.ceil(h * 0.68));
+      let coreTotal = 0;
+      let coreErased = 0;
+      for (let y = coreY0; y < coreY1; y += 2) {
+        for (let x = coreX0; x < coreX1; x += 2) {
+          coreTotal += 1;
+          if (result.outputData[(y * w + x) * 4 + 3] < 40) {
+            coreErased += 1;
+          }
+        }
+      }
+      if (coreTotal > 0 && coreErased / coreTotal > 0.85) {
         runtimeCutoutCache.set(cacheKey, fallback);
         return fallback;
       }
@@ -234,6 +280,19 @@ async function computeRuntimeUnifiedCutout(
       }
 
       const objectUrl = URL.createObjectURL(blob);
+      // Pre-decode off-screen before swapping React state so the image never flashes blank
+      await new Promise<void>((resolve) => {
+        const pre = new Image();
+        pre.onload = () => {
+          if (typeof pre.decode === "function") {
+            void pre.decode().catch(() => undefined).finally(resolve);
+          } else {
+            resolve();
+          }
+        };
+        pre.onerror = () => resolve();
+        pre.src = objectUrl;
+      });
       const cutoutOutcome: CachedCutoutOutcome = {
         url: objectUrl,
         wasCutout: true,

@@ -19,6 +19,7 @@ import {
   rgbLuminance,
 } from "./imageBackgroundProcessor";
 import { resolveBundledTransparentCutout } from "./transparentAssetManifest";
+import { remediateContaminatedImageUrl } from "./mediaHygiene";
 
 export const IMG_SCALE_MIN = 50;
 export const IMG_SCALE_MAX = 180;
@@ -433,14 +434,15 @@ export function resolveEffectiveImageUrl(
   rawUrl?: string | null,
   presentation?: ImagePresentationConfig | NormalizedImagePresentation | null
 ): string {
-  const base = (rawUrl || "").trim();
-  if (!base) return "";
+  const rawTrimmed = (rawUrl || "").trim();
+  if (!rawTrimmed) return "";
+  const base = remediateContaminatedImageUrl(rawTrimmed);
   if (presentation && typeof presentation === "object") {
     const processed = sanitizeSafeMediaUrl(presentation.processedImageUrl);
     if (presentation.backdropBlend === "cutout" && processed) {
       const orig = sanitizeSafeMediaUrl(presentation.originalImageUrl);
-      if (!orig || orig === base || processed === base) {
-        return processed;
+      if (!orig || orig === rawTrimmed || orig === base || processed === rawTrimmed || processed === base) {
+        return remediateContaminatedImageUrl(processed);
       }
     }
     // Admin explicitly chose to keep original baked pixels or disabled automatic matching

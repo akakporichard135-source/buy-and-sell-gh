@@ -1305,6 +1305,123 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       }
     }
 
+    // =========================================================================
+    // 14. Media Hygiene Remediation, Product Proportions, Reveal Persistence & White-Subject Guardrails
+    // =========================================================================
+    {
+      const hygiene = await bundle(
+        path.join(projectRoot, "src/cms/mediaHygiene.ts"),
+        path.join(outdir, "mediaHygiene.mjs")
+      );
+      const props = await bundle(
+        path.join(projectRoot, "src/utils/productImageProportions.ts"),
+        path.join(outdir, "productImageProportions.mjs")
+      );
+      const { access, stat } = await import("node:fs/promises");
+
+      // 14a. Every remediated replacement asset exists on disk and is non-empty
+      assert.ok(
+        hygiene.MEDIA_HYGIENE_REMEDIATION_ENTRIES.length >= 14,
+        "Media hygiene manifest covers all verified defective assets"
+      );
+      for (const entry of hygiene.MEDIA_HYGIENE_REMEDIATION_ENTRIES) {
+        const abs = path.join(projectRoot, "public", entry.replacementUrl);
+        await access(abs);
+        const info = await stat(abs);
+        assert.ok(info.size > 4096, `Clean replacement asset ${entry.replacementUrl} must be a valid image (${info.size} bytes)`);
+      }
+
+      // Original Instant Cash Buyout asset is preserved untouched alongside the derived clean file
+      await access(path.join(projectRoot, "public/products/store-redesign/bento-sell-cash-yellow.webp"));
+      await access(path.join(projectRoot, "public/products/store-redesign/bento-sell-cash-yellow-clean.png"));
+
+      // 14b. Contaminated URLs resolve non-destructively while brand-new clean Admin URLs pass through untouched
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796635271869-iphone-18-pro-max-telcel-256-gb-plata.jpg"
+        ),
+        "/products/cutouts/colors/iphone-18-pro/light-blue-studio.png",
+        "Spanish Telcel iPhone photo remediates to clean transparent iPhone 18 Pro cutout"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl("/products/store-redesign/bento-sell-cash-yellow.webp"),
+        "/products/store-redesign/bento-sell-cash-yellow-clean.png",
+        "Instant Cash Buyout resolves to derived badge-free artwork"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/apple-magic-trackpad/1792264590313-high-speed-magnetic-wireless-charger-for-apple-watch-all-smart-watch-usb-c-cable.jpg"
+        ),
+        "/products/cutouts/accessories-redesign/prod-trackpad.png",
+        "Wrong Apple Watch charger URL on Magic Trackpad remediates to clean Magic Trackpad cutout"
+      );
+      const brandNewAdminUrl =
+        "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/9999999-clean-future-upload.png";
+      assert.equal(
+        pres.resolveEffectiveImageUrl(brandNewAdminUrl),
+        brandNewAdminUrl,
+        "Future clean Admin uploads pass through media hygiene untouched"
+      );
+
+      // 14c. Precomposed full-bleed Store backdrops vs isolated studio uploads
+      assert.equal(
+        hygiene.isPrecomposedStoreEditorialBackdrop("/products/store-redesign/bento-sell-cash-yellow-clean.png"),
+        true
+      );
+      assert.equal(
+        hygiene.isPrecomposedStoreEditorialBackdrop(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796639397535-apple-accessories-for-apple-watch-iphone-ipad-ipod-and-mac-a.jpg"
+        ),
+        false,
+        "Uploaded blue iPhone case uses dedicated non-overlapping two-zone stage"
+      );
+      assert.equal(
+        hygiene.isPrecomposedStoreEditorialBackdrop(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796639544802-buy-bulk-gift-cards.jpg"
+        ),
+        false,
+        "Special Offers colourful artwork uses dedicated non-overlapping two-zone stage"
+      );
+
+      // 14d. Alt-text hygiene removes retail/foreign noise
+      assert.equal(
+        hygiene.sanitizeProductAltText("Apple Watch Ultra 4 | | S | AT&T | 2026) | Black | Best Buy", "Apple Watch Ultra 4"),
+        "Apple Watch Ultra 4"
+      );
+      assert.equal(
+        hygiene.sanitizeProductAltText("iPad Page - Explorez la gamme iPad", "Compare"),
+        "Compare"
+      );
+      assert.equal(
+        hygiene.sanitizeProductAltText("Flagship iPhones with GH₵ coin badge on butter yellow", "Instant Cash Buyout"),
+        "Instant Cash Buyout"
+      );
+
+      // 14e. Product-family proportions prevent uniform distortion across product types
+      const chargerProf = props.getProductImageProportionProfile({ slug: "apple-20w-usb-c-power-adapter", name: "20W USB-C Power Adapter" });
+      const keyboardProf = props.getProductImageProportionProfile({ slug: "magic-keyboard-for-ipad", name: "Magic Keyboard for iPad" });
+      const pencilProf = props.getProductImageProportionProfile({ slug: "apple-pencil-pro", name: "Apple Pencil Pro" });
+      const watchProf = props.getProductImageProportionProfile({ slug: "apple-watch-series-12", name: "Apple Watch Series 12" });
+      const caseProf = props.getProductImageProportionProfile({ slug: "apple-magsafe-iphone-case", name: "iPhone MagSafe Silicone Case" });
+      assert.equal(chargerProf.archetype, "charger");
+      assert.equal(keyboardProf.archetype, "keyboard");
+      assert.equal(pencilProf.archetype, "pencil");
+      assert.equal(watchProf.archetype, "watch");
+      assert.equal(caseProf.archetype, "case");
+      assert.ok(chargerProf.cardMaxWidthPct < keyboardProf.cardMaxWidthPct, "Chargers render more compact horizontally than keyboards");
+      assert.ok(watchProf.latestMaxHeightPx <= 220, "Apple Watch stays proportionally capped in The latest cards");
+
+      // 14f. Motion reveal persistence (data-bsg-revealed) & white-subject cutout guardrails
+      const motionSrc = await readFile(path.join(projectRoot, "src/motion/useSiteMotion.ts"), "utf8");
+      const motionCss = await readFile(path.join(projectRoot, "src/styles/apple-interactions.css"), "utf8");
+      assert.ok(motionSrc.includes('dataset.bsgRevealed = "true"'), "useSiteMotion persists reveal via data-bsg-revealed");
+      assert.ok(motionCss.includes('[data-bsg-reveal][data-bsg-revealed="true"]'), "CSS honors data-bsg-revealed across React className updates");
+      const unifiedSrc = await readFile(path.join(projectRoot, "src/cms/unifiedProductCutout.ts"), "utf8");
+      assert.ok(unifiedSrc.includes("surfaceDelta <= 2.4"), "Runtime cutout skips already-matching solid light surfaces");
+      assert.ok(unifiedSrc.includes("coreErased / coreTotal > 0.85"), "Runtime cutout rejects over-removed white subjects");
+      assert.ok(unifiedSrc.includes("pre.decode()"), "Runtime cutout pre-decodes blob PNGs before swapping React state");
+    }
+
     // Non-regression: iPhone Duo homepage cinematic video remains intact
     const homeDefaultsSrc = await readFile(path.join(projectRoot, "src/cms/defaultCmsData.ts"), "utf8");
     assert.ok(

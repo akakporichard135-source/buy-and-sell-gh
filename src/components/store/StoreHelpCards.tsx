@@ -11,6 +11,7 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
+import { sanitizeProductAltText } from "../../cms/mediaHygiene";
 import { resolveSolidCardTheme } from "./storeCardContrast";
 
 export function StoreHelpCards({
@@ -76,7 +77,7 @@ export function StoreHelpCards({
                 {resolvedHelpImg && (
                   <img
                     src={resolvedHelpImg}
-                    alt={card.alt || card.title}
+                    alt={sanitizeProductAltText(card.alt, card.title)}
                     loading="eager"
                     decoding="sync"
                     style={resolveImagePresentationStyle(card.imagePresentation, {

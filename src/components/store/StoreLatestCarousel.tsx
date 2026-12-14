@@ -26,7 +26,16 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../cms/imagePresentation";
-import { useAdaptiveOverlayCardContrast } from "./storeCardContrast";
+import {
+  isPrecomposedStoreEditorialBackdrop,
+  sanitizeProductAltText,
+} from "../../cms/mediaHygiene";
+import { useUnifiedStudioImageUrl } from "../../cms/unifiedProductCutout";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../../utils/productImageProportions";
+import { resolveSolidCardTheme, useAdaptiveOverlayCardContrast } from "./storeCardContrast";
 
 function normalizeSlugToken(slug: string): string {
   return slug.replace(/-inch-/g, "-").trim().toLowerCase();
@@ -75,8 +84,9 @@ function StoreLatestVibrantCard({
 }) {
   const product = resolveCatalogProductForCard(card, products);
   const catalogImg = product ? resolveCatalogueProductImage(product) : null;
+  const displayName = card.name?.trim() || product?.name || card.alt || "Featured Device";
   const imageSrc = card.image?.trim() || catalogImg?.src || "";
-  const imageAlt = card.alt || catalogImg?.alt || card.name;
+  const imageAlt = sanitizeProductAltText(card.alt || catalogImg?.alt, displayName);
   const configuredTheme = card.theme || "light";
 
   const action = product ? getPublicPurchaseAction(product) : undefined;
@@ -121,31 +131,67 @@ function StoreLatestVibrantCard({
 
   const isExternalAction = Boolean(actionPath && /^https?:\/\//i.test(actionPath));
   const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
-  const resolvedCardImgSrc = resolveEffectiveImageUrl(imageSrc, card.imagePresentation);
+  const effectiveRawUrl = resolveEffectiveImageUrl(imageSrc, card.imagePresentation);
+  const isFullBleedCover =
+    card.imagePresentation?.objectFit === "cover" ||
+    isPrecomposedStoreEditorialBackdrop(effectiveRawUrl);
+  const cardSurfaceBg = card.backgroundColor || (configuredTheme === "dark" ? "#0b0b0d" : "#ffffff");
+  const { src: unifiedCardImgSrc, isUnifiedCutout } = useUnifiedStudioImageUrl(
+    imageSrc,
+    card.imagePresentation,
+    {
+      sectionBackground: cardSurfaceBg,
+      fit: isFullBleedCover ? "cover" : "contain",
+      isMobile,
+      enabled: !isFullBleedCover,
+    }
+  );
+  const resolvedCardImgSrc = isFullBleedCover ? effectiveRawUrl : unifiedCardImgSrc;
   const contrast = useAdaptiveOverlayCardContrast({
-    imageUrl: resolvedCardImgSrc,
+    imageUrl: isFullBleedCover ? resolvedCardImgSrc : "",
     configuredTheme,
     backgroundColor: card.backgroundColor,
     objectFit: card.imagePresentation?.objectFit || "cover",
     objectPosition: "center bottom",
     cardAspect: 400 / 500,
   });
-  const theme = contrast.effectiveTheme;
+  const theme = isFullBleedCover
+    ? contrast.effectiveTheme
+    : resolveSolidCardTheme(configuredTheme, card.backgroundColor);
   const cardSectionBg = card.backgroundColor || (theme === "dark" ? "#0b0b0d" : "#ffffff");
   const imgFrameStyle = resolveImageFrameStyle(card.imagePresentation, {
     isMobile,
     clearContainerTintOnInherit: true,
   });
+  const proportionProfile = getProductImageProportionProfile({
+    slug: product?.slug || card.productSlug || card.id,
+    name: displayName,
+    category: product?.category,
+    alt: imageAlt,
+  });
+  const studioImgStyle = applyProductProportionStyle(
+    resolveImagePresentationStyle(card.imagePresentation, {
+      isMobile,
+      defaultFit: "contain",
+      sectionBackground: cardSectionBg,
+    }),
+    proportionProfile,
+    "latest",
+    card.imagePresentation,
+    isMobile
+  );
 
   return (
     <article
-      className={`store-vibrant-card is-${theme}`}
+      className={`store-vibrant-card is-${theme} ${isFullBleedCover ? "is-cover-backdrop" : "is-studio-framed"}`}
       style={cardStyle}
       data-product-slug={product?.slug || card.id}
+      data-proportion={proportionProfile.archetype}
       data-contrast-theme={theme}
-      data-contrast-reason={contrast.reason}
+      data-contrast-reason={isFullBleedCover ? contrast.reason : "solid-card-surface"}
     >
-      {resolvedCardImgSrc &&
+      {isFullBleedCover &&
+        resolvedCardImgSrc &&
         (imgFrameStyle ? (
           <div
             className="store-vibrant-card-bg overflow-hidden"
@@ -182,7 +228,7 @@ function StoreLatestVibrantCard({
           />
         ))}
 
-      {contrast.scrimCss && (
+      {isFullBleedCover && contrast.scrimCss && (
         <div
           className={`store-card-readability-scrim is-${contrast.scrimStrength}`}
           style={{ background: contrast.scrimCss }}
@@ -193,63 +239,86 @@ function StoreLatestVibrantCard({
       <Link
         to={learnMorePath}
         className="store-vibrant-card-overlay-link"
-        aria-label={`Explore ${card.name}`}
+        aria-label={`Explore ${displayName}`}
       />
 
       <div className="store-vibrant-card-copy">
         {card.eyebrow && <p className="store-vibrant-card-eyebrow">{card.eyebrow}</p>}
-        <h3 className="store-vibrant-card-title">{card.name}</h3>
+        <h3 className="store-vibrant-card-title">{displayName}</h3>
         {card.statement && <p className="store-vibrant-card-statement">{card.statement}</p>}
-        {priceText && (
-          <p className="store-vibrant-card-price">
-            <span>From {priceText.replace(/^From\s+/i, "")}</span>
-            {previousPriceText && (
-              <span className="store-vibrant-card-price-old">{previousPriceText}</span>
-            )}
-          </p>
-        )}
       </div>
 
-      <div className="store-vibrant-card-footer">
-        {isExternalAction ? (
-          <a
-            href={actionPath}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="store-vibrant-buy-pill"
-            aria-label={`${actionLabel} ${card.name}`}
-          >
-            {actionLabel}
-          </a>
-        ) : (
-          <Link
-            to={actionPath || learnMorePath}
-            className="store-vibrant-buy-pill"
-            aria-label={`${actionLabel} ${card.name}`}
-          >
-            {actionLabel}
-          </Link>
-        )}
+      {!isFullBleedCover && resolvedCardImgSrc && (
+        <div
+          className="store-vibrant-card-stage"
+          style={imgFrameStyle}
+        >
+          <img
+            src={resolvedCardImgSrc}
+            alt={imageAlt}
+            loading="eager"
+            decoding="async"
+            fetchPriority={index < 3 ? "high" : "auto"}
+            className="store-vibrant-card-stage-img"
+            data-unified-cutout={isUnifiedCutout ? "true" : undefined}
+            style={studioImgStyle}
+          />
+        </div>
+      )}
 
-        {isExternalAction ? (
-          <a
-            href={actionPath}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="store-tile-circle-cta is-inline"
-            aria-label={`Go to ${card.name}`}
-          >
-            <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
-          </a>
-        ) : (
-          <Link
-            to={actionPath || learnMorePath}
-            className="store-tile-circle-cta is-inline"
-            aria-label={`Go to ${card.name}`}
-          >
-            <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
-          </Link>
-        )}
+      <div className="store-vibrant-card-footer">
+        <div className="store-vibrant-card-footer-price">
+          {priceText && (
+            <p className="store-vibrant-card-price">
+              <span>{priceText.startsWith("From ") || priceText.includes("enquiry") ? priceText : `From ${priceText}`}</span>
+              {previousPriceText && (
+                <span className="store-vibrant-card-price-old">{previousPriceText}</span>
+              )}
+            </p>
+          )}
+        </div>
+
+        <div className="store-vibrant-card-footer-actions">
+          {isExternalAction ? (
+            <a
+              href={actionPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="store-vibrant-buy-pill"
+              aria-label={`${actionLabel} ${displayName}`}
+            >
+              {actionLabel}
+            </a>
+          ) : (
+            <Link
+              to={actionPath || learnMorePath}
+              className="store-vibrant-buy-pill"
+              aria-label={`${actionLabel} ${displayName}`}
+            >
+              {actionLabel}
+            </Link>
+          )}
+
+          {isExternalAction ? (
+            <a
+              href={actionPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="store-tile-circle-cta is-inline"
+              aria-label={`Go to ${displayName}`}
+            >
+              <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
+            </a>
+          ) : (
+            <Link
+              to={actionPath || learnMorePath}
+              className="store-tile-circle-cta is-inline"
+              aria-label={`Go to ${displayName}`}
+            >
+              <ChevronRight size={18} strokeWidth={2.3} aria-hidden="true" />
+            </Link>
+          )}
+        </div>
       </div>
     </article>
   );

@@ -9,6 +9,11 @@ import {
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
 import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
+import { sanitizeProductAltText } from "../../../cms/mediaHygiene";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../../../utils/productImageProportions";
 import { defaultMacPageConfig } from "../../../cms/macPageDefaults";
 import type {
   MacBenefitCard,
@@ -351,13 +356,24 @@ export function MacPageRenderer({
               src={cardImageSrc}
               imagePresentation={card.imagePresentation}
               sectionBackground="#ffffff"
-              alt={card.alt || card.title}
+              alt={sanitizeProductAltText(card.alt, card.title)}
               className="mac-lineup-img"
-              style={resolveImagePresentationStyle(card.imagePresentation, {
-                isMobile: isMobileViewport,
-                defaultFit: "contain",
-                sectionBackground: "#ffffff",
-              })}
+              style={applyProductProportionStyle(
+                resolveImagePresentationStyle(card.imagePresentation, {
+                  isMobile: isMobileViewport,
+                  defaultFit: "contain",
+                  sectionBackground: "#ffffff",
+                }),
+                getProductImageProportionProfile({
+                  slug: card.productSlug || card.id,
+                  name: card.title,
+                  category: "MacBooks",
+                  alt: card.alt,
+                }),
+                "lineup",
+                card.imagePresentation,
+                isMobileViewport
+              )}
               loading="eager"
               decoding="async"
               onError={(e) => {

@@ -3212,8 +3212,70 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px 20px 24px;
+  gap: 12px;
+  padding: 10px 20px 20px 24px;
   pointer-events: none;
+  flex-shrink: 0;
+}
+
+.store-vibrant-card-footer-price {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.store-vibrant-card.is-light .store-vibrant-card-footer-price {
+  color: #1d1d1f;
+}
+
+.store-vibrant-card.is-dark .store-vibrant-card-footer-price {
+  color: #ffffff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.36);
+}
+
+.store-vibrant-card-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.store-vibrant-card.is-studio-framed .store-vibrant-card-copy {
+  padding: 26px 26px 4px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.store-vibrant-card-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 24px 6px;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.store-vibrant-card-stage-img {
+  width: auto;
+  height: auto;
+  max-width: 82%;
+  max-height: 220px;
+  object-fit: contain;
+  display: block;
+  border-radius: 12px;
+  transition: transform 420ms cubic-bezier(0, 0, 0.5, 1);
+}
+
+.store-vibrant-card:hover .store-vibrant-card-stage-img {
+  transform: scale(1.032);
 }
 
 .store-vibrant-buy-pill {
@@ -3287,6 +3349,55 @@
   z-index: 3;
   padding: 28px 28px 0;
   max-width: 344px;
+}
+
+.store-editorial-tile.is-studio-framed .store-editorial-tile-copy {
+  padding: 26px 26px 6px;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.store-editorial-tile-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 24px 26px;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.store-editorial-tile-stage.is-photo-inset {
+  padding: 10px 20px 20px;
+}
+
+.store-editorial-tile-stage-img {
+  width: auto;
+  height: auto;
+  max-width: 78%;
+  max-height: 236px;
+  object-fit: contain;
+  display: block;
+  border-radius: 12px;
+  transition: transform 420ms cubic-bezier(0, 0, 0.5, 1);
+}
+
+.store-editorial-tile-stage.is-photo-inset .store-editorial-tile-stage-img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+  border-radius: 14px;
+}
+
+.store-editorial-tile:hover .store-editorial-tile-stage-img {
+  transform: scale(1.032);
 }
 
 .store-editorial-tile.is-light .store-editorial-tile-copy {
@@ -3389,8 +3500,8 @@
 }
 
 .store-recomm-img {
-  max-width: 90%;
-  max-height: 92%;
+  max-width: 84%;
+  max-height: 84%;
   width: auto;
   height: auto;
   object-fit: contain;

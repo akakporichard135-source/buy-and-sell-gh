@@ -9,6 +9,7 @@ import {
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
 import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
+import { sanitizeProductAltText } from "../../../cms/mediaHygiene";
 import { defaultIpadPageConfig } from "../../../cms/ipadPageDefaults";
 import type {
   IpadBenefitCard,
@@ -634,7 +635,7 @@ export function IpadPageRenderer({
                           src={item.image}
                           imagePresentation={item.imagePresentation}
                           sectionBackground="#ffffff"
-                          alt={item.alt || item.label}
+                          alt={sanitizeProductAltText(item.alt, item.label)}
                           className="ipad-chapter-img"
                           style={resolveImagePresentationStyle(item.imagePresentation, {
                             isMobile: previewDevice === "mobile" || isMobileViewport,

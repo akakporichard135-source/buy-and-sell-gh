@@ -6,7 +6,12 @@ import {
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../cms/imagePresentation";
+import { sanitizeProductAltText } from "../cms/mediaHygiene";
 import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../utils/productImageProportions";
 
 function DeviceSilhouetteIcon({ category }: { category: string }) {
   if (category === "iPhones" || category === "Phones & Tablets") {
@@ -66,22 +71,39 @@ export function ProductVisual({
       clearContainerTintOnInherit: true,
     });
     const resolvedSrc = unifiedProductSrc || image.src;
-    const imgStyle = resolveImagePresentationStyle(imagePresentation, {
+    const proportionProfile = getProductImageProportionProfile({
+      slug: product.slug,
+      name: product.name,
+      category: product.category,
+      alt: image.alt,
+    });
+    const baseImgStyle = resolveImagePresentationStyle(imagePresentation, {
       isMobile,
       defaultFit: "contain",
       sectionBackground: "#ffffff",
     });
+    const imgStyle =
+      size === "card"
+        ? applyProductProportionStyle(
+            baseImgStyle,
+            proportionProfile,
+            "card",
+            imagePresentation,
+            isMobile
+          )
+        : baseImgStyle;
     return (
       <div
         className={`product-visual product-image-frame ${cleanProductStage ? "product-visual-clean" : ""} relative grid min-w-0 overflow-hidden rounded-2xl ${
           size === "large" ? "min-h-[360px]" : "min-h-[230px]"
         } place-items-center`}
+        data-proportion={proportionProfile.archetype}
         style={frameStyle}
       >
         <img
           key={resolvedSrc}
           src={resolvedSrc}
-          alt={image.alt}
+          alt={sanitizeProductAltText(image.alt, product.name)}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
           className="product-render-image"

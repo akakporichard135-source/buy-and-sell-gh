@@ -22,6 +22,11 @@ import {
 } from "../cms/imagePresentation";
 import { useResolvedMediaUrl } from "../cms/localMediaStore";
 import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
+import { sanitizeProductAltText } from "../cms/mediaHygiene";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../utils/productImageProportions";
 import type { ImagePresentationConfig } from "../cms/types";
 import { resolveCatalogueProductImage, resolveProductImage } from "../utils/productImages";
 import { preloadProductImages } from "../utils/productColorImages";
@@ -52,6 +57,7 @@ function ResolvedModuleImg({
   defaultPosition = "center",
   sectionBackground = "#ffffff",
   isMobile = false,
+  proportionMeta,
 }: {
   src: string;
   mobileSrc?: string;
@@ -62,6 +68,7 @@ function ResolvedModuleImg({
   defaultPosition?: string;
   sectionBackground?: string;
   isMobile?: boolean;
+  proportionMeta?: { slug?: string | null; name?: string | null; category?: string | null };
 }) {
   const effectiveRaw = resolveEffectiveImageUrl(src, imagePresentation);
   const effectiveMobileRaw = mobileSrc
@@ -85,12 +92,22 @@ function ResolvedModuleImg({
 
   if (!finalSrc) return null;
 
-  const imgStyle = resolveImagePresentationStyle(imagePresentation, {
+  const baseImgStyle = resolveImagePresentationStyle(imagePresentation, {
     isMobile,
     defaultFit,
     defaultPosition,
     sectionBackground,
   });
+  const imgStyle =
+    proportionMeta && defaultFit === "contain"
+      ? applyProductProportionStyle(
+          baseImgStyle,
+          getProductImageProportionProfile({ ...proportionMeta, alt }),
+          "card",
+          imagePresentation,
+          isMobile
+        )
+      : baseImgStyle;
   const frameStyle = resolveImageFrameStyle(imagePresentation, {
     isMobile,
     clearContainerTintOnInherit: true,
@@ -493,11 +510,12 @@ export function LearnMoreComparisonMatrix({
                 <div className="lm-compare-media">
                   <ResolvedModuleImg
                     src={col.image}
-                    alt={col.alt}
+                    alt={sanitizeProductAltText(col.alt, col.name)}
                     imagePresentation={col.imagePresentation}
                     defaultFit="contain"
                     sectionBackground="#ffffff"
                     isMobile={isMobile}
+                    proportionMeta={{ slug: col.slug, name: col.name, category: product?.category }}
                   />
                 </div>
                 {col.badge && <span className="lm-compare-badge">{col.badge}</span>}
@@ -625,11 +643,16 @@ export function LearnMoreCuratedShelf({ shelf }: { shelf: EditorialCuratedShelf 
                   {imgSrc ? (
                     <ResolvedModuleImg
                       src={imgSrc}
-                      alt={imgAlt}
+                      alt={sanitizeProductAltText(imgAlt, title)}
                       imagePresentation={item.imagePresentation}
                       defaultFit="contain"
                       sectionBackground="#ffffff"
                       isMobile={isMobile}
+                      proportionMeta={{
+                        slug: item.productSlug,
+                        name: title,
+                        category: product?.category,
+                      }}
                     />
                   ) : (
                     <Sparkles size={28} aria-hidden="true" />

@@ -9,11 +9,16 @@ import { hasUsableLearnMoreContent } from "../../../cms/learnMoreRepository";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
 import { resolveCatalogueProductImage } from "../../../utils/productImages";
 import {
-  resolveEffectiveImageUrl,
   resolveImageFrameStyle,
   resolveImagePresentationStyle,
   useIsMobileViewport,
 } from "../../../cms/imagePresentation";
+import { sanitizeProductAltText } from "../../../cms/mediaHygiene";
+import { UnifiedStudioImg } from "../../../cms/unifiedProductCutout";
+import {
+  applyProductProportionStyle,
+  getProductImageProportionProfile,
+} from "../../../utils/productImageProportions";
 import { whatsappUrl } from "../../../utils/whatsapp";
 
 interface StoreCategoryCardProps {
@@ -60,26 +65,44 @@ export function StoreCategoryCard({ card }: StoreCategoryCardProps) {
         const matchedImg = matchedProduct ? resolveCatalogueProductImage(matchedProduct) : null;
         const effectivePres = card.imagePresentation || matchedImg?.imagePresentation;
         const rawSrc = card.image || matchedImg?.src || "";
-        const resolvedSrc = resolveEffectiveImageUrl(rawSrc, effectivePres);
         const cardSurface = card.isDark ? "#121214" : "#ffffff";
+        const proportionProfile = getProductImageProportionProfile({
+          slug: matchedProduct?.slug || card.id,
+          name: card.title,
+          category: matchedProduct?.category,
+          alt: card.alt,
+        });
+        const imgStyle = applyProductProportionStyle(
+          resolveImagePresentationStyle(effectivePres, {
+            isMobile,
+            defaultFit: "contain",
+            sectionBackground: cardSurface,
+          }),
+          proportionProfile,
+          "card",
+          effectivePres,
+          isMobile
+        );
         return (
           <div
             className="store-cat-card-media"
-            style={resolveImageFrameStyle(effectivePres, { isMobile })}
+            data-proportion={proportionProfile.archetype}
+            style={resolveImageFrameStyle(effectivePres, {
+              isMobile,
+              clearContainerTintOnInherit: true,
+            })}
           >
-            {resolvedSrc ? (
-              <img
-                key={resolvedSrc}
-                src={resolvedSrc}
-                alt={card.alt || card.title}
+            {rawSrc ? (
+              <UnifiedStudioImg
+                key={rawSrc}
+                src={rawSrc}
+                imagePresentation={effectivePres}
+                sectionBackground={cardSurface}
+                alt={sanitizeProductAltText(card.alt, card.title)}
                 loading="lazy"
                 decoding="async"
                 className="store-cat-card-img"
-                style={resolveImagePresentationStyle(effectivePres, {
-                  isMobile,
-                  defaultFit: "contain",
-                  sectionBackground: cardSurface,
-                })}
+                style={imgStyle}
               />
             ) : (
               <ProductImagePlaceholder />

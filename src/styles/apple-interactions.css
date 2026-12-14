@@ -67,7 +67,8 @@
   transition-duration: var(--bsg-duration-media);
 }
 
-[data-bsg-reveal].is-revealed {
+[data-bsg-reveal].is-revealed,
+[data-bsg-reveal][data-bsg-revealed="true"] {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   will-change: auto;

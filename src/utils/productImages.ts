@@ -77,6 +77,7 @@ import macbookPro16M4Premium from "../assets/products/macbook-pro-16-inch-m4-pro
 import macbookPro14M5Premium from "../assets/products/macbook-pro-14-inch-m5-premium.webp";
 import macbookPro14M5ProMaxPremium from "../assets/products/macbook-pro-14-inch-m5-pro-max-premium.webp";
 import macbookPro16M5Premium from "../assets/products/macbook-pro-16-inch-m5-pro-max-premium.webp";
+import { remediateContaminatedImageUrl, sanitizeProductAltText } from "../cms/mediaHygiene";
 import type { Product, ProductImage } from "../types/product";
 import { localCatalogueImageBySlug, missingCleanAccessoryImageSlugs } from "./catalogueProductImages";
 
@@ -215,6 +216,22 @@ export function getLocalPremiumImage(product: Pick<Product, "slug" | "name" | "c
   };
 }
 
+function normalizeResolvedProductImages(
+  items: ProductImage[],
+  productName: string
+): ProductImage[] {
+  return items.map((image) => {
+    const cleanSrc = remediateContaminatedImageUrl(image.src);
+    const cleanAlt = sanitizeProductAltText(image.alt, productName);
+    if (cleanSrc === image.src && cleanAlt === image.alt) return image;
+    return {
+      ...image,
+      src: cleanSrc,
+      alt: cleanAlt,
+    };
+  });
+}
+
 export function resolveProductGallery(
   product: Product,
   options?: { allowRepresentativeForUsed?: boolean }
@@ -227,10 +244,15 @@ export function resolveProductGallery(
 
   // 1. Explicit owner/admin uploaded images take highest priority
   if (isOwnerUploadedProductImage(primaryImage)) {
-    return [primaryImage, ...ownerImages.filter((image) => image.src !== primaryImage.src)];
+    return normalizeResolvedProductImages(
+      [primaryImage, ...ownerImages.filter((image) => image.src !== primaryImage.src)],
+      product.name
+    );
   }
 
-  if (ownerImages.length > 0) return ownerImages;
+  if (ownerImages.length > 0) {
+    return normalizeResolvedProductImages(ownerImages, product.name);
+  }
 
   // 2. For used devices on public storefront without owner photos, enforce real photo requirement
   if (isUsedProductCondition(product.condition) && !options?.allowRepresentativeForUsed) return [];
@@ -239,19 +261,24 @@ export function resolveProductGallery(
   if (product.category === "Accessories") {
     if (missingCleanAccessoryImageSlugs.has(product.slug)) return [];
     const localImage = getLocalPremiumImage(product);
-    if (localImage) return [localImage];
+    if (localImage) return normalizeResolvedProductImages([localImage], product.name);
   }
 
   // 4. Custom/admin-assigned images (from Media Library or upload) take priority over local static bundles
   if (isValidProductImage(primaryImage)) {
-    return [primaryImage, ...validImages.filter((image) => image.src !== primaryImage.src)];
+    return normalizeResolvedProductImages(
+      [primaryImage, ...validImages.filter((image) => image.src !== primaryImage.src)],
+      product.name
+    );
   }
 
-  if (validImages.length > 0) return validImages;
+  if (validImages.length > 0) {
+    return normalizeResolvedProductImages(validImages, product.name);
+  }
 
   // 5. Clean local premium white-background render fallback
   const localImage = getLocalPremiumImage(product);
-  if (localImage) return [localImage];
+  if (localImage) return normalizeResolvedProductImages([localImage], product.name);
 
   return [];
 }
