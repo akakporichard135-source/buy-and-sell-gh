@@ -180,7 +180,7 @@ export function parseSectionBackgroundCss(input?: string | null): ParsedSectionB
     return {
       kind: "hex",
       cssValue: hex,
-      isDark: rgbLuminance(rgb[0], rgb[1], rgb[2]) < 0.36,
+      isDark: rgbLuminance(rgb[0], rgb[1], rgb[2]) < 0.42,
       representativeHex: hex,
       label: hex.toUpperCase(),
     };
@@ -203,7 +203,7 @@ export function parseSectionBackgroundCss(input?: string | null): ParsedSectionB
     return {
       kind: "gradient",
       cssValue: trimmed,
-      isDark: avgLum < 0.36,
+      isDark: avgLum < 0.42,
       representativeHex: firstHex,
       label: firstHex ? `Gradient (${firstHex.toUpperCase()})` : "Section Gradient",
     };
@@ -219,7 +219,7 @@ export function parseSectionBackgroundCss(input?: string | null): ParsedSectionB
     return {
       kind: "css",
       cssValue: trimmed,
-      isDark: rgbLuminance(r, g, b) < 0.36,
+      isDark: rgbLuminance(r, g, b) < 0.42,
       representativeHex: hex,
       label: hex.toUpperCase(),
     };

@@ -3255,7 +3255,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 24px 6px;
+  padding: 6px 18px 8px;
   box-sizing: border-box;
   position: relative;
   z-index: 1;
@@ -3266,8 +3266,8 @@
 .store-vibrant-card-stage-img {
   width: auto;
   height: auto;
-  max-width: 82%;
-  max-height: 220px;
+  max-width: 90%;
+  max-height: 266px;
   object-fit: contain;
   display: block;
   border-radius: 12px;

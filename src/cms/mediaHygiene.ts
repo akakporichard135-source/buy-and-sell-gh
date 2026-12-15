@@ -21,7 +21,10 @@ export type MediaHygieneDefectType =
   | "wrong-product-photo"
   | "foreign-keyboard-layout"
   | "numbered-listicle-badge"
-  | "split-clipart-card-clash";
+  | "split-clipart-card-clash"
+  | "fragmented-composite-cutout"
+  | "undersized-whitespace-padding"
+  | "eroded-white-subject";
 
 export interface MediaHygieneRemediationEntry {
   /** Exact source URL or suffix token matching the verified defective upload */
@@ -182,6 +185,78 @@ export const MEDIA_HYGIENE_REMEDIATION_ENTRIES: readonly MediaHygieneRemediation
       "/accessories",
       "/shop/buy-mac/* (Magic Keyboard with Touch ID upsell)",
     ],
+  },
+  {
+    matchToken: "1796636604210-apple-mac-mini.jpg",
+    replacementUrl: "/products/store-redesign/mac-mini-studio-clean.png",
+    defectType: "fragmented-composite-cutout",
+    reason:
+      "Cropped top-down flat-lay composite (Studio Display stand, cables, Magic Keyboard, Magic Mouse on grey desk) caused silver Mac mini & keyboard to fragment into floating pieces.",
+    affectedSurfaces: ["/store (The latest — Mac mini)"],
+  },
+  {
+    matchToken: "/products/homepage/mac-mini.jpg",
+    replacementUrl: "/products/store-redesign/mac-mini-studio-clean.png",
+    defectType: "foreign-promo-text",
+    reason:
+      'Legacy Mac mini banner contained baked-in "Mac mini / Learn more / Pre-order" marketing buttons.',
+    affectedSurfaces: ["/mac (Category lineup — Mac mini)"],
+  },
+  {
+    matchToken: "1796635938544-iphone-duo.jpg",
+    replacementUrl: "/products/store-redesign/iphone-duo-studio-clean.png",
+    defectType: "fragmented-composite-cutout",
+    reason:
+      "Two-panel vertical collage of severed human hands separated by a grey band rendered as tiny disconnected shapes on the black iPhone Duo card.",
+    affectedSurfaces: ["/store (The latest — iPhone Duo)"],
+  },
+  {
+    matchToken: "1796636099824-apple-airpods-pro-3-wireless-earbuds-with-active-noise-cance.jpg",
+    replacementUrl: "/products/cutouts/story/airpods-pro-3-apple.png",
+    defectType: "eroded-white-subject",
+    reason:
+      "Glossy white earbud bodies merged into the #FFFFFF studio backdrop, leaving hollowed stems and ear tips on the maroon card; replaced with verified lossless AirPods Pro 3 + case PNG.",
+    affectedSurfaces: ["/store (The latest — AirPods Pro 3)"],
+  },
+  {
+    matchToken: "1796636479192-online-shopping-department-store-for-womens-mens-kids-clothi.jpg",
+    replacementUrl: "/products/store-redesign/macbook-air-studio-clean.png",
+    defectType: "undersized-whitespace-padding",
+    reason:
+      "Portrait 550×733 upload with 45% empty top whitespace shrank the MacBook Air into a tiny footprint; replaced with tightly framed Sky Blue MacBook Air studio PNG.",
+    affectedSurfaces: ["/store (The latest — MacBook Air 13\" M4)"],
+  },
+  {
+    matchToken: "1796944686047-3.jpg",
+    replacementUrl: "/products/store-redesign/editorial-featured-red.webp",
+    defectType: "fragmented-composite-cutout",
+    reason:
+      "Soft-gradient 4-iPhone studio sweep eroded the Silver Titanium iPhone into a floating grey shard; replaced with art-directed crimson Featured Picks composition.",
+    affectedSurfaces: ["/store (Featured picks — Flagship Favorites)"],
+  },
+  {
+    matchToken: "apple-35w-dual-usb-c-power-adapter/1792580308250-apple-20w-usb-c-power-adapter.jpg",
+    replacementUrl: "/products/cutouts/accessories-redesign/prod-35w.png",
+    defectType: "wrong-product-photo",
+    reason:
+      "Single-port 20W adapter photo mistakenly assigned to Apple 35W Dual USB-C Port Power Adapter.",
+    affectedSurfaces: ["/store (Power, protection & style — Apple 35W Dual USB-C Port Power Adapter)", "/accessories"],
+  },
+  {
+    matchToken: "1796635579775-apple-watch-series-12-gps-42mm-smartwatch-light-gold-aluminu.jpg",
+    replacementUrl: "/products/store-redesign/watch-series-12-studio-clean.png",
+    defectType: "undersized-whitespace-padding",
+    reason:
+      "Retail JPEG carried a stray grey top border rule above the watch band and flashed white before runtime extraction; derived lossless PNG preserves the exact Light Gold Series 12 pose cleanly.",
+    affectedSurfaces: ["/store (The latest — Apple Watch Series 12)"],
+  },
+  {
+    matchToken: "1796943503132-macbook-pro-14-inch.jpg",
+    replacementUrl: "/products/store-redesign/macbook-pro-14-studio-clean.png",
+    defectType: "undersized-whitespace-padding",
+    reason:
+      "Retail JPEG carried a pale studio floor reflection halo that looked milky on lavender; derived lossless PNG preserves the exact Silver MacBook Pro 14-inch pose with clean edges.",
+    affectedSurfaces: ["/store (The latest — MacBook Pro 14\")"],
   },
 ];
 

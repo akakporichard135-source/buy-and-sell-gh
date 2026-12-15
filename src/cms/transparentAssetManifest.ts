@@ -5,7 +5,7 @@
  * alpha-transparent PNG cutouts (`/products/cutouts/...`). Original source files
  * remain 100% preserved on disk and recoverable at any time.
  *
- * Total verified studio cutouts: 447
+ * Total verified studio cutouts: 435 (12 silver/white-eroded or multi-object cutouts excluded so intact originals render)
  */
 export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/accessories-redesign/cat-airpods.webp": "/products/cutouts/accessories-redesign/cat-airpods.png",
@@ -20,7 +20,6 @@ export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/accessories-redesign/prod-240w-cable.webp": "/products/cutouts/accessories-redesign/prod-240w-cable.png",
   "/products/accessories-redesign/prod-30w.webp": "/products/cutouts/accessories-redesign/prod-30w.png",
   "/products/accessories-redesign/prod-35w.webp": "/products/cutouts/accessories-redesign/prod-35w.png",
-  "/products/accessories-redesign/prod-60w-cable.webp": "/products/cutouts/accessories-redesign/prod-60w-cable.png",
   "/products/accessories-redesign/prod-70w.webp": "/products/cutouts/accessories-redesign/prod-70w.png",
   "/products/accessories-redesign/prod-96w.webp": "/products/cutouts/accessories-redesign/prod-96w.png",
   "/products/accessories-redesign/prod-clear-case.webp": "/products/cutouts/accessories-redesign/prod-clear-case.png",
@@ -35,7 +34,6 @@ export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/accessories-redesign/prod-pencil-pro.webp": "/products/cutouts/accessories-redesign/prod-pencil-pro.png",
   "/products/accessories-redesign/prod-pencil-usbc.webp": "/products/cutouts/accessories-redesign/prod-pencil-usbc.png",
   "/products/accessories-redesign/prod-trackpad.webp": "/products/cutouts/accessories-redesign/prod-trackpad.png",
-  "/products/accessories-redesign/prod-usbc-cable.webp": "/products/cutouts/accessories-redesign/prod-usbc-cable.png",
   "/products/accessories-redesign/prod-watch-charger.webp": "/products/cutouts/accessories-redesign/prod-watch-charger.png",
   "/products/accessories-redesign/wide-airpods-pro-3.webp": "/products/cutouts/accessories-redesign/wide-airpods-pro-3.png",
   "/products/airpods-redesign/compare-airpods-4-anc.webp": "/products/cutouts/airpods-redesign/compare-airpods-4-anc.png",
@@ -142,16 +140,11 @@ export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/colors/ipad-mini-6/pink-studio.jpg": "/products/cutouts/colors/ipad-mini-6/pink-studio.png",
   "/products/colors/ipad-mini-6/purple-studio.jpg": "/products/cutouts/colors/ipad-mini-6/purple-studio.png",
   "/products/colors/ipad-mini-6/space-gray-studio.jpg": "/products/cutouts/colors/ipad-mini-6/space-gray-studio.png",
-  "/products/colors/ipad-mini-6/starlight-studio.jpg": "/products/cutouts/colors/ipad-mini-6/starlight-studio.png",
   "/products/colors/ipad-mini-a17/blue-studio.jpg": "/products/cutouts/colors/ipad-mini-a17/blue-studio.png",
   "/products/colors/ipad-mini-a17/purple-studio.jpg": "/products/cutouts/colors/ipad-mini-a17/purple-studio.png",
   "/products/colors/ipad-mini-a17/space-gray-studio.jpg": "/products/cutouts/colors/ipad-mini-a17/space-gray-studio.png",
   "/products/colors/ipad-mini-a17/starlight-rear.jpg": "/products/cutouts/colors/ipad-mini-a17/starlight-rear.png",
   "/products/colors/ipad-mini-a17/starlight-studio.jpg": "/products/cutouts/colors/ipad-mini-a17/starlight-studio.png",
-  "/products/colors/ipad-pro/silver-11-m2.jpg": "/products/cutouts/colors/ipad-pro/silver-11-m2.png",
-  "/products/colors/ipad-pro/silver-11-m4.jpg": "/products/cutouts/colors/ipad-pro/silver-11-m4.png",
-  "/products/colors/ipad-pro/silver-129-m2.jpg": "/products/cutouts/colors/ipad-pro/silver-129-m2.png",
-  "/products/colors/ipad-pro/silver-13-m5.jpg": "/products/cutouts/colors/ipad-pro/silver-13-m5.png",
   "/products/colors/ipad-pro/space-black-11-m4.jpg": "/products/cutouts/colors/ipad-pro/space-black-11-m4.png",
   "/products/colors/ipad-pro/space-black-13-m5.jpg": "/products/cutouts/colors/ipad-pro/space-black-13-m5.png",
   "/products/colors/ipad-pro/space-gray-11-m2.jpg": "/products/cutouts/colors/ipad-pro/space-gray-11-m2.png",
@@ -161,8 +154,6 @@ export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/colors/ipad-standard/pink-10th.jpg": "/products/cutouts/colors/ipad-standard/pink-10th.png",
   "/products/colors/ipad-standard/pink-a16.jpg": "/products/cutouts/colors/ipad-standard/pink-a16.png",
   "/products/colors/ipad-standard/pink-side.jpg": "/products/cutouts/colors/ipad-standard/pink-side.png",
-  "/products/colors/ipad-standard/silver-10th.jpg": "/products/cutouts/colors/ipad-standard/silver-10th.png",
-  "/products/colors/ipad-standard/silver-a16.jpg": "/products/cutouts/colors/ipad-standard/silver-a16.png",
   "/products/colors/ipad-standard/yellow-10th.jpg": "/products/cutouts/colors/ipad-standard/yellow-10th.png",
   "/products/colors/ipad-standard/yellow-a16.jpg": "/products/cutouts/colors/ipad-standard/yellow-a16.png",
   "/products/colors/iphone-11-pro-max/gold-studio.jpg": "/products/cutouts/colors/iphone-11-pro-max/gold-studio.png",
@@ -313,7 +304,6 @@ export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/colors/macbook-neo/silver-studio.jpg": "/products/cutouts/colors/macbook-neo/silver-studio.png",
   "/products/colors/macbook-pro/silver-14-studio.jpg": "/products/cutouts/colors/macbook-pro/silver-14-studio.png",
   "/products/colors/macbook-pro/silver-16-studio.jpg": "/products/cutouts/colors/macbook-pro/silver-16-studio.png",
-  "/products/colors/macbook-pro/silver-lid.webp": "/products/cutouts/colors/macbook-pro/silver-lid.png",
   "/products/colors/macbook-pro/silver-open.webp": "/products/cutouts/colors/macbook-pro/silver-open.png",
   "/products/colors/macbook-pro/space-black-14-studio.jpg": "/products/cutouts/colors/macbook-pro/space-black-14-studio.png",
   "/products/colors/macbook-pro/space-black-16-studio.jpg": "/products/cutouts/colors/macbook-pro/space-black-16-studio.png",
@@ -394,7 +384,6 @@ export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/homepage/homepage-ipad-air-white.webp": "/products/cutouts/homepage/homepage-ipad-air-white.png",
   "/products/homepage/homepage-visa-card-white.webp": "/products/cutouts/homepage/homepage-visa-card-white.png",
   "/products/homepage/mac-mini-device.jpg": "/products/cutouts/homepage/mac-mini-device.png",
-  "/products/homepage/mac-mini.jpg": "/products/cutouts/homepage/mac-mini.png",
   "/products/homepage/macbook-air.jpg": "/products/cutouts/homepage/macbook-air.png",
   "/products/ipad-redesign/essentials-keyboards.webp": "/products/cutouts/ipad-redesign/essentials-keyboards.png",
   "/products/ipad-redesign/lineup-ipad-a16.webp": "/products/cutouts/ipad-redesign/lineup-ipad-a16.png",
@@ -423,7 +412,6 @@ export const TRANSPARENT_ASSET_MAP: Readonly<Record<string, string>> = {
   "/products/iphone-redesign/nav-iphone-duo.webp": "/products/cutouts/iphone-redesign/nav-iphone-duo.png",
   "/products/iphone-redesign/nav-trade-in.webp": "/products/cutouts/iphone-redesign/nav-trade-in.png",
   "/products/mac-redesign/essentials-desktop-studio.webp": "/products/cutouts/mac-redesign/essentials-desktop-studio.png",
-  "/products/mac-redesign/essentials-mac-accessories.webp": "/products/cutouts/mac-redesign/essentials-mac-accessories.png",
   "/products/mac-redesign/help-me-choose-hero.webp": "/products/cutouts/mac-redesign/help-me-choose-hero.png",
   "/products/mac-redesign/lineup-mac-mini.webp": "/products/cutouts/mac-redesign/lineup-mac-mini.png",
   "/products/mac-redesign/lineup-mac-studio.webp": "/products/cutouts/mac-redesign/lineup-mac-studio.png",
@@ -478,11 +466,17 @@ export function resolveBundledTransparentCutout(url?: string | null): string | u
 }
 
 /**
- * Returns true if the URL already points to a verified bundled transparent cutout.
+ * Returns true if the URL already points to a verified bundled transparent cutout
+ * or curated lossless transparent studio PNG.
  */
 export function isBundledTransparentCutout(url?: string | null): boolean {
   if (!url) return false;
-  return url.trim().startsWith("/products/cutouts/");
+  const clean = url.trim().split("?")[0].split("#")[0];
+  return (
+    clean.startsWith("/products/cutouts/") ||
+    (clean.startsWith("/products/") && clean.endsWith("-studio-clean.png")) ||
+    (clean.startsWith("/products/") && clean.endsWith("-clean.png") && !clean.includes("bento-"))
+  );
 }
 
 /**

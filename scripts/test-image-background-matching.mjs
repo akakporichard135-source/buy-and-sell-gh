@@ -1240,7 +1240,30 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       );
       const { access } = await import("node:fs/promises");
       const entries = Object.entries(manifest.TRANSPARENT_ASSET_MAP);
-      assert.ok(entries.length >= 440, `Expected >=440 verified studio cutouts in manifest, got ${entries.length}`);
+      assert.ok(entries.length >= 430, `Expected >=430 verified studio cutouts in manifest, got ${entries.length}`);
+
+      // Verify the 10 silver/white-eroded or multi-object damaged cutouts are excluded so intact originals render
+      const excludedDamagedOriginals = [
+        "/products/colors/macbook-pro/silver-lid.webp",
+        "/products/colors/ipad-pro/silver-13-m5.jpg",
+        "/products/colors/ipad-pro/silver-11-m4.jpg",
+        "/products/colors/ipad-pro/silver-11-m2.jpg",
+        "/products/colors/ipad-pro/silver-129-m2.jpg",
+        "/products/colors/ipad-standard/silver-a16.jpg",
+        "/products/colors/ipad-standard/silver-10th.jpg",
+        "/products/colors/ipad-mini-6/starlight-studio.jpg",
+        "/products/mac-redesign/essentials-mac-accessories.webp",
+        "/products/accessories-redesign/prod-60w-cable.webp",
+        "/products/accessories-redesign/prod-usbc-cable.webp",
+        "/products/homepage/mac-mini.jpg",
+      ];
+      for (const origUrl of excludedDamagedOriginals) {
+        assert.equal(
+          manifest.TRANSPARENT_ASSET_MAP[origUrl],
+          undefined,
+          `Damaged silver/white cutout must stay unmapped so intact asset renders: ${origUrl}`
+        );
+      }
 
       // Verify every bundled cutout AND its untouched original source file exist on disk
       for (const [origUrl, cutoutUrl] of entries) {
@@ -1417,9 +1440,221 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       assert.ok(motionSrc.includes('dataset.bsgRevealed = "true"'), "useSiteMotion persists reveal via data-bsg-revealed");
       assert.ok(motionCss.includes('[data-bsg-reveal][data-bsg-revealed="true"]'), "CSS honors data-bsg-revealed across React className updates");
       const unifiedSrc = await readFile(path.join(projectRoot, "src/cms/unifiedProductCutout.ts"), "utf8");
-      assert.ok(unifiedSrc.includes("surfaceDelta <= 2.4"), "Runtime cutout skips already-matching solid light surfaces");
-      assert.ok(unifiedSrc.includes("coreErased / coreTotal > 0.85"), "Runtime cutout rejects over-removed white subjects");
+      assert.ok(unifiedSrc.includes("surfaceDelta <= 1.5"), "Runtime cutout skips already-matching solid light surfaces");
+      assert.ok(unifiedSrc.includes("validateCutoutQuality("), "Runtime cutout runs structural validation before state swap");
+      assert.ok(unifiedSrc.includes("detectCroppedCompositeBorders("), "Runtime cutout rejects cropped multi-edge composites");
+      assert.ok(unifiedSrc.includes("stripDetachedBorderHairlines("), "Runtime cutout cleans detached 1-3px frame hairlines");
+      assert.ok(unifiedSrc.includes("computeSafeTrimBounds("), "Runtime cutout trims excess transparent margin padding");
       assert.ok(unifiedSrc.includes("pre.decode()"), "Runtime cutout pre-decodes blob PNGs before swapping React state");
+    }
+
+    // =========================================================================
+    // 15. Hardened Cutout Quality Gate, Composite Protection & Store Card Fixes
+    // =========================================================================
+    {
+      const unified = await bundle(
+        path.join(projectRoot, "src/cms/unifiedProductCutout.ts"),
+        path.join(outdir, "unifiedProductCutout.mjs")
+      );
+      const manifest = await bundle(
+        path.join(projectRoot, "src/cms/transparentAssetManifest.ts"),
+        path.join(outdir, "transparentAssetManifestCheck.mjs")
+      );
+      const { access } = await import("node:fs/promises");
+
+      // 15a. Clean derived Store studio assets exist on disk and are recognized as transparent studio PNGs
+      const derivedAssets = [
+        "/products/store-redesign/mac-mini-studio-clean.png",
+        "/products/store-redesign/iphone-duo-studio-clean.png",
+        "/products/store-redesign/macbook-air-studio-clean.png",
+        "/products/store-redesign/watch-series-12-studio-clean.png",
+        "/products/store-redesign/macbook-pro-14-studio-clean.png",
+      ];
+      for (const assetPath of derivedAssets) {
+        await access(path.join(projectRoot, "public", assetPath));
+        assert.equal(
+          manifest.isBundledTransparentCutout(assetPath),
+          true,
+          `Derived studio PNG bypasses redundant runtime cutout: ${assetPath}`
+        );
+      }
+
+      // 15b. Verified Store remediations resolve cleanly without overwriting originals
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796636604210-apple-mac-mini.jpg"
+        ),
+        "/products/store-redesign/mac-mini-studio-clean.png",
+        "Fragmented Mac mini desk flat-lay resolves to clean standalone M4 Mac mini"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796635938544-iphone-duo.jpg"
+        ),
+        "/products/store-redesign/iphone-duo-studio-clean.png",
+        "Severed-hand iPhone Duo collage resolves to coherent Space Black iPhone Duo studio PNG"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796636099824-apple-airpods-pro-3-wireless-earbuds-with-active-noise-cance.jpg"
+        ),
+        "/products/cutouts/story/airpods-pro-3-apple.png",
+        "Over-erased AirPods Pro 3 resolves to verified complete AirPods Pro 3 + case PNG"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796636479192-online-shopping-department-store-for-womens-mens-kids-clothi.jpg"
+        ),
+        "/products/store-redesign/macbook-air-studio-clean.png",
+        "Undersized whitespace-padded MacBook Air resolves to tight Sky Blue studio PNG"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/media/storefront/1796944686047-3.jpg"
+        ),
+        "/products/store-redesign/editorial-featured-red.webp",
+        "Eroded soft-gradient Featured Picks red photo resolves to art-directed crimson banner"
+      );
+      assert.equal(
+        pres.resolveEffectiveImageUrl(
+          "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/apple-35w-dual-usb-c-power-adapter/1792580308250-apple-20w-usb-c-power-adapter.jpg"
+        ),
+        "/products/cutouts/accessories-redesign/prod-35w.png",
+        "Wrong 20W image on 35W Dual Adapter resolves to genuine 35W Dual Adapter cutout"
+      );
+
+      // 15c. Deep emerald #1f7d55 (iPad Air card) resolves dark -> crisp white typography; pastels stay light
+      assert.equal(proc.isDarkCssSurface("#1f7d55"), true, "Deep emerald #1f7d55 uses crisp white text");
+      for (const pastel of ["#f8c6db", "#a8c4f4", "#dcc0f6", "#dfe9a8", "#fccce0", "#ffe170"]) {
+        assert.equal(proc.isDarkCssSurface(pastel), false, `Pastel card ${pastel} preserves dark ink`);
+      }
+
+      // 15d. detectCroppedCompositeBorders rejects multi-edge desk flat-lays & passes centered products
+      {
+        const w = 100;
+        const h = 100;
+        const flatLay = new Uint8ClampedArray(w * h * 4);
+        for (let i = 0; i < w * h; i++) {
+          flatLay[i * 4] = 205;
+          flatLay[i * 4 + 1] = 202;
+          flatLay[i * 4 + 2] = 197;
+          flatLay[i * 4 + 3] = 255;
+        }
+        // Top display stand touching top edge + bottom keyboard touching bottom edge
+        for (let y = 0; y < 20; y++) {
+          for (let x = 30; x < 70; x++) {
+            const idx = (y * w + x) * 4;
+            flatLay[idx] = 35; flatLay[idx + 1] = 35; flatLay[idx + 2] = 38;
+          }
+        }
+        for (let y = 80; y < 100; y++) {
+          for (let x = 5; x < 85; x++) {
+            const idx = (y * w + x) * 4;
+            flatLay[idx] = 25; flatLay[idx + 1] = 25; flatLay[idx + 2] = 28;
+          }
+        }
+        const compositeRes = unified.detectCroppedCompositeBorders(flatLay, w, h, [205, 202, 197]);
+        assert.equal(compositeRes.isCroppedComposite, true, "Multi-edge cropped flat-lay is rejected");
+
+        const centered = createSyntheticProductBuffer({ bg: [255, 255, 255, 255], product: [40, 45, 55, 255] });
+        const centeredRes = unified.detectCroppedCompositeBorders(
+          centered.data,
+          centered.width,
+          centered.height,
+          [255, 255, 255]
+        );
+        assert.equal(centeredRes.isCroppedComposite, false, "Isolated centered studio product passes border check");
+      }
+
+      // 15e. validateCutoutQuality rejects fragmented multi-island cutouts & accepts clean single subjects
+      {
+        const w = 100;
+        const h = 100;
+        const fragmented = new Uint8ClampedArray(w * h * 4);
+        const islands = [
+          [10, 10, 26, 26],
+          [60, 10, 76, 26],
+          [10, 60, 26, 76],
+          [40, 60, 56, 76],
+          [70, 60, 86, 76],
+        ];
+        for (const [x0, y0, x1, y1] of islands) {
+          for (let y = y0; y < y1; y++) {
+            for (let x = x0; x < x1; x++) {
+              const idx = (y * w + x) * 4;
+              fragmented[idx] = 30; fragmented[idx + 1] = 30; fragmented[idx + 2] = 30; fragmented[idx + 3] = 255;
+            }
+          }
+        }
+        // Put opaque pixels in center too so hollow-center isn't the trigger
+        for (let y = 40; y < 56; y++) {
+          for (let x = 40; x < 56; x++) {
+            const idx = (y * w + x) * 4;
+            fragmented[idx] = 30; fragmented[idx + 1] = 30; fragmented[idx + 2] = 30; fragmented[idx + 3] = 255;
+          }
+        }
+        const fragReport = unified.validateCutoutQuality(fragmented, w, h, {
+          preservedForegroundRatio: 0.2,
+          removedPixelRatio: 0.8,
+          backdropLuminance: 0.95,
+        });
+        assert.equal(fragReport.passed, false, "Fragmented multi-island cutout is rejected");
+        assert.equal(fragReport.reason, "fragmented-multi-component-cutout");
+
+        // Clean single centered dark hardware cutout passes
+        const clean = new Uint8ClampedArray(w * h * 4);
+        for (let y = 20; y < 80; y++) {
+          for (let x = 20; x < 80; x++) {
+            const idx = (y * w + x) * 4;
+            clean[idx] = 45; clean[idx + 1] = 50; clean[idx + 2] = 60; clean[idx + 3] = 255;
+          }
+        }
+        const cleanReport = unified.validateCutoutQuality(clean, w, h, {
+          preservedForegroundRatio: 0.36,
+          removedPixelRatio: 0.64,
+          backdropLuminance: 0.98,
+        });
+        assert.equal(cleanReport.passed, true, "Clean intact studio product passes cutout validation");
+      }
+
+      // 15f. stripDetachedBorderHairlines removes 1px top border line without touching interior product
+      {
+        const w = 60;
+        const h = 60;
+        const buf = new Uint8ClampedArray(w * h * 4);
+        // 1px dark hairline at y=0
+        for (let x = 5; x < 55; x++) {
+          const idx = x * 4;
+          buf[idx] = 40; buf[idx + 1] = 40; buf[idx + 2] = 40; buf[idx + 3] = 255;
+        }
+        // Main product centered at y=15..45
+        for (let y = 15; y < 45; y++) {
+          for (let x = 15; x < 45; x++) {
+            const idx = (y * w + x) * 4;
+            buf[idx] = 90; buf[idx + 1] = 80; buf[idx + 2] = 70; buf[idx + 3] = 255;
+          }
+        }
+        unified.stripDetachedBorderHairlines(buf, w, h);
+        assert.equal(buf[30 * 4 + 3], 0, "Detached top 1px frame hairline is removed");
+        assert.equal(buf[(30 * w + 30) * 4 + 3], 255, "Interior product pixels remain untouched");
+      }
+
+      // 15g. computeSafeTrimBounds trims excess top whitespace on portrait uploads
+      {
+        const w = 100;
+        const h = 140;
+        const portrait = new Uint8ClampedArray(w * h * 4);
+        // Laptop occupying bottom half only (y=75..125, x=15..85)
+        for (let y = 75; y < 125; y++) {
+          for (let x = 15; x < 85; x++) {
+            const idx = (y * w + x) * 4;
+            portrait[idx] = 60; portrait[idx + 1] = 80; portrait[idx + 2] = 110; portrait[idx + 3] = 255;
+          }
+        }
+        const trim = unified.computeSafeTrimBounds(portrait, w, h);
+        assert.equal(trim.trimmed, true, "Excess portrait whitespace triggers lossless trim");
+        assert.ok(trim.sy >= 68 && trim.sh <= 62, `Top empty margin trimmed cleanly (sy=${trim.sy}, sh=${trim.sh})`);
+      }
     }
 
     // Non-regression: iPhone Duo homepage cinematic video remains intact

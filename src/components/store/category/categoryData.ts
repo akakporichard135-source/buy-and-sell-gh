@@ -298,7 +298,7 @@ export const CATEGORY_DEPARTMENTS: Record<ProductFamilyKey, CategoryDepartmentCo
         subtitle: "Compact Apple silicon desktop offering incredible processing throughput in a minimal desk footprint.",
         price: "From GH₵ 9,800",
         badge: "New Architecture",
-        image: "/products/homepage/mac-mini.jpg",
+        image: "/products/store-redesign/mac-mini-studio-clean.png",
         alt: "Apple Mac mini compact desktop",
         buyPath: "/mac-mini",
         buyLabel: "View Pricing",
