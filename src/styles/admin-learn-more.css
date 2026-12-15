@@ -5,8 +5,9 @@
 .vlearn-container {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 102px);
-  min-height: 620px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
   overflow: hidden;
   background: #fff;
   color: #1d1d1f;
@@ -206,6 +207,16 @@
   min-height: 0;
   overflow: hidden;
   background: #ffffff;
+}
+
+/* Keep the editor panels bounded inside the admin's own scrolling region.
+   Explicit min-height:0 lets their internal scrollers shrink in grid/flex layouts. */
+.vlearn-workspace > * { min-height: 0; }
+.vlearn-left-panel, .vlearn-mid-panel { min-height: 0; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+.vlearn-right-panel { min-height: 0; }
+
+@media (min-width: 1181px) {
+  .vlearn-workspace { height: auto; }
 }
 
 /* --------------------------------------------------------------------------
@@ -1093,7 +1104,7 @@
   .vlearn-mobile-tabs { display: flex; gap: 4px; padding: 8px 12px; overflow-x: auto; background: #fff; border-bottom: 1px solid #e8e8eb; }
   .vlearn-mobile-tab { flex: 1 0 auto; min-height: 36px; padding: 7px 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #66676d; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
   .vlearn-mobile-tab.is-active { border-bottom-color: #b89424; color: #1d1d1f; }
-  .vlearn-workspace, .vlearn-workspace.is-sidebar-collapsed, .vlearn-workspace.is-outline-collapsed, .vlearn-workspace.is-sidebar-collapsed.is-outline-collapsed { display: block; min-height: 0; }
+  .vlearn-workspace, .vlearn-workspace.is-sidebar-collapsed, .vlearn-workspace.is-outline-collapsed, .vlearn-workspace.is-sidebar-collapsed.is-outline-collapsed { display: block; height: auto; min-height: 0; overflow: visible; }
   .vlearn-workspace .vlearn-left-panel, .vlearn-workspace .vlearn-mid-panel, .vlearn-workspace .vlearn-right-panel { display: none; visibility: visible; max-height: none; min-height: 60dvh; border: 0; }
   .vlearn-workspace.is-mobile-step-products .vlearn-left-panel,
   .vlearn-workspace.is-mobile-step-outline .vlearn-mid-panel,
@@ -1104,7 +1115,7 @@
   .vlearn-workspace.is-mobile-step-preview .vlearn-right-panel .vlearn-editor-split-grid { display: none; }
   .vlearn-workspace.is-mobile-step-preview .vlearn-right-panel .vlearn-inline-canvas-container { display: flex; }
   .vlearn-workspace.is-mobile-step-preview.is-mode-preview .vlearn-right-panel { min-height: 80dvh; }
-  .vlearn-left-panel, .vlearn-mid-panel, .vlearn-right-panel { overflow: visible; }
+  .vlearn-left-panel, .vlearn-mid-panel, .vlearn-right-panel { overflow: visible; height: auto; }
   .vlearn-inspector-column { overflow: visible; height: auto; }
   .vlearn-editor-split-grid { height: auto; }
   .vlearn-split-preview-column { display: none; }
@@ -1161,6 +1172,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
   background: #fafafa;
 }
 
