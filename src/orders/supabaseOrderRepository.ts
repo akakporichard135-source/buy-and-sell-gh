@@ -1,9 +1,39 @@
 import { getSupabaseOrThrow, supabase } from "../lib/supabase";
 import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization";
+import { business } from "../config/business";
 import { products } from "../data/products";
-import { formatOrderConfigurationSummary, type OrderCustomerDetails, type OrderRequestItem, type OrderSubmissionInput, type StoredOrderRequest } from "../types/order";
+import {
+  formatOrderConfigurationSummary,
+  type OrderActivityEvent,
+  type OrderCustomerDetails,
+  type OrderRequestItem,
+  type OrderRiderDetails,
+  type OrderStatus,
+  type OrderSubmissionInput,
+  type OrderTradeInRecord,
+  type OrderType,
+  type PaymentStatus,
+  type RefundStatus,
+  type StoredOrderRequest,
+} from "../types/order";
 import { resolveProductColorImage } from "../utils/productColorImages";
 import { resolveProductImage } from "../utils/productImages";
+import {
+  formatTradeInSummaryNote,
+  resolveOrderFinancials,
+  sanitizeOrderForCustomer,
+  saveTrackedOrderCredential,
+} from "./orderWorkflow";
+import {
+  isLocalOrderPreviewEnabled,
+  localPreviewAssignRider,
+  localPreviewCustomerRespondToOffer,
+  localPreviewFetchAdminOrderById,
+  localPreviewFetchAdminOrders,
+  localPreviewFetchCustomerTracking,
+  localPreviewUpdateOrderDetails,
+  localPreviewUpdateTradeIn,
+} from "./localOrderPreviewStore";
 
 interface OrderRpcItem {
   product_id: string;
@@ -24,9 +54,101 @@ interface OrderRpcItem {
   qualifying_product_id?: string | null;
 }
 
+interface OrderTradeInRow {
+  id: string;
+  order_id?: string;
+  trade_in_reference: string;
+  status: OrderTradeInRecord["status"];
+  device_category: OrderTradeInRecord["deviceCategory"];
+  device_brand: string;
+  device_model: string;
+  device_storage?: string | null;
+  device_colour?: string | null;
+  device_year_or_generation?: string | null;
+  declared_overall_condition: OrderTradeInRecord["declaredOverallCondition"];
+  declared_screen_condition: string;
+  declared_body_condition: string;
+  declared_powers_on: boolean;
+  declared_touchscreen_works: boolean;
+  declared_cameras_work: boolean;
+  declared_speakers_buttons_work: boolean;
+  declared_charging_port_works: boolean;
+  declared_known_faults?: string | null;
+  declared_repaired: boolean;
+  declared_repair_details?: string | null;
+  declared_water_damage: boolean;
+  declared_battery_health?: string | null;
+  declared_accessories?: string[] | null;
+  declared_other_accessories?: string | null;
+  inspection_arrangement: OrderTradeInRecord["inspectionArrangement"];
+  requested_appointment_note?: string | null;
+  customer_declaration_accepted?: boolean;
+  customer_declared_at?: string | null;
+  inspection_location?: string | null;
+  inspection_scheduled_at?: string | null;
+  clarification_request_note?: string | null;
+  verified_model?: string | null;
+  verified_storage?: string | null;
+  verified_overall_condition?: OrderTradeInRecord["verifiedOverallCondition"];
+  verified_screen_condition?: string | null;
+  verified_body_condition?: string | null;
+  verified_battery_health?: string | null;
+  verified_power_and_functionality?: string | null;
+  verified_cameras?: string | null;
+  verified_speakers?: string | null;
+  verified_buttons?: string | null;
+  verified_charging?: string | null;
+  verified_connectivity?: string | null;
+  verified_repairs?: string | null;
+  verified_water_damage?: string | null;
+  verified_other_faults?: string | null;
+  verified_accessories?: string[] | null;
+  verified_find_my_off?: boolean | null;
+  verified_activation_lock_clear?: boolean | null;
+  condition_discrepancies?: string | null;
+  inspector_name?: string | null;
+  inspector_user_id?: string | null;
+  inspected_at?: string | null;
+  internal_inspection_notes?: string | null;
+  preliminary_estimate?: number | null;
+  final_offer_amount?: number | null;
+  offer_notes?: string | null;
+  offer_sent_at?: string | null;
+  offer_expires_at?: string | null;
+  customer_decision?: "accepted" | "declined" | null;
+  customer_decision_at?: string | null;
+  customer_decision_note?: string | null;
+  handover_received_at?: string | null;
+  handover_received_by?: string | null;
+  handover_condition_at_receipt?: string | null;
+  handover_reference?: string | null;
+  credit_applied_amount?: number | null;
+  credit_applied_at?: string | null;
+  credit_applied_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+interface OrderActivityEventRow {
+  id: string;
+  order_id?: string;
+  reference_number?: string;
+  event_type: string;
+  title: string;
+  description?: string | null;
+  actor_type: "customer" | "admin" | "system";
+  actor_name?: string | null;
+  actor_id?: string | null;
+  visible_to_customer?: boolean;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
+}
+
 interface OrderRpcResponse {
   id: string;
   reference_number: string;
+  tracking_token?: string | null;
+  order_type?: OrderType | null;
   customer_name: string;
   customer_email: string | null;
   customer_phone: string;
@@ -36,17 +158,32 @@ interface OrderRpcResponse {
   region: string | null;
   city: string | null;
   landmark: string | null;
+  delivery_notes?: string | null;
   customer_notes: string | null;
   subtotal: number;
   discount_amount?: number | null;
   delivery_fee: number | null;
+  approved_trade_in_credit?: number | null;
   total_amount: number;
+  amount_paid?: number | null;
+  payment_reference?: string | null;
+  refund_status?: RefundStatus | null;
+  expected_delivery_note?: string | null;
   payment_method: string;
   payment_status: StoredOrderRequest["paymentStatus"];
   order_status: StoredOrderRequest["status"];
   admin_note?: string | null;
   applied_promotion_id?: string | null;
   promotion_snapshot?: StoredOrderRequest["promotionSnapshot"];
+  rider?: {
+    name?: string | null;
+    phone?: string | null;
+    delivery_note?: string | null;
+    assigned_at?: string | null;
+    assigned_by?: string | null;
+  } | null;
+  trade_in?: OrderTradeInRow | null;
+  activity_events?: OrderActivityEventRow[] | null;
   created_at: string;
   updated_at: string;
   items: OrderRpcItem[];
@@ -55,6 +192,8 @@ interface OrderRpcResponse {
 interface OrderRow {
   id: string;
   reference_number: string;
+  tracking_token?: string | null;
+  order_type?: OrderType | null;
   customer_name: string;
   customer_email: string | null;
   customer_phone: string;
@@ -64,11 +203,22 @@ interface OrderRow {
   region: string | null;
   city: string | null;
   landmark: string | null;
+  delivery_notes?: string | null;
   customer_notes: string | null;
   subtotal: number;
   discount_amount?: number | null;
   delivery_fee: number | null;
+  approved_trade_in_credit?: number | null;
   total_amount: number;
+  amount_paid?: number | null;
+  payment_reference?: string | null;
+  refund_status?: RefundStatus | null;
+  expected_delivery_note?: string | null;
+  rider_name?: string | null;
+  rider_phone?: string | null;
+  rider_delivery_note?: string | null;
+  rider_assigned_at?: string | null;
+  rider_assigned_by?: string | null;
   payment_method: string;
   payment_status: StoredOrderRequest["paymentStatus"];
   order_status: StoredOrderRequest["status"];
@@ -82,6 +232,8 @@ interface OrderRow {
   created_at: string;
   updated_at: string;
   order_items?: OrderRpcItem[];
+  order_trade_ins?: OrderTradeInRow[] | OrderTradeInRow | null;
+  order_activity_events?: OrderActivityEventRow[] | null;
 }
 
 export interface AdminOrderNotificationRecord {
@@ -98,7 +250,29 @@ interface AdminOrderNotificationRow {
   created_at: string;
 }
 
-const orderSelect = `
+let schemaV2Pending = false;
+export const isOrderV2SchemaPending = () => schemaV2Pending;
+
+const isMissingV2SchemaError = (error: unknown): boolean => {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: string; message?: string; details?: string };
+  const code = err.code ?? "";
+  const msg = `${err.message ?? ""} ${err.details ?? ""}`.toLowerCase();
+  return (
+    code === "42703" ||
+    code === "42P01" ||
+    code === "PGRST200" ||
+    code === "PGRST204" ||
+    code === "PGRST202" ||
+    msg.includes("order_trade_ins") ||
+    msg.includes("order_activity_events") ||
+    msg.includes("tracking_token") ||
+    msg.includes("approved_trade_in_credit") ||
+    msg.includes("does not exist")
+  );
+};
+
+const orderSelectLegacy = `
   id,
   reference_number,
   customer_name,
@@ -147,6 +321,83 @@ const orderSelect = `
   )
 `;
 
+const orderSelectV2 = `
+  id,
+  reference_number,
+  tracking_token,
+  order_type,
+  customer_name,
+  customer_email,
+  customer_phone,
+  customer_whatsapp,
+  delivery_method,
+  delivery_address,
+  region,
+  city,
+  landmark,
+  delivery_notes,
+  customer_notes,
+  subtotal,
+  discount_amount,
+  delivery_fee,
+  approved_trade_in_credit,
+  total_amount,
+  amount_paid,
+  payment_reference,
+  refund_status,
+  expected_delivery_note,
+  rider_name,
+  rider_phone,
+  rider_delivery_note,
+  rider_assigned_at,
+  rider_assigned_by,
+  payment_method,
+  payment_status,
+  order_status,
+  admin_note,
+  applied_promotion_id,
+  promotion_snapshot,
+  archived_at,
+  archived_by,
+  deleted_at,
+  deleted_by,
+  created_at,
+  updated_at,
+  order_items (
+    product_id,
+    product_slug,
+    product_name,
+    product_image,
+    selected_storage,
+    selected_colour,
+    selected_condition,
+    battery_health,
+    warranty,
+    quantity,
+    unit_price,
+    line_total,
+    is_free_gift,
+    promotional_discount,
+    applied_promotion_id,
+    qualifying_product_id
+  ),
+  order_trade_ins (*),
+  order_activity_events (
+    id,
+    order_id,
+    reference_number,
+    event_type,
+    title,
+    description,
+    actor_type,
+    actor_name,
+    actor_id,
+    visible_to_customer,
+    metadata,
+    created_at
+  )
+`;
+
 const customerFromResponse = (row: OrderRpcResponse | OrderRow): OrderCustomerDetails => ({
   fullName: row.customer_name,
   phone: row.customer_phone,
@@ -157,6 +408,7 @@ const customerFromResponse = (row: OrderRpcResponse | OrderRow): OrderCustomerDe
   city: row.city ?? undefined,
   deliveryAddress: row.delivery_address ?? undefined,
   landmark: row.landmark ?? undefined,
+  deliveryNotes: row.delivery_notes ?? undefined,
   additionalNote: row.customer_notes ?? undefined,
   preferredPaymentMethod: row.payment_method as OrderCustomerDetails["preferredPaymentMethod"],
 });
@@ -192,22 +444,170 @@ const itemFromResponse = (item: OrderRpcItem): OrderRequestItem => ({
   qualifyingProductId: item.qualifying_product_id ?? undefined,
 });
 
-export const orderFromResponse = (row: OrderRpcResponse | OrderRow): StoredOrderRequest => {
-  const items = "items" in row ? row.items : row.order_items ?? [];
+const tradeInFromRow = (row: OrderTradeInRow | null | undefined): OrderTradeInRecord | null => {
+  if (!row) return null;
   return {
     id: row.id,
+    orderId: row.order_id,
+    tradeInReference: row.trade_in_reference,
+    status: row.status,
+    deviceCategory: row.device_category,
+    deviceBrand: row.device_brand,
+    deviceModel: row.device_model,
+    deviceStorage: row.device_storage ?? null,
+    deviceColour: row.device_colour ?? null,
+    deviceYearOrGeneration: row.device_year_or_generation ?? null,
+    declaredOverallCondition: row.declared_overall_condition,
+    declaredScreenCondition: row.declared_screen_condition,
+    declaredBodyCondition: row.declared_body_condition,
+    declaredPowersOn: Boolean(row.declared_powers_on),
+    declaredTouchscreenWorks: Boolean(row.declared_touchscreen_works),
+    declaredCamerasWork: Boolean(row.declared_cameras_work),
+    declaredSpeakersButtonsWork: Boolean(row.declared_speakers_buttons_work),
+    declaredChargingPortWorks: Boolean(row.declared_charging_port_works),
+    declaredKnownFaults: row.declared_known_faults ?? null,
+    declaredRepaired: Boolean(row.declared_repaired),
+    declaredRepairDetails: row.declared_repair_details ?? null,
+    declaredWaterDamage: Boolean(row.declared_water_damage),
+    declaredBatteryHealth: row.declared_battery_health ?? null,
+    declaredAccessories: Array.isArray(row.declared_accessories) ? row.declared_accessories : [],
+    declaredOtherAccessories: row.declared_other_accessories ?? null,
+    inspectionArrangement: row.inspection_arrangement,
+    requestedAppointmentNote: row.requested_appointment_note ?? null,
+    customerDeclarationAccepted: row.customer_declaration_accepted ?? true,
+    customerDeclaredAt: row.customer_declared_at ?? null,
+    inspectionLocation: row.inspection_location || business.address,
+    inspectionScheduledAt: row.inspection_scheduled_at ?? null,
+    clarificationRequestNote: row.clarification_request_note ?? null,
+    verifiedModel: row.verified_model ?? null,
+    verifiedStorage: row.verified_storage ?? null,
+    verifiedOverallCondition: row.verified_overall_condition ?? null,
+    verifiedScreenCondition: row.verified_screen_condition ?? null,
+    verifiedBodyCondition: row.verified_body_condition ?? null,
+    verifiedBatteryHealth: row.verified_battery_health ?? null,
+    verifiedPowerAndFunctionality: row.verified_power_and_functionality ?? null,
+    verifiedCameras: row.verified_cameras ?? null,
+    verifiedSpeakers: row.verified_speakers ?? null,
+    verifiedButtons: row.verified_buttons ?? null,
+    verifiedCharging: row.verified_charging ?? null,
+    verifiedConnectivity: row.verified_connectivity ?? null,
+    verifiedRepairs: row.verified_repairs ?? null,
+    verifiedWaterDamage: row.verified_water_damage ?? null,
+    verifiedOtherFaults: row.verified_other_faults ?? null,
+    verifiedAccessories: Array.isArray(row.verified_accessories) ? row.verified_accessories : [],
+    verifiedFindMyOff: row.verified_find_my_off ?? null,
+    verifiedActivationLockClear: row.verified_activation_lock_clear ?? null,
+    conditionDiscrepancies: row.condition_discrepancies ?? null,
+    inspectorName: row.inspector_name ?? null,
+    inspectorUserId: row.inspector_user_id ?? null,
+    inspectedAt: row.inspected_at ?? null,
+    internalInspectionNotes: row.internal_inspection_notes ?? null,
+    preliminaryEstimate: row.preliminary_estimate !== null && row.preliminary_estimate !== undefined ? Number(row.preliminary_estimate) : null,
+    finalOfferAmount: row.final_offer_amount !== null && row.final_offer_amount !== undefined ? Number(row.final_offer_amount) : null,
+    offerNotes: row.offer_notes ?? null,
+    offerSentAt: row.offer_sent_at ?? null,
+    offerExpiresAt: row.offer_expires_at ?? null,
+    customerDecision: row.customer_decision ?? null,
+    customerDecisionAt: row.customer_decision_at ?? null,
+    customerDecisionNote: row.customer_decision_note ?? null,
+    handoverReceivedAt: row.handover_received_at ?? null,
+    handoverReceivedBy: row.handover_received_by ?? null,
+    handoverConditionAtReceipt: row.handover_condition_at_receipt ?? null,
+    handoverReference: row.handover_reference ?? null,
+    creditAppliedAmount: Number(row.credit_applied_amount ?? 0),
+    creditAppliedAt: row.credit_applied_at ?? null,
+    creditAppliedBy: row.credit_applied_by ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
+
+const eventFromRow = (row: OrderActivityEventRow): OrderActivityEvent => ({
+  id: row.id,
+  orderId: row.order_id,
+  referenceNumber: row.reference_number,
+  eventType: row.event_type,
+  title: row.title,
+  description: row.description ?? null,
+  actorType: row.actor_type ?? "system",
+  actorName: row.actor_name ?? null,
+  actorId: row.actor_id ?? null,
+  visibleToCustomer: row.visible_to_customer ?? true,
+  metadata: row.metadata ?? undefined,
+  createdAt: row.created_at,
+});
+
+const riderFromResponse = (row: OrderRpcResponse | OrderRow): OrderRiderDetails | null => {
+  if ("rider" in row && row.rider && row.rider.name && row.rider.phone) {
+    return {
+      name: row.rider.name,
+      phone: row.rider.phone,
+      deliveryNote: row.rider.delivery_note ?? null,
+      assignedAt: row.rider.assigned_at ?? null,
+      assignedBy: row.rider.assigned_by ?? null,
+    };
+  }
+  if ("rider_name" in row && row.rider_name && row.rider_phone) {
+    return {
+      name: row.rider_name,
+      phone: row.rider_phone,
+      deliveryNote: row.rider_delivery_note ?? null,
+      assignedAt: row.rider_assigned_at ?? null,
+      assignedBy: row.rider_assigned_by ?? null,
+    };
+  }
+  return null;
+};
+
+export const orderFromResponse = (row: OrderRpcResponse | OrderRow): StoredOrderRequest => {
+  const items = "items" in row ? row.items : row.order_items ?? [];
+  let rawTradeIn: OrderTradeInRow | null = null;
+  if ("trade_in" in row && row.trade_in) {
+    rawTradeIn = row.trade_in;
+  } else if ("order_trade_ins" in row && row.order_trade_ins) {
+    rawTradeIn = Array.isArray(row.order_trade_ins) ? row.order_trade_ins[0] ?? null : row.order_trade_ins;
+  }
+
+  const rawEvents: OrderActivityEventRow[] =
+    "activity_events" in row && Array.isArray(row.activity_events)
+      ? row.activity_events
+      : "order_activity_events" in row && Array.isArray(row.order_activity_events)
+      ? row.order_activity_events
+      : [];
+
+  const sortedEvents = [...rawEvents]
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .map(eventFromRow);
+
+  const tradeIn = tradeInFromRow(rawTradeIn);
+  const approvedTradeInCredit = Number(row.approved_trade_in_credit ?? tradeIn?.creditAppliedAmount ?? 0);
+  const amountPaid =
+    row.amount_paid !== undefined && row.amount_paid !== null ? Number(row.amount_paid) : undefined;
+
+  const baseOrder: StoredOrderRequest = {
+    id: row.id,
     referenceNumber: row.reference_number,
+    trackingToken: row.tracking_token ?? null,
+    orderType: row.order_type ?? (tradeIn ? "trade_in" : "regular"),
     customer: customerFromResponse(row),
     items: items.map(itemFromResponse),
     subtotal: Number(row.subtotal),
     discountAmount: row.discount_amount ? Number(row.discount_amount) : 0,
     deliveryFee: row.delivery_fee === null ? null : Number(row.delivery_fee),
+    approvedTradeInCredit,
     total: Number(row.total_amount),
+    amountPaid,
+    paymentReference: row.payment_reference ?? null,
+    refundStatus: (row.refund_status ?? "None") as RefundStatus,
+    expectedDeliveryNote: row.expected_delivery_note ?? null,
     paymentStatus: row.payment_status,
     status: row.order_status,
     adminNote: (row.admin_note ?? "").trim(),
     appliedPromotionId: row.applied_promotion_id ?? null,
     promotionSnapshot: row.promotion_snapshot ?? null,
+    rider: riderFromResponse(row),
+    tradeIn,
+    activityEvents: sortedEvents,
     archivedAt: "archived_at" in row ? (row.archived_at ?? null) : null,
     archivedBy: "archived_by" in row ? (row.archived_by ?? null) : null,
     deletedAt: "deleted_at" in row ? (row.deleted_at ?? null) : null,
@@ -215,6 +615,9 @@ export const orderFromResponse = (row: OrderRpcResponse | OrderRow): StoredOrder
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+
+  baseOrder.financials = resolveOrderFinancials(baseOrder);
+  return baseOrder;
 };
 
 export const isOrderDatabaseConfigured = () => Boolean(supabase);
@@ -244,7 +647,6 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
       let resolvedVariantId = item.variantId ?? null;
 
       try {
-        // 1. Verify if product_id exists directly
         const { data: exactProduct } = await client
           .from("products")
           .select("id, slug, stock_status, stock_quantity")
@@ -252,11 +654,7 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
           .maybeSingle();
 
         if (!exactProduct && item.productSlug) {
-          // Resolve by slug or canonical alias if id was synthetic/fallback
-          const candidateSlugs = [
-            item.productSlug,
-            CATALOG_SLUG_ALIASES[item.productSlug],
-          ].filter(Boolean) as string[];
+          const candidateSlugs = [item.productSlug, CATALOG_SLUG_ALIASES[item.productSlug]].filter(Boolean) as string[];
 
           for (const candidateSlug of candidateSlugs) {
             const { data: slugProduct } = await client
@@ -272,7 +670,6 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
           }
         }
 
-        // 2. Verify variant_id in product_variants table (and confirm storage alignment)
         if (resolvedVariantId) {
           const { data: exactVariant } = await client
             .from("product_variants")
@@ -288,7 +685,6 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
           );
 
           if (!exactVariant || exactVariant.available === false || (exactVariant.stock_quantity ?? 0) <= 0 || storageMismatch) {
-            // Check if a matching available storage variant exists in product_variants; otherwise fall back safely to null (parent product record)
             if (item.selectedStorage) {
               const { data: storageVariant } = await client
                 .from("product_variants")
@@ -327,13 +723,43 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
   );
 
   const specsSummary = formatOrderConfigurationSummary(input.items);
-  const rawNote = (input.customer.additionalNote ?? "").trim();
-  const mergedAdditionalNote =
-    specsSummary && !rawNote.includes("[Configured Specs]")
-      ? rawNote
-        ? `${rawNote}\n\n${specsSummary}`
-        : specsSummary
-      : rawNote || null;
+  const tradeInSummary = formatTradeInSummaryNote(input.tradeIn);
+  const noteSegments = [
+    (input.customer.additionalNote ?? "").trim(),
+    specsSummary && !(input.customer.additionalNote ?? "").includes("[Configured Specs]") ? specsSummary : "",
+    tradeInSummary && !(input.customer.additionalNote ?? "").includes("[Trade-In Request") ? tradeInSummary : "",
+  ].filter(Boolean);
+  const mergedAdditionalNote = noteSegments.length > 0 ? noteSegments.join("\n\n") : null;
+
+  const tradeInPayload =
+    input.tradeIn?.enabled
+      ? {
+          device_category: input.tradeIn.deviceCategory,
+          device_brand: input.tradeIn.deviceBrand.trim(),
+          device_model: input.tradeIn.deviceModel.trim(),
+          device_storage: input.tradeIn.deviceStorage.trim() || null,
+          device_colour: input.tradeIn.deviceColour.trim() || null,
+          device_year_or_generation: input.tradeIn.deviceYearOrGeneration.trim() || null,
+          declared_overall_condition: input.tradeIn.declaredOverallCondition,
+          declared_screen_condition: input.tradeIn.declaredScreenCondition.trim(),
+          declared_body_condition: input.tradeIn.declaredBodyCondition.trim(),
+          declared_powers_on: input.tradeIn.declaredPowersOn,
+          declared_touchscreen_works: input.tradeIn.declaredTouchscreenWorks,
+          declared_cameras_work: input.tradeIn.declaredCamerasWork,
+          declared_speakers_buttons_work: input.tradeIn.declaredSpeakersButtonsWork,
+          declared_charging_port_works: input.tradeIn.declaredChargingPortWorks,
+          declared_known_faults: input.tradeIn.declaredKnownFaults.trim() || null,
+          declared_repaired: input.tradeIn.declaredRepaired,
+          declared_repair_details: input.tradeIn.declaredRepairDetails.trim() || null,
+          declared_water_damage: input.tradeIn.declaredWaterDamage,
+          declared_battery_health: input.tradeIn.declaredBatteryHealth.trim() || null,
+          declared_accessories: input.tradeIn.declaredAccessories,
+          declared_other_accessories: input.tradeIn.declaredOtherAccessories.trim() || null,
+          inspection_arrangement: input.tradeIn.inspectionArrangement,
+          requested_appointment_note: input.tradeIn.requestedAppointmentNote.trim() || null,
+          customer_declaration_accepted: input.tradeIn.customerDeclarationAccepted,
+        }
+      : null;
 
   const { data, error } = await client.rpc("create_order_request", {
     customer_payload: {
@@ -349,12 +775,24 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
       delivery_notes: input.customer.deliveryNotes ?? null,
       additional_note: mergedAdditionalNote,
       payment_method: input.customer.preferredPaymentMethod,
+      ...(tradeInPayload ? { trade_in: tradeInPayload } : {}),
     },
     items_payload: resolvedItems,
     submission_token: input.submissionToken,
   });
   if (error) throw new Error(error.message || "Order request could not be saved.");
   const createdOrder = orderFromResponse(data as OrderRpcResponse);
+
+  if (createdOrder.trackingToken) {
+    saveTrackedOrderCredential({
+      referenceNumber: createdOrder.referenceNumber,
+      trackingToken: createdOrder.trackingToken,
+      orderType: createdOrder.orderType ?? (createdOrder.tradeIn ? "trade_in" : "regular"),
+      total: createdOrder.total,
+      createdAt: createdOrder.createdAt,
+      itemSummary: createdOrder.items.map((item) => `${item.productName} ×${item.quantity}`).join(", "),
+    });
+  }
 
   // Broadcast new order to open admin dashboards instantly and clean up channel afterwards
   try {
@@ -365,8 +803,7 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
       cleanedUp = true;
       void client.removeChannel(realtimeChannel);
     };
-    const cleanupTimer =
-      typeof window !== "undefined" ? window.setTimeout(cleanupChannel, 5000) : null;
+    const cleanupTimer = typeof window !== "undefined" ? window.setTimeout(cleanupChannel, 5000) : null;
 
     realtimeChannel.subscribe((status) => {
       if (status === "SUBSCRIBED") {
@@ -397,6 +834,83 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
   return createdOrder;
 };
 
+/**
+ * Secure customer order tracking lookup.
+ * Requires exact reference_number + non-guessable 256-bit tracking_token verified server-side.
+ */
+export const fetchCustomerOrderTracking = async (
+  referenceNumber: string,
+  accessToken: string
+): Promise<StoredOrderRequest | null> => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewFetchCustomerTracking(referenceNumber, accessToken);
+  }
+  const client = getSupabaseOrThrow();
+  const { data, error } = await client.rpc("get_customer_order_tracking", {
+    p_reference_number: referenceNumber.trim(),
+    p_access_token: accessToken.trim(),
+  });
+  if (error) {
+    if (isMissingV2SchemaError(error)) {
+      schemaV2Pending = true;
+      throw new Error("Order tracking service is finishing setup. Please contact Buy & Sell GH or try again shortly.");
+    }
+    throw new Error(error.message || "Could not verify order tracking access.");
+  }
+  if (!data) return null;
+  const order = orderFromResponse(data as OrderRpcResponse);
+  return sanitizeOrderForCustomer(order);
+};
+
+export const respondToTradeInOffer = async (
+  referenceNumber: string,
+  accessToken: string,
+  decision: "accepted" | "declined",
+  note?: string
+): Promise<StoredOrderRequest> => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewCustomerRespondToOffer(referenceNumber, accessToken, decision, note);
+  }
+  const client = getSupabaseOrThrow();
+  const { data, error } = await client.rpc("customer_respond_to_trade_in_offer", {
+    p_reference_number: referenceNumber.trim(),
+    p_access_token: accessToken.trim(),
+    p_decision: decision,
+    p_note: note?.trim() || null,
+  });
+  if (error) {
+    throw new Error(error.message || "Could not submit your response to the trade-in offer.");
+  }
+  return sanitizeOrderForCustomer(orderFromResponse(data as OrderRpcResponse));
+};
+
+export const subscribeToCustomerOrderTracking = (orderId: string, onChange: () => void) => {
+  if (isLocalOrderPreviewEnabled() || !supabase) {
+    return () => {};
+  }
+  const client = supabase;
+  const channel = client
+    .channel(`customer-order-track-${orderId}`)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` }, () => {
+      onChange();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "order_trade_ins", filter: `order_id=eq.${orderId}` }, () => {
+      onChange();
+    })
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "order_activity_events", filter: `order_id=eq.${orderId}` },
+      () => {
+        onChange();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+};
+
 const LOCAL_DELETED_ORDERS_KEY = "buyandsell-gh-local-deleted-orders";
 
 export const getLocalDeletedOrderIds = (): Set<string> => {
@@ -420,15 +934,47 @@ export const recordLocalDeletedOrderIds = (ids: string[]) => {
   } catch {}
 };
 
-export const fetchAdminOrders = async () => {
+export const fetchAdminOrders = async (): Promise<StoredOrderRequest[]> => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewFetchAdminOrders();
+  }
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
-  const { data, error } = await client
-    .from("orders")
-    .select(orderSelect)
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
+
+  let data: unknown[] | null = null;
+  let error: unknown = null;
+
+  if (!schemaV2Pending) {
+    const res = await client
+      .from("orders")
+      .select(orderSelectV2)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    data = res.data;
+    error = res.error;
+  }
+
+  if (error && isMissingV2SchemaError(error)) {
+    schemaV2Pending = true;
+    const fallback = await client
+      .from("orders")
+      .select(orderSelectLegacy)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    if (fallback.error) throw fallback.error;
+    data = fallback.data;
+  } else if (schemaV2Pending) {
+    const fallback = await client
+      .from("orders")
+      .select(orderSelectLegacy)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    if (fallback.error) throw fallback.error;
+    data = fallback.data;
+  } else if (error) {
+    throw error;
+  }
+
   const localDeleted = getLocalDeletedOrderIds();
   return (data ?? [])
     .map((row) => orderFromResponse(row as OrderRow))
@@ -436,6 +982,14 @@ export const fetchAdminOrders = async () => {
 };
 
 export const fetchAdminOrderNotifications = async (): Promise<AdminOrderNotificationRecord[]> => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewFetchAdminOrders().map((o) => ({
+      id: o.id,
+      referenceNumber: o.referenceNumber,
+      customerName: o.customer.fullName,
+      createdAt: o.createdAt,
+    }));
+  }
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
   const { data, error } = await client
@@ -460,30 +1014,27 @@ export const fetchAdminOrderNotifications = async (): Promise<AdminOrderNotifica
 
 export const subscribeToNewAdminOrders = (
   onOrder: (order: AdminOrderNotificationRecord) => void,
-  onStatus: (status: "connected" | "disconnected") => void,
+  onStatus: (status: "connected" | "disconnected") => void
 ) => {
   const client = getSupabaseOrThrow();
   const channel = client
     .channel("admin-orders-realtime")
-    .on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "orders" },
-      (payload) => {
-        const row = payload.new as Partial<AdminOrderNotificationRow>;
-        if (
-          typeof row.id !== "string" ||
-          typeof row.reference_number !== "string" ||
-          typeof row.customer_name !== "string" ||
-          typeof row.created_at !== "string"
-        ) return;
-        onOrder({
-          id: row.id,
-          referenceNumber: row.reference_number,
-          customerName: row.customer_name,
-          createdAt: row.created_at,
-        });
-      },
-    )
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "orders" }, (payload) => {
+      const row = payload.new as Partial<AdminOrderNotificationRow>;
+      if (
+        typeof row.id !== "string" ||
+        typeof row.reference_number !== "string" ||
+        typeof row.customer_name !== "string" ||
+        typeof row.created_at !== "string"
+      )
+        return;
+      onOrder({
+        id: row.id,
+        referenceNumber: row.reference_number,
+        customerName: row.customer_name,
+        createdAt: row.created_at,
+      });
+    })
     .on("broadcast", { event: "new_order" }, ({ payload }) => {
       const p = payload as Partial<AdminOrderNotificationRecord> | undefined;
       if (
@@ -510,16 +1061,28 @@ export const subscribeToNewAdminOrders = (
   };
 };
 
-export const fetchAdminOrderById = async (orderId: string) => {
+export const fetchAdminOrderById = async (orderId: string): Promise<StoredOrderRequest> => {
+  if (isLocalOrderPreviewEnabled()) {
+    const found = localPreviewFetchAdminOrderById(orderId);
+    if (!found) throw new Error("Order not found in local preview store.");
+    return found;
+  }
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
-  const { data, error } = await client
-    .from("orders")
-    .select(orderSelect)
-    .eq("id", orderId)
-    .single();
-  if (error) throw error;
-  return orderFromResponse(data as OrderRow);
+
+  if (!schemaV2Pending) {
+    const res = await client.from("orders").select(orderSelectV2).eq("id", orderId).single();
+    if (!res.error) return orderFromResponse(res.data as OrderRow);
+    if (isMissingV2SchemaError(res.error)) {
+      schemaV2Pending = true;
+    } else {
+      throw res.error;
+    }
+  }
+
+  const fallback = await client.from("orders").select(orderSelectLegacy).eq("id", orderId).single();
+  if (fallback.error) throw fallback.error;
+  return orderFromResponse(fallback.data as OrderRow);
 };
 
 export const updateAdminOrderStatus = async (orderId: string, status: StoredOrderRequest["status"]) => {
@@ -534,6 +1097,9 @@ export const updateAdminOrder = async (
     adminNote?: string;
   }
 ) => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewUpdateOrderDetails(orderId, fields);
+  }
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
   const payload: Record<string, unknown> = {
@@ -543,14 +1109,119 @@ export const updateAdminOrder = async (
   if (fields.paymentStatus !== undefined) payload.payment_status = fields.paymentStatus;
   if (fields.adminNote !== undefined) payload.admin_note = fields.adminNote;
 
-  const { data, error } = await client
-    .from("orders")
-    .update(payload)
-    .eq("id", orderId)
-    .select(orderSelect)
-    .single();
-  if (error) throw error;
-  return orderFromResponse(data as OrderRow);
+  const selectQuery: string = schemaV2Pending ? orderSelectLegacy : orderSelectV2;
+  const res = await client.from("orders").update(payload).eq("id", orderId).select(selectQuery).single();
+  if (res.error && isMissingV2SchemaError(res.error)) {
+    schemaV2Pending = true;
+    const fallback = await client.from("orders").update(payload).eq("id", orderId).select(orderSelectLegacy).single();
+    if (fallback.error) throw fallback.error;
+    return orderFromResponse(fallback.data as unknown as OrderRow);
+  }
+  if (res.error) throw res.error;
+  return orderFromResponse(res.data as unknown as OrderRow);
+};
+
+export interface AdminOrderDetailsUpdateInput {
+  status?: OrderStatus;
+  paymentStatus?: PaymentStatus;
+  deliveryFee?: number | null;
+  clearDeliveryFee?: boolean;
+  amountPaid?: number;
+  paymentReference?: string;
+  refundStatus?: RefundStatus;
+  expectedDeliveryNote?: string;
+  adminNote?: string;
+}
+
+export const updateAdminOrderDetails = async (
+  orderId: string,
+  fields: AdminOrderDetailsUpdateInput
+): Promise<StoredOrderRequest> => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewUpdateOrderDetails(orderId, fields);
+  }
+  await assertAdminAal2();
+  const client = getSupabaseOrThrow();
+
+  if (!schemaV2Pending) {
+    const { error } = await client.rpc("admin_update_order_details", {
+      p_order_id: orderId,
+      p_order_status: fields.status ?? null,
+      p_payment_status: fields.paymentStatus ?? null,
+      p_delivery_fee: fields.clearDeliveryFee ? null : fields.deliveryFee ?? null,
+      p_clear_delivery_fee: Boolean(fields.clearDeliveryFee),
+      p_amount_paid: fields.amountPaid ?? null,
+      p_payment_reference: fields.paymentReference ?? null,
+      p_refund_status: fields.refundStatus ?? null,
+      p_expected_delivery_note: fields.expectedDeliveryNote ?? null,
+      p_admin_note: fields.adminNote ?? null,
+    });
+    if (!error) {
+      return fetchAdminOrderById(orderId);
+    }
+    if (!isMissingV2SchemaError(error)) {
+      throw new Error(error.message || "Could not update order details.");
+    }
+    schemaV2Pending = true;
+  }
+
+  return updateAdminOrder(orderId, {
+    status: fields.status,
+    paymentStatus: fields.paymentStatus,
+    adminNote: fields.adminNote,
+  });
+};
+
+export const assignAdminOrderRider = async (
+  orderId: string,
+  rider: { name: string; phone: string; deliveryNote?: string }
+): Promise<StoredOrderRequest> => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewAssignRider(orderId, rider);
+  }
+  await assertAdminAal2();
+  const client = getSupabaseOrThrow();
+  const { error } = await client.rpc("admin_assign_order_rider", {
+    p_order_id: orderId,
+    p_rider_name: rider.name.trim(),
+    p_rider_phone: rider.phone.trim(),
+    p_delivery_note: rider.deliveryNote?.trim() || null,
+  });
+  if (error) {
+    if (isMissingV2SchemaError(error)) {
+      schemaV2Pending = true;
+      throw new Error(
+        "Rider assignment requires Migration 031. Apply supabase/migrations/031_order_management_trade_in_and_tracking.sql in Supabase SQL Editor."
+      );
+    }
+    throw new Error(error.message || "Could not assign delivery rider.");
+  }
+  return fetchAdminOrderById(orderId);
+};
+
+export const updateAdminOrderTradeIn = async (
+  orderId: string,
+  payload: Record<string, unknown>
+): Promise<StoredOrderRequest> => {
+  if (isLocalOrderPreviewEnabled()) {
+    return localPreviewUpdateTradeIn(orderId, payload);
+  }
+  await assertAdminAal2();
+  const client = getSupabaseOrThrow();
+  const { error } = await client.rpc("admin_update_order_trade_in", {
+    p_order_id: orderId,
+    p_payload: payload,
+  });
+  if (error) {
+    if (isMissingV2SchemaError(error)) {
+      schemaV2Pending = true;
+      throw new Error(
+        "Trade-in inspection workflow requires Migration 031. Apply supabase/migrations/031_order_management_trade_in_and_tracking.sql in Supabase SQL Editor."
+      );
+    }
+    throw new Error(error.message || "Could not update trade-in workflow.");
+  }
+  return fetchAdminOrderById(orderId);
 };
 
 async function logOrderAction(
@@ -587,12 +1258,28 @@ export const archiveAdminOrder = async (orderId: string, referenceNumber?: strin
   const actorId = userData?.user?.id ?? "admin";
   const now = new Date().toISOString();
 
-  const { data, error } = await client
+  const selectQuery: string = schemaV2Pending ? orderSelectLegacy : orderSelectV2;
+  let data: unknown = null;
+  let error: unknown = null;
+  const first = await client
     .from("orders")
     .update({ archived_at: now, archived_by: actorId, updated_at: now })
     .eq("id", orderId)
-    .select(orderSelect)
+    .select(selectQuery)
     .single();
+  data = first.data;
+  error = first.error;
+  if (error && isMissingV2SchemaError(error)) {
+    schemaV2Pending = true;
+    const retry = await client
+      .from("orders")
+      .update({ archived_at: now, archived_by: actorId, updated_at: now })
+      .eq("id", orderId)
+      .select(orderSelectLegacy)
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) throw error;
 
   const order = orderFromResponse(data as OrderRow);
@@ -605,12 +1292,28 @@ export const restoreAdminOrder = async (orderId: string, referenceNumber?: strin
   const client = getSupabaseOrThrow();
   const now = new Date().toISOString();
 
-  const { data, error } = await client
+  const selectQuery: string = schemaV2Pending ? orderSelectLegacy : orderSelectV2;
+  let data: unknown = null;
+  let error: unknown = null;
+  const first = await client
     .from("orders")
     .update({ archived_at: null, archived_by: null, updated_at: now })
     .eq("id", orderId)
-    .select(orderSelect)
+    .select(selectQuery)
     .single();
+  data = first.data;
+  error = first.error;
+  if (error && isMissingV2SchemaError(error)) {
+    schemaV2Pending = true;
+    const retry = await client
+      .from("orders")
+      .update({ archived_at: null, archived_by: null, updated_at: now })
+      .eq("id", orderId)
+      .select(orderSelectLegacy)
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) throw error;
 
   const order = orderFromResponse(data as OrderRow);

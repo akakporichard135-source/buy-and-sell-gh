@@ -1,5 +1,13 @@
 import { submitOrderToSupabase } from "../orders/supabaseOrderRepository";
-import type { OrderCustomerDetails, OrderRequestPayload, OrderSubmissionInput, StoredOrderRequest } from "../types/order";
+import { computeOrderFinancials } from "../orders/orderWorkflow";
+import { isLocalOrderPreviewEnabled, localPreviewSubmitOrder } from "../orders/localOrderPreviewStore";
+import type {
+  CheckoutTradeInDraft,
+  OrderCustomerDetails,
+  OrderRequestPayload,
+  OrderSubmissionInput,
+  StoredOrderRequest,
+} from "../types/order";
 import { cartItemsToOrderItems, formatOrderConfigurationSummary } from "../types/order";
 import type { CartItem } from "../types/product";
 
@@ -26,24 +34,37 @@ export const buildOrderRequestPayload = (
   referenceNumber = generateOrderReference(),
   discountAmount = 0,
   promotionSnapshot: OrderRequestPayload["promotionSnapshot"] = null,
+  tradeIn: CheckoutTradeInDraft | null = null,
 ): OrderRequestPayload => {
   const orderItems = cartItemsToOrderItems(items);
-  const rawSubtotal = orderItems.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
-  const effectiveSubtotal = Math.max(0, rawSubtotal - discountAmount);
+  const rawSubtotal = orderItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const financials = computeOrderFinancials({
+    subtotal: rawSubtotal,
+    discountAmount,
+    deliveryFee: null,
+    approvedTradeInCredit: 0,
+    amountPaid: 0,
+  });
 
   return {
     referenceNumber,
+    orderType: tradeIn?.enabled ? "trade_in" : "regular",
     customer,
     items: orderItems,
-    subtotal: effectiveSubtotal,
-    discountAmount,
+    subtotal: financials.productSubtotal,
+    discountAmount: financials.discountAmount,
     deliveryFee: null,
-    total: effectiveSubtotal,
+    approvedTradeInCredit: 0,
+    total: financials.finalOrderAmount,
+    amountPaid: 0,
+    paymentReference: null,
+    refundStatus: "None",
     paymentStatus: "Unpaid",
     status: "Pending",
     adminNote: "",
     appliedPromotionId: promotionSnapshot?.id ?? null,
     promotionSnapshot,
+    financials,
     createdAt: new Date().toISOString(),
   };
 };
@@ -53,10 +74,12 @@ export const buildOrderSubmissionInput = (
   customer: OrderCustomerDetails,
   submissionToken: string,
   promotionId?: string,
+  tradeIn: CheckoutTradeInDraft | null = null,
 ): OrderSubmissionInput => ({
   submissionToken,
   customer,
   promotionId,
+  tradeIn: tradeIn?.enabled ? tradeIn : null,
   items: items.map((item) => ({
     productId: item.product.id,
     productSlug: item.product.slug,
@@ -78,7 +101,10 @@ export const submitOrderRequest = async (
   input: OrderSubmissionInput,
 ): Promise<OrderSubmissionResult> => {
   try {
-    const saved = await submitOrderToSupabase(input);
+    const saved = isLocalOrderPreviewEnabled()
+      ? localPreviewSubmitOrder(input, order.items, order.subtotal, order.discountAmount ?? 0)
+      : await submitOrderToSupabase(input);
+
     const usedPayloadIndices = new Set<number>();
     const enrichedItems = saved.items.map((savedItem, index) => {
       let matchedIndex = order.items.findIndex(
@@ -113,13 +139,11 @@ export const submitOrderRequest = async (
         productImage: matchingPayloadItem?.productImage || savedItem.productImage || "",
         condition: matchingPayloadItem?.condition || savedItem.condition,
         specifications: matchingPayloadItem?.specifications,
+        includedItems: matchingPayloadItem?.includedItems ?? savedItem.includedItems,
         isFreeGift,
-        promotionalDiscount:
-          savedItem.promotionalDiscount ?? matchingPayloadItem?.promotionalDiscount,
-        appliedPromotionId:
-          savedItem.appliedPromotionId ?? matchingPayloadItem?.appliedPromotionId,
-        qualifyingProductId:
-          savedItem.qualifyingProductId ?? matchingPayloadItem?.qualifyingProductId,
+        promotionalDiscount: savedItem.promotionalDiscount ?? matchingPayloadItem?.promotionalDiscount,
+        appliedPromotionId: savedItem.appliedPromotionId ?? matchingPayloadItem?.appliedPromotionId,
+        qualifyingProductId: savedItem.qualifyingProductId ?? matchingPayloadItem?.qualifyingProductId,
         unitPrice,
         lineTotal: isFreeGift ? 0 : unitPrice * quantity,
       };
@@ -134,22 +158,27 @@ export const submitOrderRequest = async (
         ? saved.discountAmount!
         : order.discountAmount ?? 0
     );
-    const discountedSubtotal = Math.max(0, rawSubtotal - discountAmount);
-    const subtotal =
-      Number.isFinite(saved.subtotal) && saved.subtotal >= 0 && saved.subtotal <= rawSubtotal
-        ? Math.min(saved.subtotal, discountedSubtotal)
-        : discountedSubtotal;
-    const total = Math.max(0, subtotal + (saved.deliveryFee ?? 0));
+    const financials = computeOrderFinancials({
+      subtotal: Number.isFinite(saved.subtotal) && saved.subtotal > 0 ? saved.subtotal : rawSubtotal,
+      discountAmount,
+      deliveryFee: saved.deliveryFee,
+      approvedTradeInCredit: saved.approvedTradeInCredit ?? 0,
+      amountPaid: saved.amountPaid ?? 0,
+    });
     return {
       status: "saved",
       order: {
         ...saved,
+        orderType: input.tradeIn?.enabled ? "trade_in" : saved.orderType ?? "regular",
         items: enrichedItems,
-        discountAmount,
+        discountAmount: financials.discountAmount,
         appliedPromotionId: saved.appliedPromotionId ?? order.appliedPromotionId ?? null,
         promotionSnapshot: saved.promotionSnapshot ?? order.promotionSnapshot ?? null,
-        subtotal,
-        total,
+        subtotal: financials.productSubtotal,
+        approvedTradeInCredit: financials.approvedTradeInCredit,
+        amountPaid: financials.amountPaid,
+        total: financials.finalOrderAmount,
+        financials,
       },
     };
   } catch (failure) {
@@ -168,6 +197,9 @@ function orderSubmissionMessage(failure: unknown) {
   }
   if (message.includes("storage") || message.includes("colour") || message.includes("color") || message.includes("variant")) {
     return "A selected product option is no longer available. Return to the product page and choose an available option.";
+  }
+  if (message.includes("trade-in") || message.includes("inspection") || message.includes("declaration")) {
+    return failure instanceof Error ? failure.message : "Please review your trade-in details and try again.";
   }
   return "Your order request could not be submitted right now. Check your connection and try again. Your cart has not been cleared.";
 }

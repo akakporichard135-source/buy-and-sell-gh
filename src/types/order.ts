@@ -5,21 +5,206 @@ export const ORDER_STATUSES = [
   "Pending",
   "Confirmed",
   "Processing",
+  "Preparing for Dispatch",
   "Ready for Pickup",
   "Out for Delivery",
   "Delivered",
+  "Collected",
   "Cancelled",
 ] as const;
 
 export const PAYMENT_STATUSES = ["Unpaid", "Pending", "Paid", "Failed", "Refunded"] as const;
 
+export const REFUND_STATUSES = ["None", "Pending Refund", "Partially Refunded", "Refunded"] as const;
+
 export const PAYMENT_METHODS = ["Pay on Pickup", "Mobile Money on Confirmation", "Bank Transfer on Confirmation"] as const;
+
+export const ORDER_TYPES = ["regular", "trade_in"] as const;
+
+export const TRADE_IN_STATUSES = [
+  "Submitted",
+  "Pending Review",
+  "Inspection Scheduled",
+  "Inspection in Progress",
+  "Additional Information Required",
+  "Inspection Completed",
+  "Offer Sent",
+  "Accepted",
+  "Declined",
+  "Awaiting Device Handover",
+  "Device Received",
+  "Credit Applied",
+  "Completed",
+  "Rejected",
+  "Cancelled",
+] as const;
+
+export const TRADE_IN_DEVICE_CATEGORIES = [
+  "iPhone",
+  "Samsung Phone",
+  "Other Android Phone",
+  "MacBook",
+  "iPad",
+  "Apple Watch",
+  "Other Electronics",
+] as const;
+
+export const TRADE_IN_OVERALL_CONDITIONS = ["Excellent", "Good", "Fair", "Damaged"] as const;
+
+export const TRADE_IN_ACCESSORIES = ["Original Box", "Charger", "Cable", "Other"] as const;
+
+export const TRADE_IN_INSPECTION_ARRANGEMENTS = ["store_visit", "appointment_request"] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export type OrderType = (typeof ORDER_TYPES)[number];
+export type TradeInStatus = (typeof TRADE_IN_STATUSES)[number];
+export type TradeInDeviceCategory = (typeof TRADE_IN_DEVICE_CATEGORIES)[number];
+export type TradeInOverallCondition = (typeof TRADE_IN_OVERALL_CONDITIONS)[number];
+export type TradeInAccessory = (typeof TRADE_IN_ACCESSORIES)[number];
+export type TradeInInspectionArrangement = (typeof TRADE_IN_INSPECTION_ARRANGEMENTS)[number];
 export type FulfilmentType = "pickup" | "delivery";
 export const ORDER_SUCCESS_STORAGE_KEY = "buyandsell-gh-last-order";
+export const TRACKED_ORDERS_STORAGE_KEY = "buyandsell-gh-tracked-orders";
+
+export interface CheckoutTradeInDraft {
+  enabled: boolean;
+  deviceCategory: TradeInDeviceCategory;
+  deviceBrand: string;
+  deviceModel: string;
+  deviceStorage: string;
+  deviceColour: string;
+  deviceYearOrGeneration: string;
+  declaredOverallCondition: TradeInOverallCondition;
+  declaredScreenCondition: string;
+  declaredBodyCondition: string;
+  declaredPowersOn: boolean;
+  declaredTouchscreenWorks: boolean;
+  declaredCamerasWork: boolean;
+  declaredSpeakersButtonsWork: boolean;
+  declaredChargingPortWorks: boolean;
+  declaredKnownFaults: string;
+  declaredRepaired: boolean;
+  declaredRepairDetails: string;
+  declaredWaterDamage: boolean;
+  declaredBatteryHealth: string;
+  declaredAccessories: TradeInAccessory[];
+  declaredOtherAccessories: string;
+  inspectionArrangement: TradeInInspectionArrangement;
+  requestedAppointmentNote: string;
+  customerDeclarationAccepted: boolean;
+}
+
+export interface OrderTradeInRecord {
+  id: string;
+  orderId?: string;
+  tradeInReference: string;
+  status: TradeInStatus;
+  deviceCategory: TradeInDeviceCategory;
+  deviceBrand: string;
+  deviceModel: string;
+  deviceStorage?: string | null;
+  deviceColour?: string | null;
+  deviceYearOrGeneration?: string | null;
+  declaredOverallCondition: TradeInOverallCondition;
+  declaredScreenCondition: string;
+  declaredBodyCondition: string;
+  declaredPowersOn: boolean;
+  declaredTouchscreenWorks: boolean;
+  declaredCamerasWork: boolean;
+  declaredSpeakersButtonsWork: boolean;
+  declaredChargingPortWorks: boolean;
+  declaredKnownFaults?: string | null;
+  declaredRepaired: boolean;
+  declaredRepairDetails?: string | null;
+  declaredWaterDamage: boolean;
+  declaredBatteryHealth?: string | null;
+  declaredAccessories: string[];
+  declaredOtherAccessories?: string | null;
+  inspectionArrangement: TradeInInspectionArrangement;
+  requestedAppointmentNote?: string | null;
+  customerDeclarationAccepted?: boolean;
+  customerDeclaredAt?: string | null;
+  inspectionLocation: string;
+  inspectionScheduledAt?: string | null;
+  clarificationRequestNote?: string | null;
+  verifiedModel?: string | null;
+  verifiedStorage?: string | null;
+  verifiedOverallCondition?: TradeInOverallCondition | null;
+  verifiedScreenCondition?: string | null;
+  verifiedBodyCondition?: string | null;
+  verifiedBatteryHealth?: string | null;
+  verifiedPowerAndFunctionality?: string | null;
+  verifiedCameras?: string | null;
+  verifiedSpeakers?: string | null;
+  verifiedButtons?: string | null;
+  verifiedCharging?: string | null;
+  verifiedConnectivity?: string | null;
+  verifiedRepairs?: string | null;
+  verifiedWaterDamage?: string | null;
+  verifiedOtherFaults?: string | null;
+  verifiedAccessories?: string[];
+  verifiedFindMyOff?: boolean | null;
+  verifiedActivationLockClear?: boolean | null;
+  conditionDiscrepancies?: string | null;
+  inspectorName?: string | null;
+  inspectorUserId?: string | null;
+  inspectedAt?: string | null;
+  internalInspectionNotes?: string | null;
+  preliminaryEstimate?: number | null;
+  finalOfferAmount?: number | null;
+  offerNotes?: string | null;
+  offerSentAt?: string | null;
+  offerExpiresAt?: string | null;
+  customerDecision?: "accepted" | "declined" | null;
+  customerDecisionAt?: string | null;
+  customerDecisionNote?: string | null;
+  handoverReceivedAt?: string | null;
+  handoverReceivedBy?: string | null;
+  handoverConditionAtReceipt?: string | null;
+  handoverReference?: string | null;
+  creditAppliedAmount: number;
+  creditAppliedAt?: string | null;
+  creditAppliedBy?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface OrderRiderDetails {
+  name: string;
+  phone: string;
+  deliveryNote?: string | null;
+  assignedAt?: string | null;
+  assignedBy?: string | null;
+}
+
+export interface OrderActivityEvent {
+  id: string;
+  orderId?: string;
+  referenceNumber?: string;
+  eventType: string;
+  title: string;
+  description?: string | null;
+  actorType: "customer" | "admin" | "system";
+  actorName?: string | null;
+  actorId?: string | null;
+  visibleToCustomer: boolean;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface OrderFinancialSummary {
+  productSubtotal: number;
+  discountAmount: number;
+  deliveryFee: number;
+  deliveryFeePending: boolean;
+  approvedTradeInCredit: number;
+  finalOrderAmount: number;
+  amountPaid: number;
+  outstandingBalance: number;
+}
 
 export interface OrderCustomerDetails {
   fullName: string;
@@ -59,12 +244,19 @@ export interface OrderRequestItem {
 
 export interface OrderRequestPayload {
   referenceNumber: string;
+  trackingToken?: string | null;
+  orderType?: OrderType;
   customer: OrderCustomerDetails;
   items: OrderRequestItem[];
   subtotal: number;
   discountAmount?: number;
   deliveryFee: number | null;
+  approvedTradeInCredit?: number;
   total: number;
+  amountPaid?: number;
+  paymentReference?: string | null;
+  refundStatus?: RefundStatus;
+  expectedDeliveryNote?: string | null;
   paymentStatus: PaymentStatus;
   status: OrderStatus;
   adminNote: string;
@@ -77,6 +269,10 @@ export interface OrderRequestPayload {
     giftProductName?: string;
     giftQuantity?: number;
   } | null;
+  rider?: OrderRiderDetails | null;
+  tradeIn?: OrderTradeInRecord | null;
+  activityEvents?: OrderActivityEvent[];
+  financials?: OrderFinancialSummary;
   createdAt: string;
 }
 
@@ -93,6 +289,7 @@ export interface OrderSubmissionInput {
   submissionToken: string;
   customer: OrderCustomerDetails;
   promotionId?: string;
+  tradeIn?: CheckoutTradeInDraft | null;
   items: Array<{
     productId: string;
     productSlug: string;

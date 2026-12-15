@@ -1,29 +1,34 @@
 import {
   AlertTriangle,
   Archive,
+  ArrowLeftRight,
   Check,
   CheckCheck,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
   Eye,
-  FileSpreadsheet,
-  Filter,
+  Info,
   MessageCircle,
   MoreHorizontal,
   Package,
   RefreshCw,
   RotateCcw,
   Search,
-  ShieldAlert,
-  ShoppingBag,
   Trash2,
+  Truck,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ADMIN_NEW_ORDER_EVENT } from "../../admin/AdminOrderNotifications";
+import {
+  ADMIN_OPERATIONAL_FILTERS,
+  getOrderNextAction,
+  matchesAdminOrderFilter,
+  resolveOrderFinancials,
+  type AdminOperationalFilterKey,
+} from "../../orders/orderWorkflow";
 import {
   archiveAdminOrder,
   archiveAdminOrdersBulk,
@@ -31,15 +36,11 @@ import {
   deleteAdminOrder,
   deleteAdminOrdersBulk,
   fetchAdminOrders,
+  isOrderV2SchemaPending,
   restoreAdminOrder,
   restoreAdminOrdersBulk,
 } from "../../orders/supabaseOrderRepository";
-import {
-  ORDER_STATUSES,
-  isTestOrder,
-  type OrderStatus,
-  type StoredOrderRequest,
-} from "../../types/order";
+import { isTestOrder, type StoredOrderRequest } from "../../types/order";
 import { formatGhs } from "../../utils/format";
 
 type ViewTab = "active" | "archived";
@@ -52,7 +53,7 @@ export function AdminOrdersPage() {
   const [successMessage, setSuccessMessage] = useState("");
   const [query, setQuery] = useState("");
   const [viewTab, setViewTab] = useState<ViewTab>("active");
-  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [operationalFilter, setOperationalFilter] = useState<AdminOperationalFilterKey>("all");
   const [orderCategory, setOrderCategory] = useState<"genuine" | "all" | "test">("genuine");
   const [loadVersion, setLoadVersion] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -100,7 +101,7 @@ export function AdminOrdersPage() {
   useEffect(() => {
     setCurrentPage(1);
     setSelectedIds(new Set());
-  }, [query, viewTab, statusFilter, orderCategory]);
+  }, [query, viewTab, operationalFilter, orderCategory]);
 
   // Load orders from database
   useEffect(() => {
@@ -172,24 +173,19 @@ export function AdminOrdersPage() {
 
   // Active completed orders available to clear
   const completedActiveOrders = useMemo(() => {
-    return activeOrders.filter((o) => ["Delivered", "Completed"].includes(o.status));
+    return activeOrders.filter((o) => ["Delivered", "Collected"].includes(o.status));
   }, [activeOrders]);
 
-  // Status breakdown counts
-  const countsByStatus = useMemo(() => {
-    const counts: Record<string, number> = {
-      All: currentTabOrders.length,
-      Completed: 0,
-    };
-    ORDER_STATUSES.forEach((st) => (counts[st] = 0));
-    currentTabOrders.forEach((o) => {
-      if (counts[o.status] !== undefined) counts[o.status]++;
-      if (["Delivered", "Completed"].includes(o.status)) counts.Completed++;
-    });
+  // Operational filter breakdown counts
+  const countsByOperationalFilter = useMemo(() => {
+    const counts = {} as Record<AdminOperationalFilterKey, number>;
+    for (const f of ADMIN_OPERATIONAL_FILTERS) {
+      counts[f.key] = currentTabOrders.filter((o) => matchesAdminOrderFilter(o, f.key)).length;
+    }
     return counts;
   }, [currentTabOrders]);
 
-  // Filtered list based on search and status
+  // Filtered list based on search and operational filter
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
     return currentTabOrders.filter((order) => {
@@ -199,24 +195,21 @@ export function AdminOrdersPage() {
         order.customer.phone,
         order.customer.whatsapp || "",
         order.customer.email || "",
+        order.tradeIn?.tradeInReference || "",
+        order.tradeIn?.deviceModel || "",
+        order.tradeIn?.status || "",
+        order.rider?.name || "",
         ...(order.items?.map((i) => i.productName) || []),
       ]
         .join(" ")
         .toLowerCase();
 
       const matchesSearch = !search || searchable.includes(search);
-      let matchesStatus = true;
-      if (statusFilter === "All") {
-        matchesStatus = true;
-      } else if (statusFilter === "Completed") {
-        matchesStatus = ["Delivered", "Completed"].includes(order.status);
-      } else {
-        matchesStatus = order.status === statusFilter;
-      }
+      const matchesFilter = matchesAdminOrderFilter(order, operationalFilter);
 
-      return matchesSearch && matchesStatus;
+      return matchesSearch && matchesFilter;
     });
-  }, [currentTabOrders, query, statusFilter]);
+  }, [currentTabOrders, query, operationalFilter]);
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -621,6 +614,19 @@ export function AdminOrdersPage() {
         </div>
       </div>
 
+      {isOrderV2SchemaPending() && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-2.5">
+          <Info size={16} className="shrink-0 mt-0.5 text-amber-700" />
+          <span>
+            <strong>Migration 031 Pending:</strong> Run{" "}
+            <code className="px-1 py-0.5 bg-white rounded border border-amber-200">
+              supabase/migrations/031_order_management_trade_in_and_tracking.sql
+            </code>{" "}
+            in Supabase SQL Editor to enable full DB persistence for trade-in inspections, rider assignments, and order tracking keys.
+          </span>
+        </div>
+      )}
+
       {/* 3. Filter & Search Toolbar */}
       <div className="admin-toolbar">
         <div className="admin-search-input">
@@ -628,79 +634,34 @@ export function AdminOrdersPage() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by order reference, customer name, phone, or email..."
+            placeholder="Search reference, customer, phone, trade-in ref/device, or rider..."
           />
         </div>
 
-        <div className="w-full overflow-x-auto scrollbar-none pb-0.5">
+        <div className="w-full overflow-x-auto scrollbar-none pb-0.5" data-testid="admin-operational-filters">
           <div className="flex items-center gap-1.5 min-w-max">
             <span className="shrink-0 text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">
-              Status:
+              Queue:
             </span>
-            <button
-              type="button"
-              onClick={() => setStatusFilter("All")}
-              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === "All"
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              All ({countsByStatus.All})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter("Pending")}
-              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === "Pending"
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              Pending {countsByStatus.Pending > 0 && `(${countsByStatus.Pending})`}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter("Processing")}
-              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === "Processing"
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              Processing {countsByStatus.Processing > 0 && `(${countsByStatus.Processing})`}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter("Completed")}
-              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === "Completed"
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              Completed {countsByStatus.Completed > 0 && `(${countsByStatus.Completed})`}
-            </button>
-
-            {ORDER_STATUSES.filter(
-              (st) => !["Pending", "Processing", "Delivered", "Completed"].includes(st)
-            ).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === st
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-                }`}
-              >
-                {st} {countsByStatus[st] > 0 && `(${countsByStatus[st]})`}
-              </button>
-            ))}
+            {ADMIN_OPERATIONAL_FILTERS.map((f) => {
+              const count = countsByOperationalFilter[f.key] ?? 0;
+              const active = operationalFilter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  data-testid={`admin-filter-${f.key}`}
+                  onClick={() => setOperationalFilter(f.key)}
+                  className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    active
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {f.label} {count > 0 || f.key === "all" ? `(${count})` : ""}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -780,24 +741,25 @@ export function AdminOrdersPage() {
                     aria-label="Select all orders on this page"
                   />
                 </th>
-                <th style={{ width: "18%" }}>Order &amp; Date</th>
-                <th style={{ width: "22%" }}>Customer</th>
-                <th style={{ width: "22%" }}>Purchased Items</th>
-                <th style={{ width: "16%" }}>Total &amp; Payment</th>
-                <th style={{ width: "10%" }}>Status</th>
-                <th style={{ width: "8%", textAlign: "right" }}>Actions</th>
+                <th style={{ width: "17%" }}>Order &amp; Type</th>
+                <th style={{ width: "18%" }}>Customer</th>
+                <th style={{ width: "18%" }}>Items / Trade-In</th>
+                <th style={{ width: "14%" }}>Balance &amp; Payment</th>
+                <th style={{ width: "13%" }}>Status &amp; Rider</th>
+                <th style={{ width: "12%" }}>Next Action</th>
+                <th style={{ width: "4%", textAlign: "right" }}>Open</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-10 text-slate-400 font-medium">
+                  <td colSpan={8} className="text-center py-10 text-slate-400 font-medium">
                     Loading customer orders...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-10 text-slate-400 font-medium">
+                  <td colSpan={8} className="text-center py-10 text-slate-400 font-medium">
                     {viewTab === "archived"
                       ? "No archived orders found."
                       : "No orders match the selected filters."}
@@ -806,11 +768,14 @@ export function AdminOrdersPage() {
               ) : (
                 paginatedOrders.map((order) => {
                   const isPending = order.status === "Pending";
-                  const isCompleted = ["Delivered", "Completed"].includes(order.status);
+                  const isCompleted = ["Delivered", "Collected"].includes(order.status);
                   const isCancelled = order.status === "Cancelled";
                   const isTest = isTestOrder(order);
                   const isArchived = Boolean(order.archivedAt);
                   const isSelected = selectedIds.has(order.id);
+                  const financials = resolveOrderFinancials(order);
+                  const nextAction = getOrderNextAction(order);
+                  const hasTradeIn = Boolean(order.tradeIn || order.orderType === "trade_in");
 
                   return (
                     <tr
@@ -830,7 +795,7 @@ export function AdminOrdersPage() {
                         />
                       </td>
 
-                      {/* 1. Reference & Date */}
+                      {/* 1. Reference, Date & Type */}
                       <td>
                         <div className="flex flex-col gap-0.5">
                           <Link
@@ -846,7 +811,12 @@ export function AdminOrdersPage() {
                               year: "numeric",
                             })}
                           </span>
-                          <div className="flex items-center gap-1 mt-0.5">
+                          <div className="flex items-center flex-wrap gap-1 mt-0.5">
+                            {hasTradeIn && (
+                              <span className="inline-flex items-center gap-0.5 text-[0.65rem] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                                <ArrowLeftRight size={10} /> Trade-In
+                              </span>
+                            )}
                             {isArchived && (
                               <span className="inline-flex items-center gap-0.5 text-[0.65rem] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
                                 <Archive size={10} /> Archived
@@ -878,20 +848,31 @@ export function AdminOrdersPage() {
                         </div>
                       </td>
 
-                      {/* 3. Items */}
+                      {/* 3. Items & Trade-In */}
                       <td>
-                        <div className="text-xs font-semibold text-slate-800 truncate max-w-[220px]">
+                        <div className="text-xs font-semibold text-slate-800 truncate max-w-[200px]">
                           {order.items?.map((i) => `${i.quantity}x ${i.productName}`).join(", ") ||
                             "Item snapshot"}
                         </div>
-                        <span className="text-[0.68rem] text-slate-400">
-                          {order.items?.length || 0} item{(order.items?.length || 0) === 1 ? "" : "s"}
-                        </span>
+                        {order.tradeIn ? (
+                          <div className="text-[0.68rem] text-amber-800 font-semibold mt-0.5 truncate max-w-[200px]">
+                            TI: {order.tradeIn.deviceBrand} {order.tradeIn.deviceModel} ({order.tradeIn.status})
+                          </div>
+                        ) : (
+                          <span className="text-[0.68rem] text-slate-400">
+                            {order.items?.length || 0} item{(order.items?.length || 0) === 1 ? "" : "s"}
+                          </span>
+                        )}
                       </td>
 
-                      {/* 4. Total & Payment */}
+                      {/* 4. Total, Balance & Payment */}
                       <td>
-                        <div className="font-extrabold text-slate-900">{formatGhs(order.total)}</div>
+                        <div className="font-extrabold text-slate-900">{formatGhs(financials.finalOrderAmount)}</div>
+                        {financials.outstandingBalance > 0 && financials.outstandingBalance !== financials.finalOrderAmount && (
+                          <div className="text-[0.68rem] font-bold text-amber-800">
+                            Bal: {formatGhs(financials.outstandingBalance)}
+                          </div>
+                        )}
                         <span
                           className={`admin-badge text-[0.68rem] mt-0.5 ${
                             order.paymentStatus === "Paid"
@@ -903,7 +884,7 @@ export function AdminOrdersPage() {
                         </span>
                       </td>
 
-                      {/* 5. Status & Fulfilment */}
+                      {/* 5. Status, Fulfilment & Rider */}
                       <td>
                         <div className="flex flex-col gap-1 items-start">
                           <span
@@ -922,7 +903,29 @@ export function AdminOrdersPage() {
                           <span className="text-[0.68rem] font-medium text-slate-500">
                             {order.customer.fulfilmentType === "delivery" ? "Delivery" : "Pickup"}
                           </span>
+                          {order.customer.fulfilmentType === "delivery" && order.rider?.name && (
+                            <span className="inline-flex items-center gap-1 text-[0.66rem] text-slate-700 font-semibold">
+                              <Truck size={10} className="text-[#c59f27]" /> {order.rider.name}
+                            </span>
+                          )}
                         </div>
+                      </td>
+
+                      {/* 6. Next Required Action */}
+                      <td>
+                        <span
+                          className={`inline-block text-[0.68rem] font-bold px-2 py-0.5 rounded-full ${
+                            nextAction.tone === "urgent"
+                              ? "bg-rose-100 text-rose-800"
+                              : nextAction.tone === "gold"
+                              ? "bg-amber-100 text-amber-900"
+                              : nextAction.tone === "success"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {nextAction.label}
+                        </span>
                       </td>
 
                       {/* 6. Actions Menu */}
@@ -1026,11 +1029,14 @@ export function AdminOrdersPage() {
         ) : (
           paginatedOrders.map((order) => {
             const isPending = order.status === "Pending";
-            const isCompleted = ["Delivered", "Completed"].includes(order.status);
+            const isCompleted = ["Delivered", "Collected"].includes(order.status);
             const isCancelled = order.status === "Cancelled";
             const isTest = isTestOrder(order);
             const isArchived = Boolean(order.archivedAt);
             const isSelected = selectedIds.has(order.id);
+            const financials = resolveOrderFinancials(order);
+            const nextAction = getOrderNextAction(order);
+            const hasTradeIn = Boolean(order.tradeIn || order.orderType === "trade_in");
 
             return (
               <div
@@ -1049,13 +1055,18 @@ export function AdminOrdersPage() {
                       aria-label={`Select order ${order.referenceNumber}`}
                     />
                     <div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center flex-wrap gap-1.5">
                         <Link
                           to={`/admin/orders/${order.id}`}
                           className="font-mono font-bold text-slate-900 text-sm hover:text-[#d4af37]"
                         >
                           {order.referenceNumber}
                         </Link>
+                        {hasTradeIn && (
+                          <span className="text-[0.65rem] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold inline-flex items-center gap-0.5">
+                            <ArrowLeftRight size={10} /> Trade-In
+                          </span>
+                        )}
                         {isArchived && (
                           <span className="text-[0.65rem] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold flex items-center gap-0.5">
                             <Archive size={10} /> Archived
@@ -1110,11 +1121,33 @@ export function AdminOrdersPage() {
                     {order.items?.map((i) => `${i.quantity}x ${i.productName}`).join(", ") ||
                       "Item snapshot"}
                   </div>
+                  {order.tradeIn && (
+                    <div className="mt-1 text-amber-800 font-semibold">
+                      Trade-In: {order.tradeIn.deviceBrand} {order.tradeIn.deviceModel} ({order.tradeIn.status})
+                    </div>
+                  )}
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[0.68rem] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                      Next: {nextAction.label}
+                    </span>
+                    {order.customer.fulfilmentType === "delivery" && order.rider?.name && (
+                      <span className="text-[0.68rem] font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <Truck size={11} /> {order.rider.name}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
                   <div>
-                    <div className="font-extrabold text-slate-900 text-base">{formatGhs(order.total)}</div>
+                    <div className="font-extrabold text-slate-900 text-base">
+                      {formatGhs(financials.finalOrderAmount)}
+                    </div>
+                    {financials.outstandingBalance > 0 && financials.outstandingBalance !== financials.finalOrderAmount && (
+                      <div className="text-[0.68rem] font-bold text-amber-800">
+                        Outstanding: {formatGhs(financials.outstandingBalance)}
+                      </div>
+                    )}
                     <span
                       className={`admin-badge text-[0.68rem] ${
                         order.paymentStatus === "Paid"

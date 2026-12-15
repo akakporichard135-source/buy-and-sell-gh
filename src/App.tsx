@@ -35,6 +35,7 @@ const GiftCardsPage = lazy(() => import("./pages/GiftCardsPage").then((module) =
 const ReferFriendPage = lazy(() => import("./pages/ReferFriendPage").then((module) => ({ default: module.ReferFriendPage })));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage").then((module) => ({ default: module.NotFoundPage })));
 const OrderSuccessPage = lazy(() => import("./pages/OrderSuccessPage").then((module) => ({ default: module.OrderSuccessPage })));
+const OrderTrackingPage = lazy(() => import("./pages/OrderTrackingPage").then((module) => ({ default: module.OrderTrackingPage })));
 const OthersPage = lazy(() => import("./pages/OthersPage").then((module) => ({ default: module.OthersPage })));
 const ProductDetailsPage = lazy(() => import("./pages/ProductDetailsPage").then((module) => ({ default: module.ProductDetailsPage })));
 const ProductFamilyPage = lazy(() => import("./pages/ProductFamilyPage").then((module) => ({ default: module.ProductFamilyPage })));
@@ -113,7 +114,7 @@ function PublicShell() {
   const location = useLocation();
   const mainRef = useRef<HTMLElement | null>(null);
   useSiteMotion(mainRef, location.pathname);
-  const isInstantCommerceRoute = /^\/(cart|bag|checkout|order-success)/i.test(location.pathname);
+  const isInstantCommerceRoute = /^\/(cart|bag|checkout|order-success|track-order)/i.test(location.pathname);
 
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
@@ -225,6 +226,8 @@ function PublicShell() {
           <Route path="/bag" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/order-success/:reference" element={<OrderSuccessPage />} />
+          <Route path="/track-order" element={<OrderTrackingPage />} />
+          <Route path="/track-order/:reference" element={<OrderTrackingPage />} />
           <Route path="/:categorySlug" element={<CategoryPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

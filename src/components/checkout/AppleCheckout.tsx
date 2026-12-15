@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
 import {
+  ArrowLeftRight,
   Banknote,
   ChevronLeft,
   Lock,
-  MessageCircle,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
@@ -18,6 +18,7 @@ import { formatGhs } from "../../utils/format";
 import { normalizeDisplayColorName } from "../../utils/productColors";
 import { resolveCartItemThumbnail } from "../../utils/cartThumbnail";
 import type { CartItem } from "../../types/product";
+import { CheckoutTradeInSection } from "./CheckoutTradeInSection";
 import "../../styles/apple-bag-checkout.css";
 
 const GHANA_REGIONS = [
@@ -73,6 +74,11 @@ export function AppleCheckout() {
     customer,
     updateCustomer,
     errors,
+    tradeIn,
+    tradeInErrors,
+    toggleTradeIn,
+    updateTradeIn,
+    toggleTradeInAccessory,
     placingOrder,
     orderError,
     placeOrder,
@@ -275,10 +281,19 @@ export function AppleCheckout() {
               </div>
             </section>
 
-            {/* Step 3: Ghanaian Payment Arrangement (Strictly separated from Fulfilment) */}
+            {/* Step 3: Physical Trade-In (Optional, Physical Inspection Required) */}
+            <CheckoutTradeInSection
+              tradeIn={tradeIn}
+              errors={tradeInErrors}
+              onToggleEnabled={toggleTradeIn}
+              onUpdateField={updateTradeIn}
+              onToggleAccessory={toggleTradeInAccessory}
+            />
+
+            {/* Step 4: Ghanaian Payment Arrangement (Strictly separated from Fulfilment) */}
             <section className="apple-checkout-step" data-testid="checkout-payment-step">
               <div className="apple-checkout-step-header">
-                <span className="apple-checkout-step-num">3.</span>
+                <span className="apple-checkout-step-num">4.</span>
                 <h3 className="apple-checkout-step-title">Ghanaian Payment Arrangement</h3>
               </div>
 
@@ -449,6 +464,31 @@ export function AppleCheckout() {
                   <span>Payment</span>
                   <span>{paymentArrangementLabel(customer.paymentPreference, customer.fulfilmentType)}</span>
                 </div>
+                {tradeIn.enabled && (
+                  <div
+                    className="apple-bag-summary-row"
+                    data-testid="sidebar-trade-in-summary"
+                    style={{
+                      background: "#fffbeb",
+                      border: "1px solid #fde68a",
+                      borderRadius: 10,
+                      padding: "10px 12px",
+                      flexDirection: "column",
+                      gap: 4,
+                      alignItems: "flex-start",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: "#92400e", fontSize: "0.84rem" }}>
+                      <ArrowLeftRight size={14} /> Physical Trade-In Attached
+                    </div>
+                    <div style={{ fontSize: "0.8rem", color: "#78350f", lineHeight: 1.4 }}>
+                      {[tradeIn.deviceBrand, tradeIn.deviceModel, tradeIn.deviceStorage].filter(Boolean).join(" ") || tradeIn.deviceCategory} ({tradeIn.declaredOverallCondition})
+                    </div>
+                    <div style={{ fontSize: "0.76rem", color: "#92400e", fontWeight: 600 }}>
+                      GH₵ 0 deducted today — credit applies only after physical inspection, acceptance &amp; handover.
+                    </div>
+                  </div>
+                )}
                 <div className="apple-bag-summary-row is-total">
                   <span>Total</span>
                   <span>{formatGhs(subtotal)}</span>
@@ -468,7 +508,7 @@ export function AppleCheckout() {
                 disabled={placingOrder}
                 onClick={() => void placeOrder()}
               >
-                <MessageCircle size={19} />
+                <ShieldCheck size={19} />
                 {placingOrder ? "Submitting Order Request..." : "Submit Order Request"}
               </button>
 
@@ -479,7 +519,7 @@ export function AppleCheckout() {
               </div>
 
               <p style={{ margin: 0, fontSize: "0.8rem", color: "#86868b", textAlign: "center", lineHeight: 1.4 }}>
-                Submitting creates an authentic order request in Buy &amp; Sell GH's system with a confirmed reference number.
+                You stay right here on Buy &amp; Sell GH — no automatic external redirects. You will receive your confirmed order reference and live order tracker immediately.
               </p>
 
               <ul className="apple-bag-assurances">

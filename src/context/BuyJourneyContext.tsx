@@ -2,10 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from "react-router-dom";
 import { isOthersProduct } from "../catalog/catalogueDiscovery";
 import { familyMatchesProduct, productBuyPath, type ProductFamilyKey } from "../catalog/productExperience";
-import { ORDER_SUCCESS_STORAGE_KEY, type FulfilmentType, type OrderCustomerDetails, type StoredOrderRequest } from "../types/order";
+import {
+  createDefaultTradeInDraft,
+  saveTrackedOrderCredential,
+  validateCheckoutTradeInDraft,
+  type TradeInValidationErrors,
+} from "../orders/orderWorkflow";
+import {
+  ORDER_SUCCESS_STORAGE_KEY,
+  type CheckoutTradeInDraft,
+  type FulfilmentType,
+  type OrderCustomerDetails,
+  type StoredOrderRequest,
+  type TradeInAccessory,
+} from "../types/order";
 import type { CartItem, Product, ProductVariant } from "../types/product";
 import { buildOrderRequestPayload, buildOrderSubmissionInput, generateSubmissionToken, submitOrderRequest } from "../utils/orders";
-import { orderRequestWhatsAppUrl } from "../utils/whatsapp";
 import { cartItemKey } from "./cartOperations";
 import { useCart } from "./CartContext";
 
@@ -29,6 +41,12 @@ type CustomerErrors = Partial<Record<CustomerField | "quantity", string>>;
 interface BuyJourneyValue {
   customer: CustomerDraft;
   errors: CustomerErrors;
+  tradeIn: CheckoutTradeInDraft;
+  tradeInErrors: TradeInValidationErrors;
+  toggleTradeIn: (enabled: boolean) => void;
+  updateTradeIn: <K extends keyof CheckoutTradeInDraft>(field: K, value: CheckoutTradeInDraft[K]) => void;
+  toggleTradeInAccessory: (accessory: TradeInAccessory) => void;
+  resetTradeIn: () => void;
   quantity: number;
   setQuantity: (quantity: number) => void;
   updateCustomer: <K extends CustomerField>(field: K, value: CustomerDraft[K]) => void;
@@ -44,6 +62,7 @@ interface BuyJourneyValue {
 }
 
 const DRAFT_KEY = "buyandsell-gh-customer-draft";
+const TRADE_IN_DRAFT_KEY = "buyandsell-gh-tradein-draft";
 const DEFAULT_GHANA_REGION = "Greater Accra";
 const initialCustomer: CustomerDraft = {
   fullName: "",
@@ -92,6 +111,23 @@ function readCustomerDraft(): CustomerDraft {
     };
   } catch {
     return initialCustomer;
+  }
+}
+
+function readTradeInDraft(): CheckoutTradeInDraft {
+  const base = createDefaultTradeInDraft();
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(TRADE_IN_DRAFT_KEY) || "null");
+    if (!stored || typeof stored !== "object") return base;
+    return {
+      ...base,
+      ...stored,
+      enabled: Boolean(stored.enabled),
+      declaredAccessories: Array.isArray(stored.declaredAccessories) ? stored.declaredAccessories : [],
+      customerDeclarationAccepted: Boolean(stored.customerDeclarationAccepted),
+    };
+  } catch {
+    return base;
   }
 }
 
@@ -168,6 +204,8 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
   const { items, effectiveItems, discountAmount, promotionResult, addItem, replaceItem, clearCart, dismissToast } = useCart();
   const [customer, setCustomer] = useState<CustomerDraft>(readCustomerDraft);
   const [errors, setErrors] = useState<CustomerErrors>({});
+  const [tradeIn, setTradeIn] = useState<CheckoutTradeInDraft>(readTradeInDraft);
+  const [tradeInErrors, setTradeInErrors] = useState<TradeInValidationErrors>({});
   const [quantity, setQuantity] = useState(1);
   const [bagOpen, setBagOpen] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
@@ -185,6 +223,14 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
       // The draft remains available in memory when session storage is unavailable.
     }
   }, [customer]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(TRADE_IN_DRAFT_KEY, JSON.stringify(tradeIn));
+    } catch {
+      // Trade-in draft remains in memory.
+    }
+  }, [tradeIn]);
 
   const editingItem = useMemo(() => items.find((item) => cartEditKey(item) === editingKey || cartItemKey(item) === editingKey) ?? null, [editingKey, items]);
 
@@ -207,11 +253,54 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
     setOrderError("");
   };
 
+  const toggleTradeIn = useCallback((enabled: boolean) => {
+    setTradeIn((current) => ({ ...current, enabled }));
+    if (!enabled) setTradeInErrors({});
+    setOrderError("");
+  }, []);
+
+  const updateTradeIn: BuyJourneyValue["updateTradeIn"] = (field, value) => {
+    setTradeIn((current) => ({ ...current, [field]: value }));
+    setTradeInErrors((current) => ({ ...current, [field]: undefined }));
+    setOrderError("");
+  };
+
+  const toggleTradeInAccessory = useCallback((accessory: TradeInAccessory) => {
+    setTradeIn((current) => {
+      const exists = current.declaredAccessories.includes(accessory);
+      const nextAccessories = exists
+        ? current.declaredAccessories.filter((item) => item !== accessory)
+        : [...current.declaredAccessories, accessory];
+      return { ...current, declaredAccessories: nextAccessories };
+    });
+  }, []);
+
+  const resetTradeIn = useCallback(() => {
+    setTradeIn(createDefaultTradeInDraft());
+    setTradeInErrors({});
+  }, []);
+
   const requireCustomer = (requestedQuantity: number) => {
     const nextErrors = validateCustomerDraft(customer, requestedQuantity);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length === 0) return true;
     const errorTarget = document.getElementById("checkout-customer-details") || document.getElementById("buy-customer-details");
+    errorTarget?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center",
+    });
+    return false;
+  };
+
+  const requireTradeIn = () => {
+    if (!tradeIn.enabled) {
+      setTradeInErrors({});
+      return true;
+    }
+    const nextErrors = validateCheckoutTradeInDraft(tradeIn);
+    setTradeInErrors(nextErrors);
+    if (Object.keys(nextErrors).length === 0) return true;
+    const errorTarget = document.getElementById("checkout-trade-in-section");
     errorTarget?.scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "center",
@@ -249,8 +338,14 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
 
   const placeOrder = async () => {
     if (submissionInFlight.current || items.length === 0) return;
-    if (!requireCustomer(1)) {
+    const customerValid = requireCustomer(1);
+    const tradeInValid = requireTradeIn();
+    if (!customerValid) {
       setOrderError("Please provide your contact and delivery details to submit your order request.");
+      return;
+    }
+    if (!tradeInValid) {
+      setOrderError("Please complete the required trade-in device details and inspection declaration.");
       return;
     }
     submissionInFlight.current = true;
@@ -258,27 +353,33 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
     setOrderError("");
     const details = customerDraftToOrderDetails(customer);
     const primaryPromo = promotionResult.appliedCampaigns[0] ?? null;
-    const promoSnapshot = primaryPromo ? {
-      id: primaryPromo.id,
-      title: primaryPromo.title,
-      type: primaryPromo.promotionType,
-      discount: discountAmount,
-      giftProductName: primaryPromo.giftProductName ?? undefined,
-      giftQuantity: promotionResult.freeGifts[0]?.quantity ?? undefined,
-    } : null;
+    const promoSnapshot = primaryPromo
+      ? {
+          id: primaryPromo.id,
+          title: primaryPromo.title,
+          type: primaryPromo.promotionType,
+          discount: discountAmount,
+          giftProductName: primaryPromo.giftProductName ?? undefined,
+          giftQuantity: promotionResult.freeGifts[0]?.quantity ?? undefined,
+        }
+      : null;
+
+    const activeTradeIn = tradeIn.enabled ? tradeIn : null;
 
     const preview = buildOrderRequestPayload(
       effectiveItems,
       details,
       undefined,
       discountAmount,
-      promoSnapshot
+      promoSnapshot,
+      activeTradeIn
     );
     const input = buildOrderSubmissionInput(
       effectiveItems,
       details,
       submissionToken.current,
-      primaryPromo?.id
+      primaryPromo?.id,
+      activeTradeIn
     );
     const result = await submitOrderRequest(preview, input);
     setPlacingOrder(false);
@@ -291,27 +392,55 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
     try {
       sessionStorage.setItem(ORDER_SUCCESS_STORAGE_KEY, JSON.stringify(order));
       sessionStorage.removeItem(DRAFT_KEY);
+      sessionStorage.removeItem(TRADE_IN_DRAFT_KEY);
     } catch {
       // Router state still carries the saved order confirmation.
     }
+    if (order.trackingToken) {
+      saveTrackedOrderCredential({
+        referenceNumber: order.referenceNumber,
+        trackingToken: order.trackingToken,
+        orderType: order.orderType ?? (order.tradeIn ? "trade_in" : "regular"),
+        total: order.total,
+        createdAt: order.createdAt,
+        itemSummary: order.items.map((item) => `${item.productName} ×${item.quantity}`).join(", "),
+      });
+    }
     clearCart();
     setCustomer(initialCustomer);
+    setTradeIn(createDefaultTradeInDraft());
+    setTradeInErrors({});
     setBagOpen(false);
     submissionToken.current = generateSubmissionToken();
+    // Customer stays cleanly on Buy & Sell GH — NO automatic WhatsApp popup or redirect!
     navigate(`/order-success/${order.referenceNumber}`, { replace: true, state: { order } });
-    try {
-      window.open(orderRequestWhatsAppUrl(order), "_blank", "noopener,noreferrer");
-    } catch {
-      // Fallback link is prominently featured on the order confirmation page
-    }
   };
 
   return (
-    <BuyJourneyContext.Provider value={{
-      customer, errors, quantity, setQuantity, updateCustomer,
-      bagOpen, openBag, closeBag,
-      editingItem, beginEdit, addConfiguredItem, placingOrder, orderError, placeOrder,
-    }}>
+    <BuyJourneyContext.Provider
+      value={{
+        customer,
+        errors,
+        tradeIn,
+        tradeInErrors,
+        toggleTradeIn,
+        updateTradeIn,
+        toggleTradeInAccessory,
+        resetTradeIn,
+        quantity,
+        setQuantity,
+        updateCustomer,
+        bagOpen,
+        openBag,
+        closeBag,
+        editingItem,
+        beginEdit,
+        addConfiguredItem,
+        placingOrder,
+        orderError,
+        placeOrder,
+      }}
+    >
       {children}
     </BuyJourneyContext.Provider>
   );
