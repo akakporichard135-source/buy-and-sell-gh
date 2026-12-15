@@ -1657,6 +1657,158 @@ export async function testImageBackgroundMatching(projectRoot, bundle, outdir) {
       }
     }
 
+    // =========================================================================
+    // 16. Learn More Admin Visual Image Management Workspace & Slot Accuracy
+    // =========================================================================
+    {
+      const lmMedia = await bundle(
+        path.join(projectRoot, "src/cms/learnMoreMedia.ts"),
+        path.join(outdir, "learnMoreMedia-workspace.mjs")
+      );
+      const lmRepo = await bundle(
+        path.join(projectRoot, "src/cms/learnMoreRepository.ts"),
+        path.join(outdir, "learnMoreRepository-workspace.mjs"),
+        "browser"
+      );
+
+      const eligiblePages = lmRepo.getEligibleLearnMoreProducts(productCatalog.seedCatalog, []);
+      const richSlugs = ["iphone-18-pro", "macbook-air", "ipad-air", "apple-watch-series-12", "gifts-they-will-love"];
+
+      for (const slug of richSlugs) {
+        const page = eligiblePages.find((p) => p.story.slug === slug);
+        assert.ok(page, `Eligible Learn More page exists for ${slug}`);
+        const slots = lmMedia.extractAllLearnMoreImages(page, page);
+        assert.ok(
+          slots.length >= 6,
+          `${slug} exposes full visual image overview slots (found ${slots.length})`
+        );
+
+        // Every extracted slot has valid type, source classification, sectionNavKey, and non-empty title
+        for (const s of slots) {
+          assert.ok(s.id && s.sectionTitle && s.roleLabel, `${slug} slot ${s.id} has metadata`);
+          assert.ok(s.imageType && s.imageTypeLabel, `${slug} slot ${s.id} has imageType classification`);
+          assert.ok(
+            ["builtin", "custom-upload", "override"].includes(s.assetSource),
+            `${slug} slot ${s.id} has valid assetSource (${s.assetSource})`
+          );
+          assert.ok(s.sectionNavKey, `${slug} slot ${s.id} maps to a sectionNavKey`);
+        }
+
+        // Section navigator lists ONLY actual page sections and matches image counts
+        const navItems = lmMedia.extractLearnMoreSectionNav(page, slots);
+        assert.ok(navItems.length >= 3, `${slug} Section Navigator lists actual page blocks`);
+        assert.equal(navItems[0].navKey, "hero", `${slug} Section Navigator starts with Hero Stage`);
+        const navTotal = navItems.reduce((acc, item) => acc + item.imageCount, 0);
+        assert.equal(
+          navTotal,
+          slots.length,
+          `${slug} Section Navigator image counts sum to exact slot total (${navTotal} === ${slots.length})`
+        );
+      }
+
+      // Multi-size devices (MacBook Air & iPad Air) extract sizeImages slots accurately
+      const mbaPage = eligiblePages.find((p) => p.story.slug === "macbook-air");
+      const mbaSlots = lmMedia.extractAllLearnMoreImages(mbaPage, mbaPage);
+      assert.ok(
+        mbaSlots.some((s) => s.target.field === "finishSizeImage"),
+        "MacBook Air extracts finishSizeImage slots for 13-inch / 15-inch views"
+      );
+
+      // Slot-isolated mutations: replacing, alt text, fit/position, presentation, and restore original
+      const proPage = eligiblePages.find((p) => p.story.slug === "iphone-18-pro");
+      const proSlots = lmMedia.extractAllLearnMoreImages(proPage, proPage);
+      const chapterSlot = proSlots.find((s) => s.imageType === "chapter");
+      const otherChapterSlot = proSlots.find(
+        (s) => s.imageType === "chapter" && s.id !== chapterSlot?.id
+      );
+      assert.ok(chapterSlot && otherChapterSlot, "iPhone 18 Pro has multiple chapter image slots");
+
+      const originalChapterUrl = chapterSlot.url;
+      const originalSiblingUrl = otherChapterSlot.url;
+      const customUploadUrl =
+        "https://kgbcytxhyqalzawkdghn.supabase.co/storage/v1/object/public/product-images/learn-more/custom-chapter-test.png";
+
+      let updated = lmMedia.replaceLearnMoreMedia(proPage, chapterSlot.target, customUploadUrl);
+      updated = lmMedia.setLearnMoreTargetAlt(updated, chapterSlot.target, "Custom edited chapter alt");
+      updated = lmMedia.setLearnMoreTargetFitAndPosition(updated, chapterSlot.target, {
+        fit: "cover",
+        position: "center top",
+      });
+      updated = lmMedia.setLearnMoreTargetPresentation(updated, chapterSlot.target, {
+        desktopScale: 112,
+        backgroundMode: "transparent",
+      });
+
+      const updatedSlots = lmMedia.extractAllLearnMoreImages(updated, proPage);
+      const updatedChapter = updatedSlots.find((s) => s.id === chapterSlot.id);
+      const untouchedSibling = updatedSlots.find((s) => s.id === otherChapterSlot.id);
+
+      assert.equal(updatedChapter?.url, customUploadUrl, "Targeted chapter slot updates URL cleanly");
+      assert.equal(updatedChapter?.assetSource, "custom-upload", "Supabase upload classified as custom-upload");
+      assert.equal(updatedChapter?.alt, "Custom edited chapter alt", "Targeted slot updates alt text");
+      assert.equal(updatedChapter?.fit, "cover", "Targeted slot updates image fit");
+      assert.equal(updatedChapter?.position, "center top", "Targeted slot updates focal position");
+      assert.equal(updatedChapter?.presentation?.desktopScale, 112, "Targeted slot updates scale");
+      assert.equal(updatedChapter?.presentation?.backgroundMode, "transparent", "Targeted slot updates background");
+      assert.equal(
+        untouchedSibling?.url,
+        originalSiblingUrl,
+        "Sibling chapter image slot remains 100% untouched"
+      );
+
+      // Non-destructive Restore Original returns bundled asset cleanly
+      const restored = lmMedia.restoreLearnMoreTargetOriginalImage(updated, chapterSlot.target, proPage);
+      assert.equal(restored.source, "bundled-default");
+      assert.equal(restored.restoredUrl, originalChapterUrl);
+      const postRestoreSlots = lmMedia.extractAllLearnMoreImages(restored.next, proPage);
+      const postRestoreChapter = postRestoreSlots.find((s) => s.id === chapterSlot.id);
+      assert.equal(postRestoreChapter?.url, originalChapterUrl, "Original built-in image restored accurately");
+      assert.equal(postRestoreChapter?.assetSource, "builtin", "Restored built-in asset returns to builtin source");
+
+      // Cutout-original restoration takes priority when a derived cutout is active
+      const withCutout = lmMedia.setLearnMoreTargetPresentation(updated, chapterSlot.target, {
+        originalImageUrl: customUploadUrl,
+        processedImageUrl: "local-media://cutout-test-123",
+        backdropBlend: "cutout",
+        desktopScale: 112,
+      });
+      const restoredCutout = lmMedia.restoreLearnMoreTargetOriginalImage(withCutout, chapterSlot.target, proPage);
+      assert.equal(restoredCutout.source, "cutout-original");
+      assert.equal(restoredCutout.restoredUrl, customUploadUrl, "Cutout restores original upload before bundled default");
+      assert.equal(
+        lmMedia.getLearnMoreTargetPresentation(restoredCutout.next, chapterSlot.target)?.processedImageUrl,
+        undefined,
+        "Derived cutout metadata cleared on restore while preserving scale"
+      );
+      assert.equal(
+        lmMedia.getLearnMoreTargetPresentation(restoredCutout.next, chapterSlot.target)?.desktopScale,
+        112,
+        "Scale setting preserved after restoring original upload"
+      );
+
+      // Source wiring checks for new visual workspace components
+      const adminLearnMoreSrc = await readFile(
+        path.join(projectRoot, "src/pages/admin/AdminLearnMorePages.tsx"),
+        "utf8"
+      );
+      const imagePanelsSrc = await readFile(
+        path.join(projectRoot, "src/components/admin/AdminLearnMoreImagePanels.tsx"),
+        "utf8"
+      );
+      const workspacePartsSrc = await readFile(
+        path.join(projectRoot, "src/components/admin/LearnMoreImageWorkspaceParts.tsx"),
+        "utf8"
+      );
+      assert.ok(adminLearnMoreSrc.includes("LearnMoreSectionNavigator"), "AdminLearnMorePages mounts Section Navigator");
+      assert.ok(adminLearnMoreSrc.includes("extractLearnMoreSectionNav"), "AdminLearnMorePages builds dynamic section map");
+      assert.ok(imagePanelsSrc.includes("LearnMoreImageEditorDrawer"), "LearnMoreAllImagesPanel opens Click-to-Edit Drawer");
+      assert.ok(imagePanelsSrc.includes("image-overview-search"), "Overview includes search input");
+      assert.ok(imagePanelsSrc.includes("source-filter-overrides"), "Overview includes Custom Overrides filter");
+      assert.ok(imagePanelsSrc.includes("source-filter-builtin"), "Overview includes Built-In Media filter");
+      assert.ok(workspacePartsSrc.includes("AdminImagePresentationControls"), "Drawer reuses existing AdminImagePresentationControls");
+      assert.ok(workspacePartsSrc.includes("restoreLearnMoreTargetOriginalImage"), "Drawer supports Restore Original Image");
+    }
+
     // Non-regression: iPhone Duo homepage cinematic video remains intact
     const homeDefaultsSrc = await readFile(path.join(projectRoot, "src/cms/defaultCmsData.ts"), "utf8");
     assert.ok(

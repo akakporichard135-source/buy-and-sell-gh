@@ -1,15 +1,21 @@
 import {
-  AlertCircle,
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Edit3,
   Eye,
   EyeOff,
+  FolderTree,
+  Grid,
   Image as ImageIcon,
   Layers,
+  Search,
+  SlidersHorizontal,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { SUPPORTED_IMAGE_ACCEPT } from "../../cms/homepageBuilderUtils";
@@ -21,6 +27,7 @@ import {
   getLearnMoreTargetSectionBackground,
   validateLearnMoreMediaUrl,
   type LearnMoreImageSlot,
+  type LearnMoreImageType,
   type LearnMoreMediaTarget,
 } from "../../cms/learnMoreMedia";
 import type { LearnMoreContent } from "../../cms/learnMoreRepository";
@@ -28,6 +35,14 @@ import type { ImagePresentationConfig } from "../../cms/types";
 import type { EditorialTone } from "../../catalog/editorialStories";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 import { learnMoreMediaSlotKey } from "./AdminLearnMoreInteractiveInspectors";
+import {
+  getLearnMoreAssetSourceMeta,
+  LearnMoreImageEditorDrawer,
+  LearnMoreSectionNavigator,
+  LearnMoreSurfaceThumb,
+} from "./LearnMoreImageWorkspaceParts";
+
+export { LearnMoreImageEditorDrawer, LearnMoreSectionNavigator };
 
 const FOCAL_POSITIONS = [
   { value: "top left", label: "Top Left" },
@@ -103,8 +118,16 @@ function PreviewImg({
   );
 }
 
+type ImageSourceFilter = "all" | "overrides" | "builtin";
+
 interface AllImagesPanelProps {
   content: LearnMoreContent;
+  bundledContent?: LearnMoreContent | null;
+  slots?: LearnMoreImageSlot[];
+  hasUnsavedChanges?: boolean;
+  isSaving?: boolean;
+  onSaveDraft?: () => void;
+  onChangeContent?: (next: LearnMoreContent) => void;
   onUploadFile: (
     e: React.ChangeEvent<HTMLInputElement>,
     target: LearnMoreMediaTarget
@@ -112,340 +135,533 @@ interface AllImagesPanelProps {
   onOpenMediaLibrary: (target: LearnMoreMediaTarget) => void;
   onApplyUrl: (url: string, target: LearnMoreMediaTarget) => void;
   onJumpToSection: (outlineKey: string) => void;
+  onUploadProcessedImage?: (file: File, label: string) => Promise<string>;
+  uploadedAnalysisBySlot?: Record<string, { url?: string; analysis: BackdropAnalysis }>;
+  activeSectionFilter?: string | null;
+  sectionFilterLabel?: string | null;
+  onClearSectionFilter?: () => void;
+  selectedSlotId?: string | null;
+  onSelectSlotId?: (slotId: string | null) => void;
 }
 
 export function LearnMoreAllImagesPanel({
   content,
+  bundledContent,
+  slots: passedSlots,
+  hasUnsavedChanges = false,
+  isSaving = false,
+  onSaveDraft,
+  onChangeContent,
   onUploadFile,
   onOpenMediaLibrary,
   onApplyUrl,
   onJumpToSection,
+  onUploadProcessedImage,
+  uploadedAnalysisBySlot = {},
+  activeSectionFilter = null,
+  sectionFilterLabel = null,
+  onClearSectionFilter,
+  selectedSlotId: controlledSlotId,
+  onSelectSlotId,
 }: AllImagesPanelProps) {
-  const slots = useMemo(() => extractAllLearnMoreImages(content), [content]);
-  const [groupFilter, setGroupFilter] = useState<string>("all");
-  const [editingUrlId, setEditingUrlId] = useState<string | null>(null);
-  const [draftUrl, setDraftUrl] = useState<string>("");
-  const [urlError, setUrlError] = useState<string>("");
+  const slots = useMemo(
+    () => passedSlots ?? extractAllLearnMoreImages(content, bundledContent),
+    [passedSlots, content, bundledContent]
+  );
 
-  const groups = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const s of slots) {
-      counts.set(s.sectionGroup, (counts.get(s.sectionGroup) || 0) + 1);
-    }
-    return Array.from(counts.entries());
-  }, [slots]);
-
-  const filteredSlots = useMemo(() => {
-    if (groupFilter === "all") return slots;
-    return slots.filter((s) => s.sectionGroup === groupFilter);
-  }, [slots, groupFilter]);
-
-  const startUrlEdit = (slot: LearnMoreImageSlot) => {
-    setEditingUrlId(slot.id);
-    setDraftUrl(slot.url || "");
-    setUrlError("");
+  const [internalSlotId, setInternalSlotId] = useState<string | null>(null);
+  const activeSlotId = controlledSlotId !== undefined ? controlledSlotId : internalSlotId;
+  const setActiveSlotId = (id: string | null) => {
+    if (onSelectSlotId) onSelectSlotId(id);
+    else setInternalSlotId(id);
   };
 
-  const commitUrlEdit = (slot: LearnMoreImageSlot) => {
-    const check = validateLearnMoreMediaUrl(draftUrl);
-    if (!check.valid) {
-      setUrlError(check.reason || "Invalid URL.");
-      return;
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<ImageSourceFilter>("all");
+  const [typeFilter, setTypeFilter] = useState<LearnMoreImageType | "all">("all");
+  const [layoutMode, setLayoutMode] = useState<"grid" | "grouped">("grid");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  // Reset per-page filters when switching to a different Learn More page
+  useEffect(() => {
+    setSearchQuery("");
+    setSourceFilter("all");
+    setTypeFilter("all");
+    setCollapsedGroups({});
+  }, [content.story.slug]);
+
+  // Dynamic image types strictly derived from actual media in the selected page
+  const availableTypes = useMemo(() => {
+    const map = new Map<LearnMoreImageType, { label: string; count: number }>();
+    for (const s of slots) {
+      if (activeSectionFilter && s.sectionNavKey !== activeSectionFilter) continue;
+      const existing = map.get(s.imageType);
+      if (existing) existing.count += 1;
+      else map.set(s.imageType, { label: s.imageTypeLabel, count: 1 });
     }
-    onApplyUrl(draftUrl.trim(), slot.target);
-    setEditingUrlId(null);
-    setUrlError("");
+    return Array.from(map.entries());
+  }, [slots, activeSectionFilter]);
+
+  // Reset type filter if it no longer exists under the active section filter
+  useEffect(() => {
+    if (typeFilter !== "all" && !availableTypes.some(([t]) => t === typeFilter)) {
+      setTypeFilter("all");
+    }
+  }, [availableTypes, typeFilter]);
+
+  const sourceCounts = useMemo(() => {
+    let overrides = 0;
+    let builtin = 0;
+    for (const s of slots) {
+      if (activeSectionFilter && s.sectionNavKey !== activeSectionFilter) continue;
+      if (s.assetSource === "builtin") builtin += 1;
+      else overrides += 1;
+    }
+    return { all: overrides + builtin, overrides, builtin };
+  }, [slots, activeSectionFilter]);
+
+  const filteredSlots = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return slots.filter((s) => {
+      if (activeSectionFilter && s.sectionNavKey !== activeSectionFilter) return false;
+      if (sourceFilter === "overrides" && s.assetSource === "builtin") return false;
+      if (sourceFilter === "builtin" && s.assetSource !== "builtin") return false;
+      if (typeFilter !== "all" && s.imageType !== typeFilter) return false;
+      if (!q) return true;
+      const fileName = (s.url.split("/").pop()?.split("?")[0] || "").toLowerCase();
+      return (
+        s.sectionTitle.toLowerCase().includes(q) ||
+        s.roleLabel.toLowerCase().includes(q) ||
+        s.sectionGroup.toLowerCase().includes(q) ||
+        s.imageTypeLabel.toLowerCase().includes(q) ||
+        s.alt.toLowerCase().includes(q) ||
+        fileName.includes(q)
+      );
+    });
+  }, [slots, activeSectionFilter, sourceFilter, typeFilter, searchQuery]);
+
+  const groupedSlots = useMemo(() => {
+    const groups = new Map<string, LearnMoreImageSlot[]>();
+    for (const slot of filteredSlots) {
+      const list = groups.get(slot.sectionGroup);
+      if (list) list.push(slot);
+      else groups.set(slot.sectionGroup, [slot]);
+    }
+    return Array.from(groups.entries());
+  }, [filteredSlots]);
+
+  // Resolve currently open drawer slot (falls back cleanly if filtered out)
+  const selectedSlot = useMemo(
+    () => (activeSlotId ? slots.find((s) => s.id === activeSlotId) || null : null),
+    [activeSlotId, slots]
+  );
+
+  const selectedSlotNavIndex = useMemo(() => {
+    if (!selectedSlot) return -1;
+    const inFiltered = filteredSlots.findIndex((s) => s.id === selectedSlot.id);
+    if (inFiltered >= 0) return inFiltered;
+    return slots.findIndex((s) => s.id === selectedSlot.id);
+  }, [selectedSlot, filteredSlots, slots]);
+
+  const navigationPool = useMemo(() => {
+    if (!selectedSlot) return filteredSlots;
+    return filteredSlots.some((s) => s.id === selectedSlot.id) ? filteredSlots : slots;
+  }, [selectedSlot, filteredSlots, slots]);
+
+  const handleNavigateDrawerSlot = (direction: "prev" | "next") => {
+    if (selectedSlotNavIndex < 0) return;
+    const nextIdx =
+      direction === "prev" ? selectedSlotNavIndex - 1 : selectedSlotNavIndex + 1;
+    const targetSlot = navigationPool[nextIdx];
+    if (targetSlot) setActiveSlotId(targetSlot.id);
+  };
+
+  const hasAnyActiveFilter =
+    Boolean(searchQuery.trim()) ||
+    sourceFilter !== "all" ||
+    typeFilter !== "all" ||
+    Boolean(activeSectionFilter);
+
+  const resetAllFilters = () => {
+    setSearchQuery("");
+    setSourceFilter("all");
+    setTypeFilter("all");
+    onClearSectionFilter?.();
+  };
+
+  const renderSlotCard = (slot: LearnMoreImageSlot) => {
+    const sourceMeta = getLearnMoreAssetSourceMeta(slot);
+    const isSelected = activeSlotId === slot.id;
+    const shortFile = slot.url.startsWith("local-media://")
+      ? "Staged locally (uploads on Publish)"
+      : slot.url.split("/").pop()?.split("?")[0] || "No image assigned";
+
+    return (
+      <article
+        key={slot.id}
+        data-testid={`all-images-card-${slot.id}`}
+        className={`vlearn-imgcard ${isSelected ? "is-selected" : ""} ${
+          !slot.enabled ? "is-hidden-slot" : ""
+        }`}
+        onClick={() => setActiveSlotId(slot.id)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setActiveSlotId(slot.id);
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-pressed={isSelected}
+        aria-label={`Edit image ${slot.sectionTitle} (${slot.roleLabel})`}
+      >
+        <div className="vlearn-imgcard-stage">
+          <LearnMoreSurfaceThumb
+            src={slot.url}
+            alt={slot.alt}
+            fit={slot.fit || "contain"}
+            position={slot.position || "center"}
+            sectionBackground={slot.sectionBackground || "#f5f5f7"}
+            presentation={slot.presentation}
+          />
+          <div className="vlearn-imgcard-badges">
+            <span className="vlearn-img-pill is-type-overlay">{slot.imageTypeLabel}</span>
+            <span className={`vlearn-img-pill is-source-${sourceMeta.tone}`}>
+              {sourceMeta.label}
+            </span>
+          </div>
+          {isSelected && (
+            <div className="vlearn-imgcard-editing-ribbon">
+              <SlidersHorizontal size={11} /> Editing
+            </div>
+          )}
+        </div>
+
+        <div className="vlearn-imgcard-body">
+          <div className="vlearn-imgcard-role">
+            <span>{slot.roleLabel}</span>
+            {!slot.enabled && <span className="vlearn-imgcard-hidden-badge">Hidden</span>}
+          </div>
+          <h4 className="vlearn-imgcard-title" title={slot.sectionTitle}>
+            {slot.sectionTitle}
+          </h4>
+          <div className="vlearn-imgcard-section-row">
+            <span className="vlearn-imgcard-section-pill">{slot.sectionGroup}</span>
+            {slot.mobileUrl && (
+              <span className="vlearn-imgcard-mobile-pill">✓ Mobile</span>
+            )}
+          </div>
+          <div className="vlearn-imgcard-filename" title={slot.url || slot.alt}>
+            {shortFile}
+          </div>
+
+          <div
+            className="vlearn-imgcard-actions"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className={`vlearn-btn vlearn-btn-sm ${
+                isSelected ? "vlearn-btn-gold" : "vlearn-btn-primary"
+              }`}
+              data-testid={`all-images-edit-${slot.id}`}
+              onClick={() => setActiveSlotId(slot.id)}
+            >
+              <SlidersHorizontal size={12} /> {isSelected ? "Editing" : "Edit Image"}
+            </button>
+            <button
+              type="button"
+              className="vlearn-btn vlearn-btn-sm"
+              data-testid={`all-images-library-${slot.id}`}
+              onClick={() => {
+                setActiveSlotId(slot.id);
+                onOpenMediaLibrary(slot.target);
+              }}
+              title="Choose replacement from Built-In Media Library"
+            >
+              <ImageIcon size={12} /> Library
+            </button>
+            <button
+              type="button"
+              className="vlearn-btn vlearn-btn-sm"
+              data-testid={`all-images-section-${slot.id}`}
+              onClick={() => onJumpToSection(slot.outlineKey)}
+              title="Jump to full section form"
+            >
+              <Edit3 size={12} /> Section
+            </button>
+          </div>
+        </div>
+      </article>
+    );
   };
 
   return (
-    <div className="vlearn-inspector-cards" data-testid="learn-more-all-images-panel">
-      <div className="vlearn-editor-card">
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            marginBottom: 14,
-          }}
-        >
-          <div>
-            <h3 className="vlearn-card-section-heading" style={{ margin: 0 }}>
-              All Images on {content.story.name} ({slots.length})
-            </h3>
-            <p style={{ margin: "4px 0 0", fontSize: 12, color: "#6e6e73" }}>
-              Every image displayed on this public Learn More page — grouped by exact section and
-              role. Replace any image via Upload, Media Library, or direct URL, then Save Draft or
-              Publish Live.
-            </p>
+    <div
+      className={`vlearn-imgworkspace ${selectedSlot ? "has-drawer-open" : ""}`}
+      data-testid="learn-more-all-images-panel"
+    >
+      <div className="vlearn-imgworkspace-main">
+        {/* Top Overview Card Header & Search/Filter Toolbar */}
+        <div className="vlearn-imgoverview-toolbar">
+          <div className="vlearn-imgoverview-head">
+            <div>
+              <h3 className="vlearn-imgoverview-title">
+                Visual Image Overview — {content.story.name}
+              </h3>
+              <p className="vlearn-imgoverview-sub">
+                Showing <strong>{filteredSlots.length}</strong> of{" "}
+                <strong>{slots.length}</strong> editable image
+                {slots.length === 1 ? "" : "s"}. Click any thumbnail to open its live editor
+                panel without losing your place.
+              </p>
+            </div>
+
+            <div className="vlearn-imgoverview-head-right">
+              {hasUnsavedChanges ? (
+                <span className="vlearn-img-pill is-unsaved">● Unsaved Changes</span>
+              ) : (
+                <span className="vlearn-img-pill is-saved">
+                  <Check size={10} /> All Saved
+                </span>
+              )}
+              <div
+                className="vlearn-mode-group"
+                role="group"
+                aria-label="Image overview layout"
+              >
+                <button
+                  type="button"
+                  className={`vlearn-device-btn ${layoutMode === "grid" ? "is-active" : ""}`}
+                  onClick={() => setLayoutMode("grid")}
+                  data-testid="overview-layout-grid"
+                  title="Show all images in one flat grid"
+                >
+                  <Grid size={13} /> Grid
+                </button>
+                <button
+                  type="button"
+                  className={`vlearn-device-btn ${layoutMode === "grouped" ? "is-active" : ""}`}
+                  onClick={() => setLayoutMode("grouped")}
+                  data-testid="overview-layout-grouped"
+                  title="Group images by collapsible page sections"
+                >
+                  <FolderTree size={13} /> By Section
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            <button
-              type="button"
-              className={`vlearn-cat-chip ${groupFilter === "all" ? "is-active" : ""}`}
-              onClick={() => setGroupFilter("all")}
+          {/* Search & Source Filter Row */}
+          <div className="vlearn-imgoverview-controls">
+            <div className="vlearn-search-box vlearn-imgoverview-search">
+              <Search size={14} className="vlearn-search-icon" />
+              <input
+                type="search"
+                className="vlearn-search-input"
+                data-testid="image-overview-search"
+                placeholder="Search by image name, section, chapter, or alt text..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search images on this page"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="vlearn-imgoverview-search-clear"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear search"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <div
+              className="vlearn-imgoverview-source-pills"
+              role="group"
+              aria-label="Filter by media source"
             >
-              <span>All</span>
-              <span className="vlearn-cat-count">{slots.length}</span>
-            </button>
-            {groups.map(([group, count]) => (
               <button
-                key={group}
                 type="button"
-                className={`vlearn-cat-chip ${groupFilter === group ? "is-active" : ""}`}
-                onClick={() => setGroupFilter(group)}
+                data-testid="source-filter-all"
+                className={`vlearn-cat-chip ${sourceFilter === "all" ? "is-active" : ""}`}
+                onClick={() => setSourceFilter("all")}
               >
-                <span>{group}</span>
-                <span className="vlearn-cat-count">{count}</span>
+                <span>All Images</span>
+                <span className="vlearn-cat-count">{sourceCounts.all}</span>
               </button>
-            ))}
+              <button
+                type="button"
+                data-testid="source-filter-overrides"
+                className={`vlearn-cat-chip ${sourceFilter === "overrides" ? "is-active" : ""}`}
+                onClick={() => setSourceFilter("overrides")}
+              >
+                <span>Custom Overrides</span>
+                <span className="vlearn-cat-count">{sourceCounts.overrides}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="source-filter-builtin"
+                className={`vlearn-cat-chip ${sourceFilter === "builtin" ? "is-active" : ""}`}
+                onClick={() => setSourceFilter("builtin")}
+              >
+                <span>Built-In Media</span>
+                <span className="vlearn-cat-count">{sourceCounts.builtin}</span>
+              </button>
+            </div>
           </div>
+
+          {/* Dynamic Image Type Chips (ONLY categories present on the selected page) */}
+          {(availableTypes.length > 1 || activeSectionFilter) && (
+            <div className="vlearn-imgoverview-type-row">
+              {activeSectionFilter && (
+                <button
+                  type="button"
+                  className="vlearn-imgoverview-active-sec-pill"
+                  data-testid="clear-section-filter-pill"
+                  onClick={() => onClearSectionFilter?.()}
+                >
+                  <span>Section: {sectionFilterLabel || activeSectionFilter}</span>
+                  <X size={12} />
+                </button>
+              )}
+
+              {availableTypes.length > 1 && (
+                <div
+                  className="vlearn-imgoverview-type-chips"
+                  role="group"
+                  aria-label="Filter by image type"
+                >
+                  <button
+                    type="button"
+                    data-testid="type-filter-all"
+                    className={`vlearn-cat-chip ${typeFilter === "all" ? "is-active" : ""}`}
+                    onClick={() => setTypeFilter("all")}
+                  >
+                    <span>All Types</span>
+                    <span className="vlearn-cat-count">{sourceCounts.all}</span>
+                  </button>
+                  {availableTypes.map(([typeKey, meta]) => (
+                    <button
+                      key={typeKey}
+                      type="button"
+                      data-testid={`type-filter-${typeKey}`}
+                      className={`vlearn-cat-chip ${typeFilter === typeKey ? "is-active" : ""}`}
+                      onClick={() => setTypeFilter(typeKey)}
+                    >
+                      <span>{meta.label}</span>
+                      <span className="vlearn-cat-count">{meta.count}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {hasAnyActiveFilter && (
+                <button
+                  type="button"
+                  className="vlearn-link-btn"
+                  style={{ fontSize: 11.5, marginLeft: "auto" }}
+                  onClick={resetAllFilters}
+                  data-testid="reset-image-filters-btn"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
+        {/* Visual Grid OR Collapsible Section Groups */}
         {filteredSlots.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "36px 16px", color: "#86868b" }}>
-            <ImageIcon size={28} style={{ opacity: 0.45, marginBottom: 8 }} />
-            <p style={{ margin: 0, fontSize: 13 }}>No images found in this filter.</p>
+          <div className="vlearn-imgoverview-empty" data-testid="image-overview-empty">
+            <ImageIcon size={30} style={{ opacity: 0.45 }} />
+            <h4>No matching images found</h4>
+            <p>
+              {sourceFilter === "overrides"
+                ? "This page currently uses built-in studio media across its sections. Click any image to upload a custom photo or choose an override."
+                : "Try clearing your search term or switching filters to inspect all page images."}
+            </p>
+            {hasAnyActiveFilter && (
+              <button
+                type="button"
+                className="vlearn-btn vlearn-btn-sm vlearn-btn-primary"
+                onClick={resetAllFilters}
+              >
+                Show All {slots.length} Images
+              </button>
+            )}
           </div>
-        ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
-              gap: 12,
-            }}
-          >
-            {filteredSlots.map((slot) => {
-              const isStaged = slot.url.startsWith("local-media://");
-              const isSupabase = slot.url.includes("/storage/v1/object/");
-              const isEditing = editingUrlId === slot.id;
-              const shortSource = isStaged
-                ? "Staged locally (uploads on Publish)"
-                : slot.url.split("/").pop()?.split("?")[0] || slot.url || "Empty";
-
+        ) : layoutMode === "grouped" ? (
+          <div className="vlearn-imgoverview-groups">
+            {groupedSlots.map(([groupName, groupSlots]) => {
+              const isCollapsed = Boolean(collapsedGroups[groupName]);
               return (
-                <div
-                  key={slot.id}
-                  data-testid={`all-images-card-${slot.id}`}
-                  style={{
-                    border: "1px solid #e5e7eb",
-                    borderRadius: 14,
-                    background: "#ffffff",
-                    overflow: "hidden",
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
+                <section
+                  key={groupName}
+                  className="vlearn-imgoverview-group"
+                  data-testid={`image-group-${groupName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
                 >
-                  <div
-                    style={{
-                      position: "relative",
-                      aspectRatio: "16 / 10",
-                      background: "#f8fafc",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: 10,
-                      borderBottom: "1px solid #f1f5f9",
-                    }}
+                  <button
+                    type="button"
+                    className="vlearn-imgoverview-group-head"
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [groupName]: !prev[groupName],
+                      }))
+                    }
+                    aria-expanded={!isCollapsed}
                   >
-                    <PreviewImg src={slot.url} alt={slot.alt} fit="contain" />
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: 8,
-                        left: 8,
-                        right: 8,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 6,
-                        pointerEvents: "none",
-                      }}
-                    >
-                      <span
-                        style={{
-                          padding: "3px 8px",
-                          borderRadius: 999,
-                          background: "rgba(15, 23, 42, 0.85)",
-                          color: "#fff",
-                          fontSize: 10,
-                          fontWeight: 700,
-                          letterSpacing: "0.03em",
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        {slot.sectionGroup}
-                      </span>
-                      <span
-                        style={{
-                          padding: "3px 8px",
-                          borderRadius: 999,
-                          background: isStaged
-                            ? "#fef3c7"
-                            : isSupabase
-                            ? "#dcfce7"
-                            : "#f1f5f9",
-                          color: isStaged ? "#92400e" : isSupabase ? "#166534" : "#334155",
-                          fontSize: 10,
-                          fontWeight: 700,
-                        }}
-                      >
-                        {isStaged ? "Staged" : isSupabase ? "Uploaded" : "Studio Asset"}
-                      </span>
+                    <span className="vlearn-imgoverview-group-title">
+                      {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                      <strong>{groupName}</strong>
+                      <span className="vlearn-secnav-count">{groupSlots.length}</span>
+                    </span>
+                    <span className="vlearn-imgoverview-group-hint">
+                      {isCollapsed ? "Expand" : "Collapse"}
+                    </span>
+                  </button>
+                  {!isCollapsed && (
+                    <div className="vlearn-imgoverview-grid">
+                      {groupSlots.map(renderSlotCard)}
                     </div>
-                  </div>
-
-                  <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8, flex: 1 }}>
-                    <div>
-                      <div
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: "#9a6f08",
-                          textTransform: "uppercase",
-                          letterSpacing: "0.04em",
-                        }}
-                      >
-                        {slot.roleLabel}
-                        {!slot.enabled ? " · Hidden Section" : ""}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 700,
-                          color: "#1d1d1f",
-                          marginTop: 2,
-                          lineHeight: 1.3,
-                        }}
-                      >
-                        {slot.sectionTitle}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 11,
-                          color: "#6e6e73",
-                          fontFamily: "monospace",
-                          marginTop: 3,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                        title={slot.url}
-                      >
-                        {shortSource}
-                      </div>
-                      {slot.mobileUrl && (
-                        <div style={{ fontSize: 10.5, color: "#047857", marginTop: 2, fontWeight: 600 }}>
-                          ✓ Custom mobile image set
-                        </div>
-                      )}
-                    </div>
-
-                    {isEditing && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        <input
-                          type="text"
-                          className="vlearn-input"
-                          value={draftUrl}
-                          placeholder="/products/... or https://..."
-                          onChange={(e) => {
-                            setDraftUrl(e.target.value);
-                            setUrlError("");
-                          }}
-                        />
-                        {urlError && (
-                          <div
-                            style={{
-                              fontSize: 11,
-                              color: "#be123c",
-                              display: "flex",
-                              alignItems: "flex-start",
-                              gap: 4,
-                            }}
-                          >
-                            <AlertCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-                            <span>{urlError}</span>
-                          </div>
-                        )}
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <button
-                            type="button"
-                            className="vlearn-btn vlearn-btn-sm vlearn-btn-primary"
-                            onClick={() => commitUrlEdit(slot)}
-                          >
-                            <CheckCircle2 size={12} /> Apply URL
-                          </button>
-                          <button
-                            type="button"
-                            className="vlearn-btn vlearn-btn-sm"
-                            onClick={() => {
-                              setEditingUrlId(null);
-                              setUrlError("");
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: 6,
-                        marginTop: "auto",
-                        paddingTop: 6,
-                        borderTop: "1px solid #f1f5f9",
-                      }}
-                    >
-                      <label
-                        className="vlearn-btn vlearn-btn-sm vlearn-btn-primary"
-                        style={{ cursor: "pointer" }}
-                        data-testid={`all-images-upload-${slot.id}`}
-                      >
-                        <Upload size={12} /> Replace
-                        <input
-                          type="file"
-                          accept={SUPPORTED_IMAGE_ACCEPT}
-                          style={{ display: "none" }}
-                          onChange={(e) => void onUploadFile(e, slot.target)}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="vlearn-btn vlearn-btn-sm"
-                        data-testid={`all-images-library-${slot.id}`}
-                        onClick={() => onOpenMediaLibrary(slot.target)}
-                      >
-                        <ImageIcon size={12} /> Library
-                      </button>
-                      <button
-                        type="button"
-                        className="vlearn-btn vlearn-btn-sm"
-                        onClick={() => startUrlEdit(slot)}
-                        title="Edit URL directly"
-                      >
-                        URL
-                      </button>
-                      <button
-                        type="button"
-                        className="vlearn-btn vlearn-btn-sm"
-                        onClick={() => onJumpToSection(slot.outlineKey)}
-                        title="Open full section inspector"
-                      >
-                        <Edit3 size={12} /> Edit
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                  )}
+                </section>
               );
             })}
           </div>
+        ) : (
+          <div className="vlearn-imgoverview-grid" data-testid="image-overview-grid">
+            {filteredSlots.map(renderSlotCard)}
+          </div>
         )}
       </div>
+
+      {/* Click-to-Edit Side Panel / Drawer */}
+      {selectedSlot && onChangeContent && (
+        <LearnMoreImageEditorDrawer
+          slot={selectedSlot}
+          slotPosition={{
+            index: Math.max(0, selectedSlotNavIndex),
+            total: Math.max(1, navigationPool.length),
+          }}
+          content={content}
+          bundledContent={bundledContent}
+          hasUnsavedChanges={hasUnsavedChanges}
+          isSaving={isSaving}
+          onClose={() => setActiveSlotId(null)}
+          onNavigateSlot={handleNavigateDrawerSlot}
+          onSaveDraft={() => onSaveDraft?.()}
+          onChangeContent={onChangeContent}
+          onUploadFile={onUploadFile}
+          onOpenMediaLibrary={onOpenMediaLibrary}
+          onApplyUrl={onApplyUrl}
+          onJumpToSection={onJumpToSection}
+          onUploadProcessedImage={onUploadProcessedImage}
+          uploadedAnalysisBySlot={uploadedAnalysisBySlot}
+        />
+      )}
     </div>
   );
 }

@@ -4,6 +4,8 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  ChevronDown,
+  ChevronRight,
   Columns,
   Copy,
   ExternalLink,
@@ -14,6 +16,7 @@ import {
   GripVertical,
   History,
   Image as ImageIcon,
+  Images,
   Layers,
   Layout,
   Laptop,
@@ -62,6 +65,7 @@ import {
 } from "../../cms/localMediaStore";
 import {
   extractAllLearnMoreImages,
+  extractLearnMoreSectionNav,
   getLearnMoreMediaSource,
   getLearnMoreTargetPresentation,
   getLearnMoreTargetSectionBackground,
@@ -72,6 +76,7 @@ import {
 } from "../../cms/learnMoreMedia";
 import {
   LearnMoreAllImagesPanel,
+  LearnMoreSectionNavigator,
   LearnMoreStorySlotInspector,
 } from "../../components/admin/AdminLearnMoreImagePanels";
 import {
@@ -742,6 +747,8 @@ export function AdminLearnMorePages() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [productSidebarOpen, setProductSidebarOpen] = useState<boolean>(true);
+  const [outlineSidebarOpen, setOutlineSidebarOpen] = useState<boolean>(false);
+  const [outlineExpandedGroups, setOutlineExpandedGroups] = useState<Record<string, boolean>>({});
 
   // Create Custom Learn More Page modal state
   const [showCreatePageModal, setShowCreatePageModal] = useState(false);
@@ -766,7 +773,17 @@ export function AdminLearnMorePages() {
   const allChoicesRef = useRef(allChoices);
   allChoicesRef.current = allChoices;
 
-  const [activeItemKey, setActiveItemKey] = useState<string>("hero"); // "hero", "video", or section ID
+  const [activeItemKey, setActiveItemKey] = useState<string>("all-images"); // "all-images", "hero", "video", or section ID
+  const [lastSectionKey, setLastSectionKey] = useState<string>("hero");
+  const [selectedImageSlotId, setSelectedImageSlotId] = useState<string | null>(null);
+  const [imageSectionFilter, setImageSectionFilter] = useState<string | null>(null);
+
+  const selectWorkspaceItem = (key: string) => {
+    setActiveItemKey(key);
+    if (key !== "all-images") {
+      setLastSectionKey(key);
+    }
+  };
   const [previewDevice, setPreviewDevice] = useState<"1440" | "1024" | "834" | "390" | "375">("1440");
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
@@ -863,12 +880,18 @@ export function AdminLearnMorePages() {
         if (prev && nextContent.sections.some((s) => s.id === prev)) {
           return prev;
         }
-        return nextContent.isEmptyPage ? (nextContent.sections[0]?.id || "hero") : "hero";
+        return nextContent.isEmptyPage
+          ? nextContent.sections[0]?.id || "hero"
+          : extractAllLearnMoreImages(nextContent, baseChoice).length > 0
+          ? "all-images"
+          : "hero";
       });
     };
 
     setStatusMsg(null);
     setLoadedSlug("");
+    setSelectedImageSlotId(null);
+    setImageSectionFilter(null);
     const cachedPub = getPublishedLearnMoreSync(selectedSlug);
     const initialClone = normalizeLearnMoreContent(
       mergeLearnMoreWithBundled(clone(cachedPub || baseChoice), selectedSlug),
@@ -876,7 +899,15 @@ export function AdminLearnMorePages() {
     );
     setWorkingContent(initialClone);
     setBaselineJson(JSON.stringify(initialClone));
-    setActiveItemKey(initialClone.isEmptyPage ? (initialClone.sections[0]?.id || "hero") : "hero");
+    const initialHasImages = extractAllLearnMoreImages(initialClone, baseChoice).length > 0;
+    setActiveItemKey(
+      initialClone.isEmptyPage
+        ? initialClone.sections[0]?.id || "hero"
+        : initialHasImages
+        ? "all-images"
+        : "hero"
+    );
+    setLastSectionKey("hero");
 
     async function loadData() {
       try {
@@ -985,7 +1016,7 @@ export function AdminLearnMorePages() {
 
   const handleSelectProduct = (slug: string) => {
     if (slug === selectedSlug) {
-      if (mobileStep === "products") setMobileStep("outline");
+      if (mobileStep === "products") setMobileStep("editor");
       return;
     }
     if (hasUnsavedChanges) {
@@ -998,7 +1029,7 @@ export function AdminLearnMorePages() {
     if (searchParams.get("slug")) {
       setSearchParams({ slug });
     }
-    if (mobileStep === "products") setMobileStep("outline");
+    if (mobileStep === "products") setMobileStep("editor");
   };
 
   const handleCreateCustomPage = async () => {
@@ -1536,10 +1567,25 @@ export function AdminLearnMorePages() {
   const activeSectionIndex = workingContent?.sections.findIndex((s) => s.id === activeItemKey) ?? -1;
   const activeSection = activeSectionIndex >= 0 ? workingContent?.sections[activeSectionIndex] : undefined;
 
-  const pageImageSlots = useMemo(
-    () => extractAllLearnMoreImages(workingContent),
-    [workingContent]
+  const activeBundledContent = useMemo(
+    () => allChoices.find((c) => c.story.slug === selectedSlug) || null,
+    [allChoices, selectedSlug]
   );
+
+  const pageImageSlots = useMemo(
+    () => extractAllLearnMoreImages(workingContent, activeBundledContent),
+    [workingContent, activeBundledContent]
+  );
+
+  const sectionNavItems = useMemo(
+    () => extractLearnMoreSectionNav(workingContent, pageImageSlots),
+    [workingContent, pageImageSlots]
+  );
+
+  const activeSectionFilterLabel = useMemo(() => {
+    if (!imageSectionFilter) return null;
+    return sectionNavItems.find((item) => item.navKey === imageSectionFilter)?.label || imageSectionFilter;
+  }, [imageSectionFilter, sectionNavItems]);
 
   // Effective top-to-bottom order of editorial page blocks (mirrors MinimalEditorialProductStory exactly)
   const effectiveBlockOrder = useMemo<LearnMoreBlockKey[]>(() => {
@@ -1804,6 +1850,19 @@ export function AdminLearnMorePages() {
             <span>Pages ({allChoices.length})</span>
           </button>
 
+          <button
+            type="button"
+            data-testid="toggle-outline-panel-btn"
+            className={`vlearn-btn vlearn-btn-icon-label vlearn-desktop-only-btn ${
+              outlineSidebarOpen ? "vlearn-btn-primary" : ""
+            }`}
+            onClick={() => setOutlineSidebarOpen((prev) => !prev)}
+            title={outlineSidebarOpen ? "Hide full Story Outline panel" : "Show full Story Outline & drag-reorder panel"}
+          >
+            <Layers size={15} />
+            <span>Outline</span>
+          </button>
+
           <div className="vlearn-active-product-meta">
             {workingContent && (
               <ResolvedImg
@@ -1898,31 +1957,33 @@ export function AdminLearnMorePages() {
             </button>
           </div>
 
-          <div className="vlearn-device-group" role="group" aria-label="Preview Device Viewport">
-            {(
-              [
-                { id: "1440", label: "1440px", icon: Monitor },
-                { id: "1024", label: "1024px", icon: Laptop },
-                { id: "834", label: "834px", icon: Tablet },
-                { id: "390", label: "390px", icon: Smartphone },
-                { id: "375", label: "375px", icon: Smartphone },
-              ] as const
-            ).map((vp) => {
-              const Icon = vp.icon;
-              return (
-                <button
-                  key={vp.id}
-                  type="button"
-                  data-testid={`learn-more-vp-${vp.id}`}
-                  className={`vlearn-device-btn ${previewDevice === vp.id ? "is-active" : ""}`}
-                  onClick={() => setPreviewDevice(vp.id)}
-                  title={`${vp.label} Viewport`}
-                >
-                  <Icon size={13} /> {vp.label}
-                </button>
-              );
-            })}
-          </div>
+          {workspaceMode !== "inspector" && (
+            <div className="vlearn-device-group" role="group" aria-label="Preview Device Viewport">
+              {(
+                [
+                  { id: "1440", label: "1440px", icon: Monitor },
+                  { id: "1024", label: "1024px", icon: Laptop },
+                  { id: "834", label: "834px", icon: Tablet },
+                  { id: "390", label: "390px", icon: Smartphone },
+                  { id: "375", label: "375px", icon: Smartphone },
+                ] as const
+              ).map((vp) => {
+                const Icon = vp.icon;
+                return (
+                  <button
+                    key={vp.id}
+                    type="button"
+                    data-testid={`learn-more-vp-${vp.id}`}
+                    className={`vlearn-device-btn ${previewDevice === vp.id ? "is-active" : ""}`}
+                    onClick={() => setPreviewDevice(vp.id)}
+                    title={`${vp.label} Viewport`}
+                  >
+                    <Icon size={13} /> {vp.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="vlearn-topbar-right">
@@ -2085,7 +2146,9 @@ export function AdminLearnMorePages() {
 
       {/* 2. Main Visual CMS Workspace */}
       <div
-        className={`vlearn-workspace ${!productSidebarOpen ? "is-sidebar-collapsed" : ""} is-mode-${workspaceMode} is-mobile-step-${mobileStep}`}
+        className={`vlearn-workspace ${!productSidebarOpen ? "is-sidebar-collapsed" : ""} ${
+          !outlineSidebarOpen ? "is-outline-collapsed" : ""
+        } is-mode-${workspaceMode} is-mobile-step-${mobileStep}`}
       >
         {/* PANEL 1: Eligible Learn More Products & Campaigns Selector (Left) */}
         <aside className="vlearn-left-panel" aria-label="Learn More Pages">
@@ -2526,7 +2589,7 @@ export function AdminLearnMorePages() {
                     );
 
                     const openKey = (k: string) => {
-                      setActiveItemKey(k);
+                      selectWorkspaceItem(k);
                       setWorkspaceMode("inspector");
                       setMobileStep("editor");
                     };
@@ -2537,7 +2600,11 @@ export function AdminLearnMorePages() {
                         {effectiveBlockOrder.map((blockKey, blockPos) => {
                           const isHidden = Boolean(hiddenBlocks[blockKey]);
                           switch (blockKey) {
-                            case "highlights":
+                            case "highlights": {
+                              const hlList = workingContent.story.highlights || [];
+                              const hlExpanded =
+                                outlineExpandedGroups.highlights ??
+                                (hlList.length <= 2 || activeItemKey.startsWith("highlight:"));
                               return (
                                 <React.Fragment key="block-highlights">
                                   <div
@@ -2557,46 +2624,66 @@ export function AdminLearnMorePages() {
                                         {workingContent.story.highlightsHeader?.title || "Get the highlights."}
                                       </h4>
                                       <p className="vlearn-card-desc">
-                                        {(workingContent.story.highlights || []).length} cards · click to manage or add cards
+                                        {hlList.length} cards · click to manage or add cards
                                       </p>
+                                      {hlList.length > 0 && (
+                                        <button
+                                          type="button"
+                                          className="vlearn-outline-collapse-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setOutlineExpandedGroups((prev) => ({
+                                              ...prev,
+                                              highlights: !hlExpanded,
+                                            }));
+                                          }}
+                                        >
+                                          {hlExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                          {hlExpanded
+                                            ? `Hide ${hlList.length} highlight cards`
+                                            : `Show ${hlList.length} highlight cards`}
+                                        </button>
+                                      )}
                                     </div>
                                   </div>
-                                  {(workingContent.story.highlights || []).map((hl, hIdx) => {
-                                    const key = `highlight:${hIdx}`;
-                                    return (
-                                      <div
-                                        key={key}
-                                        data-testid={`outline-card-highlight-${hIdx}`}
-                                        className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""} ${isHidden || hl.enabled === false ? "is-disabled" : ""}`}
-                                        style={{ marginLeft: 14 }}
-                                        onClick={() => openKey(key)}
-                                      >
-                                        <div className="vlearn-card-thumb">
-                                          {hl.image?.src ? (
-                                            <ResolvedImg
-                                              src={hl.image.src}
-                                              alt={hl.image.alt || hl.title}
-                                              presentation={hl.image.imagePresentation}
-                                            />
-                                          ) : (
-                                            <ImageIcon size={18} />
-                                          )}
-                                        </div>
-                                        <div className="vlearn-card-body">
-                                          <div className="vlearn-card-header">
-                                            <span className="vlearn-card-type">HIGHLIGHT #{hIdx + 1}</span>
-                                            <span className="vlearn-card-meta-pill">
-                                              {hl.enabled === false ? "Hidden" : "Card"}
-                                            </span>
+                                  {hlExpanded &&
+                                    hlList.map((hl, hIdx) => {
+                                      const key = `highlight:${hIdx}`;
+                                      return (
+                                        <div
+                                          key={key}
+                                          data-testid={`outline-card-highlight-${hIdx}`}
+                                          className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""} ${isHidden || hl.enabled === false ? "is-disabled" : ""}`}
+                                          style={{ marginLeft: 14 }}
+                                          onClick={() => openKey(key)}
+                                        >
+                                          <div className="vlearn-card-thumb">
+                                            {hl.image?.src ? (
+                                              <ResolvedImg
+                                                src={hl.image.src}
+                                                alt={hl.image.alt || hl.title}
+                                                presentation={hl.image.imagePresentation}
+                                              />
+                                            ) : (
+                                              <ImageIcon size={18} />
+                                            )}
                                           </div>
-                                          <h4 className="vlearn-card-title">{hl.title || `Highlight ${hIdx + 1}`}</h4>
-                                          <p className="vlearn-card-desc">{hl.label || "Get the highlights."}</p>
+                                          <div className="vlearn-card-body">
+                                            <div className="vlearn-card-header">
+                                              <span className="vlearn-card-type">HIGHLIGHT #{hIdx + 1}</span>
+                                              <span className="vlearn-card-meta-pill">
+                                                {hl.enabled === false ? "Hidden" : "Card"}
+                                              </span>
+                                            </div>
+                                            <h4 className="vlearn-card-title">{hl.title || `Highlight ${hIdx + 1}`}</h4>
+                                            <p className="vlearn-card-desc">{hl.label || "Get the highlights."}</p>
+                                          </div>
                                         </div>
-                                      </div>
-                                    );
-                                  })}
+                                      );
+                                    })}
                                 </React.Fragment>
                               );
+                            }
 
                             case "finish-showcase": {
                               const fs = interactiveData.finishShowcase;
@@ -2725,7 +2812,11 @@ export function AdminLearnMorePages() {
                               );
                             }
 
-                            case "chapters":
+                            case "chapters": {
+                              const chList = workingContent.story.chapters || [];
+                              const chExpanded =
+                                outlineExpandedGroups.chapters ??
+                                (chList.length <= 2 || activeItemKey.startsWith("chapter:"));
                               return (
                                 <React.Fragment key="block-chapters">
                                   <div
@@ -2743,49 +2834,69 @@ export function AdminLearnMorePages() {
                                       </div>
                                       <h4 className="vlearn-card-title">Editorial Story Chapters</h4>
                                       <p className="vlearn-card-desc">
-                                        {(workingContent.story.chapters || []).length} chapters · click to add or reorder
+                                        {chList.length} chapters · click to add or reorder
                                       </p>
+                                      {chList.length > 0 && (
+                                        <button
+                                          type="button"
+                                          className="vlearn-outline-collapse-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setOutlineExpandedGroups((prev) => ({
+                                              ...prev,
+                                              chapters: !chExpanded,
+                                            }));
+                                          }}
+                                        >
+                                          {chExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                          {chExpanded
+                                            ? `Hide ${chList.length} chapters`
+                                            : `Show ${chList.length} chapters`}
+                                        </button>
+                                      )}
                                     </div>
                                   </div>
-                                  {(workingContent.story.chapters || []).map((ch, cIdx) => {
-                                    const key = `chapter:${cIdx}`;
-                                    return (
-                                      <div
-                                        key={ch.id || key}
-                                        data-testid={`outline-card-chapter-${cIdx}`}
-                                        className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""} ${isHidden || ch.enabled === false ? "is-disabled" : ""}`}
-                                        style={{ marginLeft: 14 }}
-                                        onClick={() => openKey(key)}
-                                      >
-                                        <div className="vlearn-card-thumb">
-                                          {ch.image?.src ? (
-                                            <ResolvedImg
-                                              src={ch.image.src}
-                                              alt={ch.image.alt || ch.title}
-                                              presentation={ch.image.imagePresentation}
-                                            />
-                                          ) : (
-                                            <ImageIcon size={18} />
-                                          )}
-                                        </div>
-                                        <div className="vlearn-card-body">
-                                          <div className="vlearn-card-header">
-                                            <span className="vlearn-card-type">CHAPTER #{cIdx + 1}</span>
-                                            <span className="vlearn-card-meta-pill">
-                                              {ch.enabled === false ? "Hidden" : ch.layout || "split"}
-                                            </span>
+                                  {chExpanded &&
+                                    chList.map((ch, cIdx) => {
+                                      const key = `chapter:${cIdx}`;
+                                      return (
+                                        <div
+                                          key={ch.id || key}
+                                          data-testid={`outline-card-chapter-${cIdx}`}
+                                          className={`vlearn-section-card ${activeItemKey === key ? "is-selected" : ""} ${isHidden || ch.enabled === false ? "is-disabled" : ""}`}
+                                          style={{ marginLeft: 14 }}
+                                          onClick={() => openKey(key)}
+                                        >
+                                          <div className="vlearn-card-thumb">
+                                            {ch.image?.src ? (
+                                              <ResolvedImg
+                                                src={ch.image.src}
+                                                alt={ch.image.alt || ch.title}
+                                                presentation={ch.image.imagePresentation}
+                                              />
+                                            ) : (
+                                              <ImageIcon size={18} />
+                                            )}
                                           </div>
-                                          <h4 className="vlearn-card-title">{ch.title || `Chapter ${cIdx + 1}`}</h4>
-                                          <p className="vlearn-card-desc">
-                                            {ch.label ? `${ch.label} — ` : ""}
-                                            {ch.copy || "Editorial story chapter"}
-                                          </p>
+                                          <div className="vlearn-card-body">
+                                            <div className="vlearn-card-header">
+                                              <span className="vlearn-card-type">CHAPTER #{cIdx + 1}</span>
+                                              <span className="vlearn-card-meta-pill">
+                                                {ch.enabled === false ? "Hidden" : ch.layout || "split"}
+                                              </span>
+                                            </div>
+                                            <h4 className="vlearn-card-title">{ch.title || `Chapter ${cIdx + 1}`}</h4>
+                                            <p className="vlearn-card-desc">
+                                              {ch.label ? `${ch.label} — ` : ""}
+                                              {ch.copy || "Editorial story chapter"}
+                                            </p>
+                                          </div>
                                         </div>
-                                      </div>
-                                    );
-                                  })}
+                                      );
+                                    })}
                                 </React.Fragment>
                               );
+                            }
 
                             case "comparison": {
                               const cm = interactiveData.comparison;
@@ -3189,13 +3300,47 @@ export function AdminLearnMorePages() {
                     </span>
                   </div>
 
-                  <div className="vlearn-inspector-nav-btns">
+                    <div className="vlearn-inspector-nav-btns">
+                    <div
+                      className="vlearn-mode-group"
+                      role="group"
+                      aria-label="Edit Section view switcher"
+                    >
+                      <button
+                        type="button"
+                        data-testid="switch-to-image-overview-btn"
+                        className={`vlearn-device-btn ${activeItemKey === "all-images" ? "is-active" : ""}`}
+                        onClick={() => {
+                          setActiveItemKey("all-images");
+                          setWorkspaceMode("inspector");
+                          setMobileStep("editor");
+                        }}
+                        title="View all images on this Learn More page together"
+                      >
+                        <Images size={13} /> Images ({pageImageSlots.length})
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="switch-to-section-editor-btn"
+                        className={`vlearn-device-btn ${activeItemKey !== "all-images" ? "is-active" : ""}`}
+                        onClick={() => {
+                          selectWorkspaceItem(
+                            activeItemKey !== "all-images" ? activeItemKey : lastSectionKey || "hero"
+                          );
+                          setWorkspaceMode("inspector");
+                          setMobileStep("editor");
+                        }}
+                        title="Edit section copy and settings"
+                      >
+                        <Layout size={13} /> Section Form
+                      </button>
+                    </div>
                     <button
                       type="button"
                       className="vlearn-btn vlearn-btn-sm"
                       disabled={currentOutlinePos <= 0}
                       onClick={() => {
-                        if (currentOutlinePos > 0) setActiveItemKey(outlineKeys[currentOutlinePos - 1]);
+                        if (currentOutlinePos > 0) selectWorkspaceItem(outlineKeys[currentOutlinePos - 1]);
                       }}
                       title="Previous section"
                     >
@@ -3207,7 +3352,7 @@ export function AdminLearnMorePages() {
                       disabled={currentOutlinePos < 0 || currentOutlinePos >= outlineKeys.length - 1}
                       onClick={() => {
                         if (currentOutlinePos < outlineKeys.length - 1) {
-                          setActiveItemKey(outlineKeys[currentOutlinePos + 1]);
+                          selectWorkspaceItem(outlineKeys[currentOutlinePos + 1]);
                         }
                       }}
                       title="Next section"
@@ -3217,17 +3362,61 @@ export function AdminLearnMorePages() {
                   </div>
                 </div>
 
+                <div
+                  className={`vlearn-editor-body-with-nav ${
+                    outlineSidebarOpen ? "has-outline-open" : ""
+                  }`}
+                >
+                  {workingContent && (
+                    <LearnMoreSectionNavigator
+                      pageName={workingContent.story.name}
+                      items={sectionNavItems}
+                      totalImages={pageImageSlots.length}
+                      activeItemKey={activeItemKey}
+                      activeSectionFilter={imageSectionFilter}
+                      onSelectOverview={() => {
+                        setActiveItemKey("all-images");
+                        setWorkspaceMode("inspector");
+                        setMobileStep("editor");
+                      }}
+                      onSelectSection={(outlineKey) => {
+                        selectWorkspaceItem(outlineKey);
+                        setWorkspaceMode("inspector");
+                        setMobileStep("editor");
+                      }}
+                      onFilterBySection={(navKey) => {
+                        setImageSectionFilter(navKey);
+                        setSelectedImageSlotId(null);
+                      }}
+                      onAddSection={() => setShowAddSectionModal(true)}
+                    />
+                  )}
+
+                  <div className="vlearn-editor-main-scroll">
                 {activeItemKey === "all-images" && workingContent ? (
                   <LearnMoreAllImagesPanel
                     content={workingContent}
+                    bundledContent={activeBundledContent}
+                    slots={pageImageSlots}
+                    hasUnsavedChanges={hasUnsavedChanges}
+                    isSaving={isSaving}
+                    onSaveDraft={() => void handleSaveDraft()}
+                    onChangeContent={setWorkingContent}
                     onUploadFile={handleFileUpload}
                     onOpenMediaLibrary={handleOpenMediaLibrary}
                     onApplyUrl={(url, target) => void applyMedia(url, target)}
                     onJumpToSection={(outlineKey) => {
-                      setActiveItemKey(outlineKey);
+                      selectWorkspaceItem(outlineKey);
                       setWorkspaceMode("inspector");
                       setMobileStep("editor");
                     }}
+                    onUploadProcessedImage={handleUploadProcessedCutout}
+                    uploadedAnalysisBySlot={uploadedAnalysisBySlot}
+                    activeSectionFilter={imageSectionFilter}
+                    sectionFilterLabel={activeSectionFilterLabel}
+                    onClearSectionFilter={() => setImageSectionFilter(null)}
+                    selectedSlotId={selectedImageSlotId}
+                    onSelectSlotId={setSelectedImageSlotId}
                   />
                 ) : [
                     "highlights-header",
@@ -5458,6 +5647,8 @@ export function AdminLearnMorePages() {
                     <p>Click on any section card in the Story Outline or add a new section.</p>
                   </div>
                 )}
+                  </div>
+                </div>
               </div>
 
               {/* Side-by-Side Live Preview Column when in Split View */}
@@ -5821,6 +6012,7 @@ export function AdminLearnMorePages() {
               <button
                 type="button"
                 data-testid="close-preview-modal"
+                aria-label="Close preview"
                 className="vlearn-icon-btn"
                 onClick={() => setShowPreviewModal(false)}
               >
