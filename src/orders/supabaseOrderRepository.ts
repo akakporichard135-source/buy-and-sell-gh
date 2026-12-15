@@ -252,24 +252,97 @@ interface AdminOrderNotificationRow {
 
 let schemaV2Pending = false;
 export const isOrderV2SchemaPending = () => schemaV2Pending;
+export const resetOrderV2SchemaFlag = () => {
+  schemaV2Pending = false;
+};
 
-const isMissingV2SchemaError = (error: unknown): boolean => {
+const MIGRATION_031_SCHEMA_IDENTIFIERS = [
+  "order_trade_ins",
+  "order_activity_events",
+  "tracking_token",
+  "order_type",
+  "approved_trade_in_credit",
+  "amount_paid",
+  "payment_reference",
+  "refund_status",
+  "expected_delivery_note",
+  "rider_name",
+  "rider_phone",
+  "rider_delivery_note",
+  "rider_assigned_at",
+  "rider_assigned_by",
+  "get_customer_order_tracking",
+  "customer_respond_to_trade_in_offer",
+  "admin_update_order_details",
+  "admin_assign_order_rider",
+  "admin_update_order_trade_in",
+] as const;
+
+const MISSING_SCHEMA_ERROR_CODES = new Set(["42703", "42P01", "42883", "PGRST200", "PGRST202", "PGRST204"]);
+
+/**
+ * Strictly detects missing Migration 031 tables, columns, or RPCs.
+ * Never latches on unrelated column/table errors.
+ */
+export const isMissingV2SchemaError = (error: unknown): boolean => {
   if (!error || typeof error !== "object") return false;
-  const err = error as { code?: string; message?: string; details?: string };
-  const code = err.code ?? "";
-  const msg = `${err.message ?? ""} ${err.details ?? ""}`.toLowerCase();
+  const err = error as { code?: string; message?: string; details?: string; hint?: string };
+  const code = (err.code ?? "").trim();
+  const text = `${err.message ?? ""} ${err.details ?? ""} ${err.hint ?? ""}`.toLowerCase();
+  const referencesMigration031 = MIGRATION_031_SCHEMA_IDENTIFIERS.some((id) => text.includes(id));
+  if (!referencesMigration031) return false;
   return (
-    code === "42703" ||
-    code === "42P01" ||
-    code === "PGRST200" ||
-    code === "PGRST204" ||
-    code === "PGRST202" ||
-    msg.includes("order_trade_ins") ||
-    msg.includes("order_activity_events") ||
-    msg.includes("tracking_token") ||
-    msg.includes("approved_trade_in_credit") ||
-    msg.includes("does not exist")
+    MISSING_SCHEMA_ERROR_CODES.has(code) ||
+    text.includes("does not exist") ||
+    text.includes("could not find") ||
+    text.includes("schema cache")
   );
+};
+
+export const customerOrderTrackingChannelName = (orderId: string) => `order-tracking-ping-${orderId}`;
+
+/**
+ * Builds a strictly zero-PII Realtime notification payload.
+ * Never includes customer names, phones, addresses, items, prices, or payment details.
+ */
+export const buildCustomerOrderUpdateBroadcastPayload = (orderId: string) => ({
+  orderId,
+  updatedAt: new Date().toISOString(),
+});
+
+const broadcastCustomerOrderUpdate = (orderId: string) => {
+  if (!orderId || isLocalOrderPreviewEnabled() || !supabase) return;
+  try {
+    const client = supabase;
+    const channel = client.channel(customerOrderTrackingChannelName(orderId));
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      void client.removeChannel(channel);
+    };
+    const timer = typeof window !== "undefined" ? window.setTimeout(cleanup, 4000) : null;
+
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        void channel
+          .send({
+            type: "broadcast",
+            event: "order_updated",
+            payload: buildCustomerOrderUpdateBroadcastPayload(orderId),
+          })
+          .finally(() => {
+            if (timer !== null) window.clearTimeout(timer);
+            cleanup();
+          });
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        if (timer !== null) window.clearTimeout(timer);
+        cleanup();
+      }
+    });
+  } catch {
+    // Non-blocking best-effort broadcast ping
+  }
 };
 
 const orderSelectLegacy = `
@@ -857,6 +930,7 @@ export const fetchCustomerOrderTracking = async (
     }
     throw new Error(error.message || "Could not verify order tracking access.");
   }
+  schemaV2Pending = false;
   if (!data) return null;
   const order = orderFromResponse(data as OrderRpcResponse);
   return sanitizeOrderForCustomer(order);
@@ -881,29 +955,42 @@ export const respondToTradeInOffer = async (
   if (error) {
     throw new Error(error.message || "Could not submit your response to the trade-in offer.");
   }
-  return sanitizeOrderForCustomer(orderFromResponse(data as OrderRpcResponse));
+  schemaV2Pending = false;
+  const updated = sanitizeOrderForCustomer(orderFromResponse(data as OrderRpcResponse));
+  broadcastCustomerOrderUpdate(updated.id);
+  return updated;
 };
 
+/**
+ * Subscribes to zero-PII Realtime order_updated broadcast pings so anonymous
+ * customer tracking pages refresh automatically without relaxing table RLS.
+ * In localhost preview mode, listens to cross-tab localStorage updates.
+ */
 export const subscribeToCustomerOrderTracking = (orderId: string, onChange: () => void) => {
-  if (isLocalOrderPreviewEnabled() || !supabase) {
+  if (isLocalOrderPreviewEnabled()) {
+    if (typeof window === "undefined") return () => {};
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === "buyandsell-gh-local-preview-orders") {
+        onChange();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+    };
+  }
+  if (!supabase || !orderId) {
     return () => {};
   }
   const client = supabase;
   const channel = client
-    .channel(`customer-order-track-${orderId}`)
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` }, () => {
-      onChange();
-    })
-    .on("postgres_changes", { event: "*", schema: "public", table: "order_trade_ins", filter: `order_id=eq.${orderId}` }, () => {
-      onChange();
-    })
-    .on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "order_activity_events", filter: `order_id=eq.${orderId}` },
-      () => {
+    .channel(customerOrderTrackingChannelName(orderId))
+    .on("broadcast", { event: "order_updated" }, ({ payload }) => {
+      const p = payload as { orderId?: string } | undefined;
+      if (!p || !p.orderId || p.orderId === orderId) {
         onChange();
       }
-    )
+    })
     .subscribe();
 
   return () => {
@@ -952,6 +1039,9 @@ export const fetchAdminOrders = async (): Promise<StoredOrderRequest[]> => {
       .order("created_at", { ascending: false });
     data = res.data;
     error = res.error;
+    if (!error) {
+      schemaV2Pending = false;
+    }
   }
 
   if (error && isMissingV2SchemaError(error)) {
@@ -1072,7 +1162,10 @@ export const fetchAdminOrderById = async (orderId: string): Promise<StoredOrderR
 
   if (!schemaV2Pending) {
     const res = await client.from("orders").select(orderSelectV2).eq("id", orderId).single();
-    if (!res.error) return orderFromResponse(res.data as OrderRow);
+    if (!res.error) {
+      schemaV2Pending = false;
+      return orderFromResponse(res.data as OrderRow);
+    }
     if (isMissingV2SchemaError(res.error)) {
       schemaV2Pending = true;
     } else {
@@ -1118,6 +1211,8 @@ export const updateAdminOrder = async (
     return orderFromResponse(fallback.data as unknown as OrderRow);
   }
   if (res.error) throw res.error;
+  if (!schemaV2Pending) schemaV2Pending = false;
+  broadcastCustomerOrderUpdate(orderId);
   return orderFromResponse(res.data as unknown as OrderRow);
 };
 
@@ -1157,6 +1252,8 @@ export const updateAdminOrderDetails = async (
       p_admin_note: fields.adminNote ?? null,
     });
     if (!error) {
+      schemaV2Pending = false;
+      broadcastCustomerOrderUpdate(orderId);
       return fetchAdminOrderById(orderId);
     }
     if (!isMissingV2SchemaError(error)) {
@@ -1196,6 +1293,8 @@ export const assignAdminOrderRider = async (
     }
     throw new Error(error.message || "Could not assign delivery rider.");
   }
+  schemaV2Pending = false;
+  broadcastCustomerOrderUpdate(orderId);
   return fetchAdminOrderById(orderId);
 };
 
@@ -1221,6 +1320,8 @@ export const updateAdminOrderTradeIn = async (
     }
     throw new Error(error.message || "Could not update trade-in workflow.");
   }
+  schemaV2Pending = false;
+  broadcastCustomerOrderUpdate(orderId);
   return fetchAdminOrderById(orderId);
 };
 

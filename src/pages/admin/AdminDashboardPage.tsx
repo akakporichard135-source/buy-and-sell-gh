@@ -20,6 +20,10 @@ import { Link } from "react-router-dom";
 import { isProductImageEligible, normalizeStockStatus } from "../../catalog/productCatalog";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { fetchAdminOrders } from "../../orders/supabaseOrderRepository";
+import {
+  COMPLETED_ORDER_STATUSES,
+  computeAdminDashboardOrderMetrics,
+} from "../../orders/orderWorkflow";
 import { listServiceRequests, type ServiceRequest } from "../../services/serviceRequestRepository";
 import type { StoredOrderRequest } from "../../types/order";
 import { isTestOrder } from "../../types/order";
@@ -120,24 +124,8 @@ export function AdminDashboardPage() {
       }
     });
 
-    // 2. Genuine Customer Orders (excluding dev/test orders)
-    const genuineOrders = orders.filter((o) => !isTestOrder(o));
-    const testOrdersCount = orders.length - genuineOrders.length;
-
-    const pendingOrders = genuineOrders.filter((o) => o.status === "Pending").length;
-
-    // Order Pipeline: Value of incoming customer requests awaiting completion
-    const pipelineOrders = genuineOrders.filter((o) =>
-      ["Pending", "Confirmed", "Processing"].includes(o.status)
-    );
-    const orderPipelineValue = pipelineOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-
-    // Completed revenue: fulfilled & delivered orders
-    const completedOrders = genuineOrders.filter((o) =>
-      ["Delivered", "Completed"].includes(o.status)
-    );
-    const completedRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-    const completedOrdersCount = completedOrders.length;
+    // 2. Authoritative Genuine Customer Order KPIs (excludes test orders, pending trade-in estimates, and unverified payments)
+    const orderMetrics = computeAdminDashboardOrderMetrics(orders);
 
     return {
       productsOnStore,
@@ -146,12 +134,13 @@ export function AdminDashboardPage() {
       lowStockVariants,
       outOfStockProducts,
       outOfStockVariants,
-      pendingOrders,
-      orderPipelineValue,
-      completedRevenue,
-      completedOrdersCount,
-      totalOrders: genuineOrders.length,
-      testOrdersCount,
+      pendingOrders: orderMetrics.pendingOrders,
+      pipelineOrdersCount: orderMetrics.pipelineOrdersCount,
+      orderPipelineValue: orderMetrics.orderPipelineValue,
+      completedRevenue: orderMetrics.completedRevenue,
+      completedOrdersCount: orderMetrics.completedOrdersCount,
+      totalOrders: orderMetrics.totalOrders,
+      testOrdersCount: orderMetrics.testOrdersCount,
       onSaleCount,
     };
   }, [products, orders]);
@@ -336,10 +325,10 @@ export function AdminDashboardPage() {
             <div className="admin-metric-value text-slate-900 text-[1.45rem]">
               {ordersLoading ? "..." : formatGhs(metrics.orderPipelineValue)}
             </div>
-            <div className="admin-metric-hint text-slate-500 truncate" title={`Fulfilled revenue: ${formatGhs(metrics.completedRevenue)}`}>
+            <div className="admin-metric-hint text-slate-500 truncate" title={`Verified paid completed revenue (Delivered & Collected): ${formatGhs(metrics.completedRevenue)}`}>
               {ordersLoading
                 ? "Calculating pipeline..."
-                : `Fulfilled: ${formatGhs(metrics.completedRevenue)} (${metrics.completedOrdersCount} orders)`}
+                : `Verified Paid: ${formatGhs(metrics.completedRevenue)} (${metrics.completedOrdersCount} completed · ${metrics.pipelineOrdersCount} active)`}
             </div>
           </Link>
         </div>
@@ -450,7 +439,7 @@ export function AdminDashboardPage() {
               ) : (
                 recentOrders.map((order) => {
                   const isPending = order.status === "Pending";
-                  const isCompleted = ["Delivered", "Completed"].includes(order.status);
+                  const isCompleted = COMPLETED_ORDER_STATUSES.has(order.status);
                   return (
                     <tr key={order.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -516,7 +505,7 @@ export function AdminDashboardPage() {
           ) : (
             recentOrders.map((order) => {
               const isPending = order.status === "Pending";
-              const isCompleted = ["Delivered", "Completed"].includes(order.status);
+              const isCompleted = COMPLETED_ORDER_STATUSES.has(order.status);
               return (
                 <div key={order.id} className="p-3.5 space-y-2 hover:bg-slate-50/50 transition-colors">
                   <div className="flex items-center justify-between gap-2">

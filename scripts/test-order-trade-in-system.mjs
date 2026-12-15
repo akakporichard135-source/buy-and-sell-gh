@@ -472,5 +472,263 @@ export async function testOrderTradeInSystem(projectRoot, bundle, outdir) {
   );
   assert.match(rollback031, /DROP TABLE IF EXISTS public\.order_trade_ins/i, "Rollback 031 cleanly reverses additive tables");
 
-  console.log("Order management, physical trade-in, accounting, rider & tracking security tests (Scenarios A–N) passed!");
+  // =========================================================================
+  // POST-MIGRATION-031 HARDENING FIXES (1–6) & MIGRATION 032 TESTS
+  // =========================================================================
+  const repoOut = path.join(outdir, "supabaseOrderRepository-v2.mjs");
+  await bundle("src/orders/supabaseOrderRepository.ts", repoOut);
+  const repoMod = await import(pathToFileURL(repoOut).href);
+
+  // Fix 1: Trade-In State Machine Protection (prohibited backward transitions & allowed forward ones)
+  const completedTradeIn = { ...deviceReceivedTradeIn, status: "Completed", creditAppliedAmount: 5500 };
+  const creditAppliedTradeIn = { ...deviceReceivedTradeIn, status: "Credit Applied", creditAppliedAmount: 5500 };
+  const rejectedTradeIn = { ...inspectedTradeIn, status: "Rejected" };
+  const cancelledTradeIn = { ...uninspectedTradeIn, status: "Cancelled" };
+
+  for (const locked of [completedTradeIn, rejectedTradeIn, cancelledTradeIn]) {
+    for (const action of ["schedule_inspection", "request_clarification", "save_inspection", "send_offer", "record_handover", "apply_credit", "set_status"]) {
+      assert.equal(
+        workflow.canMutateTradeInAction(locked, action, "Pending Review").allowed,
+        false,
+        `Fix 1: closed status ${locked.status} must reject ${action}`
+      );
+    }
+  }
+  assert.equal(
+    workflow.canMutateTradeInAction(deviceReceivedTradeIn, "apply_credit").allowed,
+    true,
+    "Fix 1: Device Received allows apply_credit"
+  );
+  for (const blocked of ["schedule_inspection", "request_clarification", "save_inspection", "send_offer", "record_handover", "set_status"]) {
+    assert.equal(
+      workflow.canMutateTradeInAction(deviceReceivedTradeIn, blocked, "Cancelled").allowed,
+      false,
+      `Fix 1: Device Received must reject ${blocked}`
+    );
+  }
+  assert.equal(
+    workflow.canMutateTradeInAction(creditAppliedTradeIn, "set_status", "Completed").allowed,
+    true,
+    "Fix 1: Credit Applied allows set_status('Completed')"
+  );
+  for (const blocked of ["schedule_inspection", "request_clarification", "save_inspection", "send_offer", "record_handover", "apply_credit"]) {
+    assert.equal(
+      workflow.canMutateTradeInAction(creditAppliedTradeIn, blocked).allowed,
+      false,
+      `Fix 1: Credit Applied must reject ${blocked}`
+    );
+  }
+  assert.equal(
+    workflow.canMutateTradeInAction(creditAppliedTradeIn, "set_status", "Cancelled").allowed,
+    false,
+    "Fix 1: Credit Applied must reject cancelling after credit applied"
+  );
+  assert.equal(
+    workflow.canMutateTradeInAction(acceptedTradeIn, "send_offer").allowed,
+    false,
+    "Fix 1: Awaiting Device Handover blocks jumping back to send_offer"
+  );
+  assert.equal(
+    workflow.canMutateTradeInAction(acceptedTradeIn, "record_handover").allowed,
+    true,
+    "Fix 1: Awaiting Device Handover allows record_handover"
+  );
+
+  // Fix 2: Explicit Completed Physical Inspection Requirement ("Save In Progress" must NEVER qualify)
+  const inProgressInspectionTradeIn = {
+    ...uninspectedTradeIn,
+    status: "Inspection in Progress",
+    verifiedOverallCondition: "Good",
+    inspectedAt: null,
+  };
+  assert.equal(
+    workflow.isPhysicalInspectionCompleted(inProgressInspectionTradeIn),
+    false,
+    "Fix 2: Save In Progress (verified condition present, inspectedAt null) is NOT completed"
+  );
+  assert.equal(
+    workflow.canSendTradeInOffer(inProgressInspectionTradeIn, 5500, 18500).allowed,
+    false,
+    "Fix 2: sending offer after Save In Progress MUST be blocked"
+  );
+  const completedWithoutCondition = {
+    ...inspectedTradeIn,
+    status: "Inspection Completed",
+    verifiedOverallCondition: null,
+  };
+  assert.equal(
+    workflow.canSendTradeInOffer(completedWithoutCondition, 5500, 18500).allowed,
+    false,
+    "Fix 2: Inspection Completed without verified overall condition is blocked"
+  );
+  assert.equal(
+    workflow.canSendTradeInOffer(inspectedTradeIn, 5500, 18500).allowed,
+    true,
+    "Fix 2: explicitly completed inspection with timestamp and verified condition allows sending offer"
+  );
+
+  // Fix 3: Zero-PII Customer Tracking Realtime Broadcast + Visibility-Aware Polling
+  const pingPayload = repoMod.buildCustomerOrderUpdateBroadcastPayload("ord-uuid-1234");
+  assert.deepEqual(
+    Object.keys(pingPayload).sort(),
+    ["orderId", "updatedAt"],
+    "Fix 3: Realtime customer tracking broadcast payload contains ONLY orderId and updatedAt (zero PII)"
+  );
+  assert.equal(pingPayload.orderId, "ord-uuid-1234", "Fix 3: ping payload carries only opaque orderId");
+  assert.equal(
+    repoMod.customerOrderTrackingChannelName("ord-uuid-1234"),
+    "order-tracking-ping-ord-uuid-1234",
+    "Fix 3: channel name uses opaque orderId without PII"
+  );
+  const trackPageSrc = await readFile(path.join(projectRoot, "src/pages/OrderTrackingPage.tsx"), "utf8");
+  assert.ok(
+    trackPageSrc.includes("visibilitychange") && trackPageSrc.includes("visibilityState"),
+    "Fix 3: OrderTrackingPage pauses fallback polling when tab is hidden"
+  );
+  assert.ok(
+    trackPageSrc.includes("Refresh Status"),
+    "Fix 3: OrderTrackingPage preserves manual Refresh Status button"
+  );
+
+  // Fix 4: Payment Status & Payment Ledger Consistency
+  const unpaidPaidAttempt = workflow.validatePaymentStatusTransition({
+    nextStatus: "Paid",
+    finalOrderAmount: 13000,
+    amountPaid: 0,
+  });
+  assert.equal(unpaidPaidAttempt.allowed, false, "Fix 4: cannot mark unpaid order Paid without verified amount_paid");
+  assert.equal(unpaidPaidAttempt.shortfall, 13000, "Fix 4: reports exact unpaid shortfall");
+
+  const partialPaidAttempt = workflow.validatePaymentStatusTransition({
+    nextStatus: "Paid",
+    finalOrderAmount: 13000,
+    amountPaid: 6000,
+  });
+  assert.equal(partialPaidAttempt.allowed, false, "Fix 4: partially paid order cannot be marked Paid");
+  assert.equal(partialPaidAttempt.shortfall, 7000, "Fix 4: reports exact partial shortfall");
+
+  const fullPaidAttempt = workflow.validatePaymentStatusTransition({
+    nextStatus: "Paid",
+    finalOrderAmount: 13000,
+    amountPaid: 13000,
+  });
+  assert.equal(fullPaidAttempt.allowed, true, "Fix 4: fully paid order can be marked Paid");
+  assert.equal(fullPaidAttempt.shortfall, 0, "Fix 4: fully paid order has 0 shortfall");
+
+  assert.equal(
+    workflow.reconcilePaymentStatusAfterAmountChange({
+      currentStatus: "Paid",
+      finalOrderAmount: 13000,
+      amountPaid: 6000,
+    }),
+    "Pending",
+    "Fix 4: lowering amountPaid on a Paid order reconciles status to Pending"
+  );
+  assert.equal(
+    workflow.reconcilePaymentStatusAfterAmountChange({
+      currentStatus: "Paid",
+      finalOrderAmount: 13000,
+      amountPaid: 0,
+    }),
+    "Unpaid",
+    "Fix 4: zeroing amountPaid on a Paid order reconciles status to Unpaid"
+  );
+
+  // Fix 5: Admin Dashboard KPIs (Active Pipeline, Collected Pickup, Verified Revenue Exclusion)
+  const kpiOrders = [
+    // Active pipeline: Pending (regular) -> 10,000
+    { ...regularOrder, id: "kpi-1", status: "Pending", subtotal: 10000, total: 10000, paymentStatus: "Unpaid", amountPaid: 0 },
+    // Active pipeline: Out for Delivery with pending UNACCEPTED trade-in offer (estimate 4,000, creditApplied 0) -> pipeline stays full 15,000
+    {
+      ...regularOrder,
+      id: "kpi-2",
+      status: "Out for Delivery",
+      subtotal: 15000,
+      total: 15000,
+      approvedTradeInCredit: 0,
+      paymentStatus: "Unpaid",
+      amountPaid: 0,
+      tradeIn: { ...offerSentTradeIn, preliminaryEstimate: 4500, finalOfferAmount: 4000, creditAppliedAmount: 0 },
+    },
+    // Active pipeline: Preparing for Dispatch -> 8,000
+    { ...regularOrder, id: "kpi-3", status: "Preparing for Dispatch", subtotal: 8000, total: 8000, paymentStatus: "Pending", amountPaid: 2000 },
+    // Active pipeline: Ready for Pickup -> 5,000
+    { ...regularOrder, id: "kpi-4", status: "Ready for Pickup", subtotal: 5000, total: 5000, paymentStatus: "Unpaid", amountPaid: 0 },
+    // Completed: Collected pickup order, Paid (after 3,000 approved trade-in credit on 12,000 device -> final 9,000, paid 9,000 cash/MoMo)
+    {
+      ...regularOrder,
+      id: "kpi-5",
+      customer: { ...baseCustomer, fulfilmentType: "pickup" },
+      status: "Collected",
+      subtotal: 12000,
+      approvedTradeInCredit: 3000,
+      total: 9000,
+      paymentStatus: "Paid",
+      amountPaid: 9000,
+    },
+    // Completed: Delivered order, Paid -> 14,000 verified cash/MoMo
+    { ...regularOrder, id: "kpi-6", status: "Delivered", subtotal: 14000, total: 14000, paymentStatus: "Paid", amountPaid: 14000 },
+    // Completed: Delivered order, UNPAID (payment not yet verified!) -> counted in completedOrdersCount, MUST NOT be counted in completedRevenue!
+    { ...regularOrder, id: "kpi-7", status: "Delivered", subtotal: 20000, total: 20000, paymentStatus: "Unpaid", amountPaid: 0 },
+    // Dev Test Order -> excluded completely from genuine KPIs
+    { ...regularOrder, id: "kpi-8", customer: { ...baseCustomer, fullName: "Verification Bot" }, status: "Delivered", subtotal: 99000, total: 99000, paymentStatus: "Paid", amountPaid: 99000 },
+  ];
+
+  const kpis = workflow.computeAdminDashboardOrderMetrics(kpiOrders);
+  assert.equal(kpis.pendingOrders, 1, "Fix 5: pendingOrders counts only genuine Pending orders");
+  assert.equal(kpis.pipelineOrdersCount, 4, "Fix 5: active pipeline includes Pending, Preparing for Dispatch, Ready for Pickup, Out for Delivery");
+  assert.equal(kpis.orderPipelineValue, 38000, "Fix 5: pipeline value sums real finalOrderAmount (10k + 15k + 8k + 5k) without pending trade-in estimates");
+  assert.equal(kpis.completedOrdersCount, 3, "Fix 5: completedOrdersCount includes Collected pickup + Delivered orders");
+  assert.equal(
+    kpis.completedRevenue,
+    23000,
+    "Fix 5: completedRevenue counts ONLY verified Paid cash/MoMo (9k Collected + 14k Delivered), excluding unpaid Delivered (20k), trade-in credits (3k), and test orders (99k)"
+  );
+  assert.equal(kpis.testOrdersCount, 1, "Fix 5: separates test orders cleanly");
+
+  // Fix 6A: Narrowed isMissingV2SchemaError (never latches on unrelated missing columns)
+  assert.equal(
+    repoMod.isMissingV2SchemaError({ code: "42703", message: 'column "unrelated_future_col" does not exist' }),
+    false,
+    "Fix 6A: unrelated missing column error does NOT trigger schemaV2Pending"
+  );
+  assert.equal(
+    repoMod.isMissingV2SchemaError({ code: "P0001", message: "Order does not exist" }),
+    false,
+    "Fix 6A: generic 'does not exist' error does NOT trigger schemaV2Pending"
+  );
+  assert.equal(
+    repoMod.isMissingV2SchemaError({ code: "42703", message: 'column orders.tracking_token does not exist' }),
+    true,
+    "Fix 6A: missing Migration 031 column (tracking_token) IS detected"
+  );
+  assert.equal(
+    repoMod.isMissingV2SchemaError({ code: "PGRST202", message: "Could not find the function public.get_customer_order_tracking in the schema cache" }),
+    true,
+    "Fix 6A: missing Migration 031 RPC IS detected"
+  );
+
+  // Fix 6B: Duplicate Customer Tracking Fetch eliminated
+  const handleSubmitMatch = trackPageSrc.match(/const handleLookupSubmit =[\s\S]*?\n  \};/);
+  assert.ok(handleSubmitMatch, "Fix 6B: located handleLookupSubmit in OrderTrackingPage.tsx");
+  assert.ok(
+    handleSubmitMatch[0].includes("state: { trackingToken: tok }"),
+    "Fix 6B: handleLookupSubmit passes trackingToken via navigate state without redundant pre-navigate state fetch"
+  );
+
+  // Migration 032 SQL Integrity & Security Verification
+  const migration032 = await readFile(
+    path.join(projectRoot, "supabase/migrations/032_order_management_state_machine_hardening.sql"),
+    "utf8"
+  );
+  assert.match(migration032, /is closed \(%\) and cannot be reopened/i, "Migration 032 locks Completed/Rejected/Cancelled states");
+  assert.match(migration032, /Only Apply Trade-In Credit is permitted next/i, "Migration 032 protects Device Received from backward transitions");
+  assert.match(migration032, /It can only be marked Completed and cannot be reopened/i, "Migration 032 protects Credit Applied from backward transitions");
+  assert.match(migration032, /Save In Progress/i, "Migration 032 rejects Save In Progress for send_offer");
+  assert.match(migration032, /Cannot mark order Paid while verified Amount Paid/i, "Migration 032 enforces Paid amount consistency");
+  assert.match(migration032, /REVOKE ALL ON FUNCTION public\.admin_update_order_trade_in[\s\S]*FROM public, anon/i, "Migration 032 keeps anon revoked from admin_update_order_trade_in");
+  assert.match(migration032, /REVOKE ALL ON FUNCTION public\.admin_update_order_details[\s\S]*FROM public, anon/i, "Migration 032 keeps anon revoked from admin_update_order_details");
+  assert.ok(!/DROP TABLE/i.test(migration032), "Migration 032 is strictly additive and never drops any table");
+
+  console.log("Order management, physical trade-in, accounting, rider, tracking security & Migration 032 hardening tests (Scenarios A–N + Fixes 1–6) passed!");
 }

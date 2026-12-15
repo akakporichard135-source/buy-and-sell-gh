@@ -2,11 +2,15 @@ import { business } from "../config/business";
 import {
   canApplyTradeInCredit,
   canCustomerRespondToOffer,
+  canMutateTradeInAction,
   canRecordHandover,
   canSendTradeInOffer,
   computeOrderFinancials,
+  reconcilePaymentStatusAfterAmountChange,
   sanitizeOrderForCustomer,
   saveTrackedOrderCredential,
+  validatePaymentStatusTransition,
+  type TradeInAdminAction,
 } from "./orderWorkflow";
 import type {
   OrderActivityEvent,
@@ -357,6 +361,25 @@ export function localPreviewUpdateOrderDetails(
     amountPaid: nextPaid,
   });
 
+  if (fields.paymentStatus) {
+    const payGuard = validatePaymentStatusTransition({
+      nextStatus: fields.paymentStatus,
+      finalOrderAmount: financials.finalOrderAmount,
+      amountPaid: financials.amountPaid,
+    });
+    if (!payGuard.allowed) {
+      throw new Error(payGuard.reason);
+    }
+  }
+
+  const nextPaymentStatus =
+    fields.paymentStatus ??
+    reconcilePaymentStatusAfterAmountChange({
+      currentStatus: order.paymentStatus,
+      finalOrderAmount: financials.finalOrderAmount,
+      amountPaid: financials.amountPaid,
+    });
+
   const events = [...(order.activityEvents ?? [])];
   if (fields.status && fields.status !== order.status) {
     events.push(
@@ -373,18 +396,17 @@ export function localPreviewUpdateOrderDetails(
     );
   }
   if (
-    (fields.paymentStatus && fields.paymentStatus !== order.paymentStatus) ||
+    nextPaymentStatus !== order.paymentStatus ||
     (fields.amountPaid !== undefined && fields.amountPaid !== (order.amountPaid ?? 0)) ||
     (fields.refundStatus && fields.refundStatus !== (order.refundStatus ?? "None"))
   ) {
-    const nextPayStatus = fields.paymentStatus ?? order.paymentStatus;
     events.push(
       makeEvent(
         order.id,
         order.referenceNumber,
         "payment_updated",
-        `Payment Status: ${nextPayStatus}`,
-        `Payment status: ${nextPayStatus}. Verified paid: GHS ${financials.amountPaid.toLocaleString()}. Outstanding balance: GHS ${financials.outstandingBalance.toLocaleString()}.`,
+        `Payment Status: ${nextPaymentStatus}`,
+        `Payment status: ${nextPaymentStatus}. Verified paid: GHS ${financials.amountPaid.toLocaleString()}. Outstanding balance: GHS ${financials.outstandingBalance.toLocaleString()}.`,
         "admin",
         "Local Preview Admin",
         true
@@ -409,7 +431,7 @@ export function localPreviewUpdateOrderDetails(
   const nextOrder: StoredOrderRequest = {
     ...order,
     status: fields.status ?? order.status,
-    paymentStatus: fields.paymentStatus ?? order.paymentStatus,
+    paymentStatus: nextPaymentStatus,
     deliveryFee: nextDelivery,
     amountPaid: financials.amountPaid,
     total: financials.finalOrderAmount,
@@ -478,10 +500,16 @@ export function localPreviewUpdateTradeIn(orderId: string, payload: Record<strin
   if (!order.tradeIn) throw new Error("No trade-in request is attached to this order.");
 
   const now = new Date().toISOString();
-  const action = String(payload.action || "update_review");
+  const action = String(payload.action || "update_review") as TradeInAdminAction;
+  const targetStatus = payload.status ? String(payload.status) : undefined;
   const events = [...(order.activityEvents ?? [])];
   let ti: OrderTradeInRecord = { ...order.tradeIn };
   let approvedCredit = order.approvedTradeInCredit ?? 0;
+
+  const stateGuard = canMutateTradeInAction(ti, action, targetStatus);
+  if (!stateGuard.allowed) {
+    throw new Error(stateGuard.reason);
+  }
 
   if (action === "schedule_inspection") {
     ti = {
@@ -538,7 +566,7 @@ export function localPreviewUpdateTradeIn(orderId: string, payload: Record<strin
           ? Number(payload.preliminary_estimate)
           : ti.preliminaryEstimate,
       inspectorName: String(payload.inspector_name || "").trim() || "Local Preview Admin",
-      inspectedAt: completed ? now : ti.inspectedAt,
+      inspectedAt: completed ? now : null,
       internalInspectionNotes:
         payload.internal_inspection_notes !== undefined ? String(payload.internal_inspection_notes) : ti.internalInspectionNotes,
       updatedAt: now,

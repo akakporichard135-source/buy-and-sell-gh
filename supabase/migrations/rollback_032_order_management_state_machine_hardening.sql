@@ -1,0 +1,19 @@
+-- ==============================================================================
+-- Rollback for Migration 032: Restore Migration 031 function bodies safely
+-- ==============================================================================
+-- Safe, non-destructive rollback:
+-- - Does NOT delete any orders, trade-ins, activity logs, or payment records.
+-- - Re-apply Migration 031's function definitions for admin_update_order_details
+--   and admin_update_order_trade_in ONLY if you need to revert Migration 032's
+--   stricter state-machine or Paid-amount consistency guards.
+-- ==============================================================================
+
+-- To roll back Migration 032 without affecting tables or data, re-run only
+-- Section 8 (admin_update_order_details and admin_update_order_trade_in) from:
+--   supabase/migrations/031_order_management_trade_in_and_tracking.sql
+--
+-- Verify privileges remain restricted after any rollback:
+--   REVOKE ALL ON FUNCTION public.admin_update_order_details(uuid, text, text, numeric, boolean, numeric, text, text, text, text) FROM public, anon;
+--   GRANT EXECUTE ON FUNCTION public.admin_update_order_details(uuid, text, text, numeric, boolean, numeric, text, text, text, text) TO authenticated;
+--   REVOKE ALL ON FUNCTION public.admin_update_order_trade_in(uuid, jsonb) FROM public, anon;
+--   GRANT EXECUTE ON FUNCTION public.admin_update_order_trade_in(uuid, jsonb) TO authenticated;

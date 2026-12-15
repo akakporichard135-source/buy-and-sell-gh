@@ -30,8 +30,11 @@ import { AdminOrderTradeInPanel } from "../../components/admin/AdminOrderTradeIn
 import { business } from "../../config/business";
 import {
   buildCustomerTrackingLink,
+  computeOrderFinancials,
   getOrderNextAction,
+  reconcilePaymentStatusAfterAmountChange,
   resolveOrderFinancials,
+  validatePaymentStatusTransition,
 } from "../../orders/orderWorkflow";
 import {
   archiveAdminOrder,
@@ -90,6 +93,9 @@ export function AdminOrderDetailPage() {
   const [paymentRefInput, setPaymentRefInput] = useState("");
   const [refundStatusInput, setRefundStatusInput] = useState<RefundStatus>("None");
   const [expectedDeliveryNoteInput, setExpectedDeliveryNoteInput] = useState("");
+  const [paidConfirmOpen, setPaidConfirmOpen] = useState(false);
+  const [paidConfirmAmountInput, setPaidConfirmAmountInput] = useState("");
+  const [paidConfirmRefInput, setPaidConfirmRefInput] = useState("");
 
   // Internal staff notes
   const [staffNote, setStaffNote] = useState("");
@@ -156,6 +162,22 @@ export function AdminOrderDetailPage() {
 
   const changePaymentStatus = async (paymentStatus: PaymentStatus) => {
     if (!order || saving) return;
+    const currentFin = resolveOrderFinancials(order);
+    const guard = validatePaymentStatusTransition({
+      nextStatus: paymentStatus,
+      finalOrderAmount: currentFin.finalOrderAmount,
+      amountPaid: currentFin.amountPaid,
+    });
+    if (!guard.allowed) {
+      // Never silently mark Paid while verified amount_paid is below final_order_amount!
+      setPaidConfirmAmountInput(String(currentFin.finalOrderAmount));
+      setPaidConfirmRefInput(order.paymentReference || "");
+      setPaidConfirmOpen(true);
+      setError("");
+      return;
+    }
+
+    setPaidConfirmOpen(false);
     setSaving(true);
     setError("");
     try {
@@ -165,6 +187,55 @@ export function AdminOrderDetailPage() {
       showToast(`Payment status updated to ${paymentStatus}.`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Payment status could not be updated.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmVerifiedPaid = async (mode: "full" | "partial") => {
+    if (!order || saving) return;
+    const currentFin = resolveOrderFinancials(order);
+    const parsedAmount = Number(paidConfirmAmountInput);
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      setError("Enter a valid non-negative verified cash/MoMo amount received.");
+      return;
+    }
+
+    if (mode === "full") {
+      const guard = validatePaymentStatusTransition({
+        nextStatus: "Paid",
+        finalOrderAmount: currentFin.finalOrderAmount,
+        amountPaid: parsedAmount,
+      });
+      if (!guard.allowed) {
+        setError(
+          `Verified amount (GHS ${parsedAmount.toLocaleString()}) is below Final Order Amount (GHS ${currentFin.finalOrderAmount.toLocaleString()}). Use "Record Partial Payment (Keep Pending)" for partial receipts.`
+        );
+        return;
+      }
+    }
+
+    const nextStatus: PaymentStatus =
+      mode === "full" ? "Paid" : parsedAmount > 0 ? "Pending" : "Unpaid";
+
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await updateAdminOrderDetails(order.id, {
+        paymentStatus: nextStatus,
+        amountPaid: parsedAmount,
+        paymentReference: paidConfirmRefInput,
+      });
+      setOrder(saved);
+      syncFormFieldsFromOrder(saved);
+      setPaidConfirmOpen(false);
+      showToast(
+        mode === "full"
+          ? `Verified payment of ${formatGhs(parsedAmount)} recorded and order marked Paid.`
+          : `Partial payment of ${formatGhs(parsedAmount)} recorded. Payment status kept as ${nextStatus}.`
+      );
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Failed to record verified payment.");
     } finally {
       setSaving(false);
     }
@@ -185,10 +256,24 @@ export function AdminOrderDetailPage() {
       return;
     }
 
+    const projectedFin = computeOrderFinancials({
+      subtotal: order.subtotal,
+      discountAmount: order.discountAmount ?? 0,
+      deliveryFee: parsedDelivery,
+      approvedTradeInCredit: order.approvedTradeInCredit ?? 0,
+      amountPaid: parsedPaid,
+    });
+    const reconciledStatus = reconcilePaymentStatusAfterAmountChange({
+      currentStatus: order.paymentStatus,
+      finalOrderAmount: projectedFin.finalOrderAmount,
+      amountPaid: parsedPaid,
+    });
+
     setSaving(true);
     setError("");
     try {
       const saved = await updateAdminOrderDetails(order.id, {
+        ...(reconciledStatus !== order.paymentStatus ? { paymentStatus: reconciledStatus } : {}),
         deliveryFee: parsedDelivery,
         clearDeliveryFee: trimmedDelivery === "",
         amountPaid: parsedPaid,
@@ -197,7 +282,12 @@ export function AdminOrderDetailPage() {
       });
       setOrder(saved);
       syncFormFieldsFromOrder(saved);
-      showToast("Payment ledger and balance updated.");
+      setPaidConfirmOpen(false);
+      showToast(
+        reconciledStatus !== order.paymentStatus
+          ? `Payment ledger saved. Payment status reconciled to ${reconciledStatus} because remaining balance is ${formatGhs(projectedFin.outstandingBalance)}.`
+          : "Payment ledger and balance updated."
+      );
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Failed to save payment ledger.");
     } finally {
@@ -977,8 +1067,86 @@ export function AdminOrderDetailPage() {
                 ))}
               </div>
               <p className="text-[0.7rem] text-slate-500 leading-snug m-0">
-                Never count an estimated or pending trade-in offer as money received. Only mark Paid after verifying cash/MoMo receipt.
+                Never count an estimated or pending trade-in offer as money received. Marking Paid requires verifying the full cash/MoMo payment amount below.
               </p>
+
+              {/* Inline Verification Guard when Admin attempts to mark Paid while amount_paid < finalOrderAmount */}
+              {paidConfirmOpen && (
+                <div
+                  data-testid="admin-verify-paid-panel"
+                  className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5 text-xs"
+                >
+                  <div className="font-bold text-amber-950">
+                    Confirm Verified Payment Before Marking Paid
+                  </div>
+                  <p className="text-[0.72rem] text-amber-900 leading-snug m-0">
+                    Verified paid amount is currently <strong>{formatGhs(financials.amountPaid)}</strong> out of{" "}
+                    <strong>{formatGhs(financials.finalOrderAmount)}</strong>
+                    {financials.approvedTradeInCredit > 0
+                      ? ` (after ${formatGhs(financials.approvedTradeInCredit)} approved trade-in credit — credit is never counted as cash paid)`
+                      : ""}
+                    . Confirm the actual MoMo, bank transfer, or cash received:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[0.7rem] font-bold text-amber-950 mb-1">
+                        Verified Cash / MoMo Received (GHS)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="1"
+                        data-testid="admin-verify-paid-amount-input"
+                        value={paidConfirmAmountInput}
+                        onChange={(e) => setPaidConfirmAmountInput(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[0.7rem] font-bold text-amber-950 mb-1">
+                        MoMo / Bank / Receipt Reference (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        data-testid="admin-verify-paid-ref-input"
+                        value={paidConfirmRefInput}
+                        onChange={(e) => setPaidConfirmRefInput(e.target.value)}
+                        placeholder="e.g. MoMo TXN 884210"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs text-slate-900"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      data-testid="admin-confirm-full-paid-btn"
+                      onClick={() => void handleConfirmVerifiedPaid("full")}
+                      className="admin-btn admin-btn-primary admin-btn-sm"
+                    >
+                      <CheckCircle2 size={13} />
+                      <span>Confirm Verified &amp; Mark Paid</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      data-testid="admin-record-partial-payment-btn"
+                      onClick={() => void handleConfirmVerifiedPaid("partial")}
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
+                    >
+                      <span>Record Partial (Keep Pending)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setPaidConfirmOpen(false)}
+                      className="admin-btn admin-btn-secondary admin-btn-sm text-slate-600"
+                    >
+                      <span>Cancel</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Editable Ledger Form */}

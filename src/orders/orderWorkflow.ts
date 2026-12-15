@@ -1,12 +1,14 @@
 import { business } from "../config/business";
 import {
   TRACKED_ORDERS_STORAGE_KEY,
+  isTestOrder,
   type CheckoutTradeInDraft,
   type OrderActivityEvent,
   type OrderFinancialSummary,
   type OrderRequestPayload,
   type OrderStatus,
   type OrderTradeInRecord,
+  type PaymentStatus,
   type StoredOrderRequest,
   type TradeInDeviceCategory,
   type TradeInStatus,
@@ -195,9 +197,96 @@ export function resolveOrderFinancials(order: OrderRequestPayload | StoredOrderR
   });
 }
 
+export type TradeInAdminAction =
+  | "schedule_inspection"
+  | "request_clarification"
+  | "save_inspection"
+  | "send_offer"
+  | "record_handover"
+  | "apply_credit"
+  | "set_status"
+  | "update_review";
+
+export const CLOSED_TRADE_IN_STATUSES: ReadonlySet<TradeInStatus> = new Set([
+  "Completed",
+  "Rejected",
+  "Cancelled",
+]);
+
+export const POST_INSPECTION_OFFER_ELIGIBLE_STATUSES: ReadonlySet<TradeInStatus> = new Set([
+  "Inspection Completed",
+  "Offer Sent",
+  "Declined",
+]);
+
+/**
+ * Mirrors Migration 032 SQL state-machine protection:
+ * prevents invalid backward transitions once a trade-in reaches Device Received,
+ * Credit Applied, Completed, Rejected, or Cancelled (or after customer acceptance).
+ */
+export function canMutateTradeInAction(
+  tradeIn: OrderTradeInRecord | null | undefined,
+  action: TradeInAdminAction,
+  targetStatus?: string
+): { allowed: boolean; reason?: string } {
+  if (!tradeIn) {
+    return { allowed: false, reason: "No trade-in request is attached to this order." };
+  }
+  if (CLOSED_TRADE_IN_STATUSES.has(tradeIn.status)) {
+    return {
+      allowed: false,
+      reason: `Trade-in ${tradeIn.tradeInReference} is closed (${tradeIn.status}) and cannot be reopened or modified.`,
+    };
+  }
+  if (tradeIn.status === "Credit Applied") {
+    if (action === "set_status" && targetStatus === "Completed") {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Trade-in credit has already been applied (${tradeIn.tradeInReference}). It can only be marked Completed and cannot be reopened.`,
+    };
+  }
+  if (tradeIn.status === "Device Received") {
+    if (action === "apply_credit") {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Physical trade-in device has already been received (${tradeIn.tradeInReference}). Only Apply Trade-In Credit is permitted next.`,
+    };
+  }
+  if (tradeIn.status === "Accepted" || tradeIn.status === "Awaiting Device Handover") {
+    if (action === "record_handover" || (action === "set_status" && targetStatus === "Cancelled")) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Customer has already accepted the trade-in offer (${tradeIn.tradeInReference}). Record physical device handover or cancel if handover does not occur.`,
+    };
+  }
+  return { allowed: true };
+}
+
 export function canTransitionTradeInStatus(from: TradeInStatus, to: TradeInStatus): boolean {
   if (from === to) return true;
   return (VALID_TRADE_IN_TRANSITIONS[from] ?? []).includes(to);
+}
+
+/**
+ * Explicit completed physical inspection gate (Migration 032):
+ * Requires ALL THREE:
+ * 1. Completed inspection timestamp (inspectedAt)
+ * 2. Post-inspection status (Inspection Completed / Offer Sent / Declined — never Inspection in Progress)
+ * 3. Recorded verified overall condition
+ */
+export function isPhysicalInspectionCompleted(tradeIn: OrderTradeInRecord | null | undefined): boolean {
+  if (!tradeIn) return false;
+  return Boolean(
+    tradeIn.inspectedAt &&
+      POST_INSPECTION_OFFER_ELIGIBLE_STATUSES.has(tradeIn.status) &&
+      tradeIn.verifiedOverallCondition?.trim()
+  );
 }
 
 export function canSendTradeInOffer(
@@ -205,9 +294,15 @@ export function canSendTradeInOffer(
   offerAmount: number,
   grossOrderTotal: number
 ): { allowed: boolean; reason?: string } {
-  if (!tradeIn) return { allowed: false, reason: "No trade-in request is attached to this order." };
-  if (!tradeIn.inspectedAt && !tradeIn.verifiedOverallCondition) {
-    return { allowed: false, reason: "Complete and save the physical inspection checklist before sending a final offer." };
+  const stateGuard = canMutateTradeInAction(tradeIn, "send_offer");
+  if (!stateGuard.allowed) return stateGuard;
+
+  if (!isPhysicalInspectionCompleted(tradeIn)) {
+    return {
+      allowed: false,
+      reason:
+        'Complete the physical inspection (with verified overall condition and completed timestamp) before sending a final offer. "Save In Progress" does not qualify.',
+    };
   }
   if (!Number.isFinite(offerAmount) || offerAmount <= 0) {
     return { allowed: false, reason: "Enter a positive GHS amount for the final trade-in offer." };
@@ -219,6 +314,102 @@ export function canSendTradeInOffer(
     };
   }
   return { allowed: true };
+}
+
+export function validatePaymentStatusTransition(input: {
+  nextStatus: PaymentStatus;
+  finalOrderAmount: number;
+  amountPaid: number;
+}): { allowed: boolean; shortfall: number; reason?: string } {
+  const finalAmt = Math.max(0, round2(input.finalOrderAmount));
+  const paidAmt = Math.max(0, round2(input.amountPaid));
+  const shortfall = Math.max(0, round2(finalAmt - paidAmt));
+
+  if (input.nextStatus === "Paid" && finalAmt > 0 && paidAmt < finalAmt) {
+    return {
+      allowed: false,
+      shortfall,
+      reason: `Cannot mark order Paid while verified Amount Paid (GHS ${paidAmt.toLocaleString()}) is below Final Order Amount (GHS ${finalAmt.toLocaleString()}). Record the verified payment first.`,
+    };
+  }
+  return { allowed: true, shortfall };
+}
+
+export function reconcilePaymentStatusAfterAmountChange(input: {
+  currentStatus: PaymentStatus;
+  finalOrderAmount: number;
+  amountPaid: number;
+}): PaymentStatus {
+  const finalAmt = Math.max(0, round2(input.finalOrderAmount));
+  const paidAmt = Math.max(0, round2(input.amountPaid));
+  if (input.currentStatus === "Paid" && finalAmt > 0 && paidAmt < finalAmt) {
+    return paidAmt > 0 ? "Pending" : "Unpaid";
+  }
+  return input.currentStatus;
+}
+
+export const ACTIVE_PIPELINE_ORDER_STATUSES: ReadonlySet<string> = new Set([
+  "Pending",
+  "Confirmed",
+  "Processing",
+  "Preparing for Dispatch",
+  "Ready for Pickup",
+  "Out for Delivery",
+]);
+
+export const COMPLETED_ORDER_STATUSES: ReadonlySet<string> = new Set([
+  "Delivered",
+  "Collected",
+  "Completed",
+]);
+
+export interface AdminDashboardOrderMetrics {
+  pendingOrders: number;
+  pipelineOrdersCount: number;
+  orderPipelineValue: number;
+  completedOrdersCount: number;
+  completedRevenue: number;
+  totalOrders: number;
+  testOrdersCount: number;
+}
+
+/**
+ * Authoritative Admin Dashboard KPI calculation:
+ * - Active pipeline includes Pending, Confirmed, Processing, Preparing for Dispatch, Ready for Pickup, Out for Delivery.
+ * - Completed orders include Delivered, Collected, and legacy Completed.
+ * - Verified completed revenue counts ONLY verified paid cash/MoMo funds on Paid completed orders
+ *   (never pending trade-in estimates, unaccepted offers, unreceived devices, trade-in credits, or unpaid balances).
+ */
+export function computeAdminDashboardOrderMetrics(orders: StoredOrderRequest[]): AdminDashboardOrderMetrics {
+  const nonDeleted = orders.filter((o) => !o.deletedAt);
+  const genuineOrders = nonDeleted.filter((o) => !isTestOrder(o));
+  const testOrdersCount = nonDeleted.length - genuineOrders.length;
+
+  const pendingOrders = genuineOrders.filter((o) => !o.archivedAt && o.status === "Pending").length;
+
+  const pipelineOrders = genuineOrders.filter(
+    (o) => !o.archivedAt && ACTIVE_PIPELINE_ORDER_STATUSES.has(o.status)
+  );
+  const orderPipelineValue = pipelineOrders.reduce(
+    (sum, o) => sum + resolveOrderFinancials(o).finalOrderAmount,
+    0
+  );
+
+  const completedOrders = genuineOrders.filter((o) => COMPLETED_ORDER_STATUSES.has(o.status));
+  const completedRevenue = completedOrders.reduce((sum, o) => {
+    if (o.paymentStatus !== "Paid") return sum;
+    return sum + resolveOrderFinancials(o).amountPaid;
+  }, 0);
+
+  return {
+    pendingOrders,
+    pipelineOrdersCount: pipelineOrders.length,
+    orderPipelineValue: round2(orderPipelineValue),
+    completedOrdersCount: completedOrders.length,
+    completedRevenue: round2(completedRevenue),
+    totalOrders: genuineOrders.length,
+    testOrdersCount,
+  };
 }
 
 export function canCustomerRespondToOffer(tradeIn: OrderTradeInRecord | null | undefined): boolean {

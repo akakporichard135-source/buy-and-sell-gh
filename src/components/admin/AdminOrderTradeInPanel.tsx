@@ -16,8 +16,10 @@ import {
 import { business } from "../../config/business";
 import {
   canApplyTradeInCredit,
+  canMutateTradeInAction,
   canRecordHandover,
   canSendTradeInOffer,
+  isPhysicalInspectionCompleted,
   resolveOrderFinancials,
 } from "../../orders/orderWorkflow";
 import {
@@ -159,6 +161,11 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
   const financials = resolveOrderFinancials(order);
   const grossOrderTotal = Math.max(0, financials.productSubtotal - financials.discountAmount) + financials.deliveryFee;
   const offerNumeric = Number(finalOfferAmount);
+  const inspectionCompleted = isPhysicalInspectionCompleted(tradeIn);
+  const canScheduleOrReview = canMutateTradeInAction(tradeIn, "schedule_inspection").allowed;
+  const canInspect = canMutateTradeInAction(tradeIn, "save_inspection").allowed;
+  const canReject = canMutateTradeInAction(tradeIn, "set_status", "Rejected").allowed;
+  const canCancel = canMutateTradeInAction(tradeIn, "set_status", "Cancelled").allowed;
   const offerGuard = canSendTradeInOffer(tradeIn, offerNumeric, grossOrderTotal);
   const handoverGuard = canRecordHandover(tradeIn);
   const creditGuard = canApplyTradeInCredit(tradeIn);
@@ -323,14 +330,20 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
       {/* TAB 1: REVIEW & SCHEDULE */}
       {activeTab === "review" && (
         <div className="space-y-4 text-xs">
+          {!canScheduleOrReview && (
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+              {canMutateTradeInAction(tradeIn, "schedule_inspection").reason}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="block font-bold text-slate-700 mb-1">Inspection Location</label>
               <input
                 type="text"
                 value={inspectionLocation}
+                disabled={!canScheduleOrReview}
                 onChange={(e) => setInspectionLocation(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs disabled:opacity-60"
               />
             </div>
             <div>
@@ -338,8 +351,9 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
               <input
                 type="datetime-local"
                 value={scheduledAt}
+                disabled={!canScheduleOrReview}
                 onChange={(e) => setScheduledAt(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs disabled:opacity-60"
               />
             </div>
           </div>
@@ -347,7 +361,7 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !canScheduleOrReview}
               data-testid="admin-schedule-inspection-btn"
               onClick={() =>
                 void runAction(
@@ -368,7 +382,7 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
 
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !canScheduleOrReview}
               onClick={() =>
                 void runAction(
                   { action: "set_status", status: "Pending Review", internal_inspection_notes: internalNotes },
@@ -387,13 +401,14 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
               <input
                 type="text"
                 value={clarificationNote}
+                disabled={!canScheduleOrReview}
                 onChange={(e) => setClarificationNote(e.target.value)}
                 placeholder="e.g. Please confirm storage size and whether Face ID works before visiting."
-                className="flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                className="flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs disabled:opacity-60"
               />
               <button
                 type="button"
-                disabled={saving || !clarificationNote.trim()}
+                disabled={saving || !canScheduleOrReview || !clarificationNote.trim()}
                 onClick={() =>
                   void runAction(
                     {
@@ -415,28 +430,28 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
           <div className="pt-3 border-t border-slate-200 flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={saving || tradeIn.status === "Credit Applied" || tradeIn.status === "Completed"}
+              disabled={saving || !canReject}
               onClick={() =>
                 void runAction(
                   { action: "set_status", status: "Rejected", internal_inspection_notes: internalNotes },
                   "Trade-in request rejected."
                 )
               }
-              className="admin-btn admin-btn-secondary admin-btn-sm text-rose-600 border-rose-200 hover:bg-rose-50"
+              className="admin-btn admin-btn-secondary admin-btn-sm text-rose-600 border-rose-200 hover:bg-rose-50 disabled:opacity-50"
             >
               <XCircle size={14} />
               <span>Reject Trade-In</span>
             </button>
             <button
               type="button"
-              disabled={saving || tradeIn.status === "Credit Applied" || tradeIn.status === "Completed"}
+              disabled={saving || !canCancel}
               onClick={() =>
                 void runAction(
                   { action: "set_status", status: "Cancelled", internal_inspection_notes: internalNotes },
                   "Trade-in request cancelled."
                 )
               }
-              className="admin-btn admin-btn-secondary admin-btn-sm text-slate-600"
+              className="admin-btn admin-btn-secondary admin-btn-sm text-slate-600 disabled:opacity-50"
             >
               Cancel Trade-In
             </button>
@@ -447,6 +462,11 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
       {/* TAB 2: PHYSICAL INSPECTION CHECKLIST */}
       {activeTab === "inspection" && (
         <div className="space-y-4 text-xs" data-testid="admin-inspection-checklist">
+          {!canInspect && (
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+              {canMutateTradeInAction(tradeIn, "save_inspection").reason}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <label className="block font-bold text-slate-700 mb-1">Verified Model *</label>
@@ -702,7 +722,8 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !canInspect}
+              data-testid="admin-save-inspection-progress-btn"
               onClick={() =>
                 void runAction(
                   {
@@ -741,7 +762,7 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
 
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !canInspect}
               data-testid="admin-complete-inspection-btn"
               onClick={() =>
                 void runAction(
@@ -786,11 +807,15 @@ export function AdminOrderTradeInPanel({ order, saving, onUpdateTradeIn }: Admin
       {/* TAB 3: FINAL VALUATION OFFER */}
       {activeTab === "offer" && (
         <div className="space-y-4 text-xs" data-testid="admin-tradein-offer-tab">
-          {!tradeIn.inspectedAt && !tradeIn.verifiedOverallCondition && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-semibold">
-              Complete and save the Physical Inspection checklist (Tab 2) before sending a final trade-in offer.
+          {!canMutateTradeInAction(tradeIn, "send_offer").allowed ? (
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+              {canMutateTradeInAction(tradeIn, "send_offer").reason}
             </div>
-          )}
+          ) : !inspectionCompleted ? (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-semibold">
+              Complete the Physical Inspection checklist (Tab 2 → <strong>Complete Physical Inspection</strong>) before sending a final offer. &ldquo;Save In Progress&rdquo; does not qualify.
+            </div>
+          ) : null}
 
           {tradeIn.customerDecision && (
             <div

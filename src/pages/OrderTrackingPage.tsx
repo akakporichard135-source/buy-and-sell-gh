@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeftRight,
@@ -106,6 +106,7 @@ export function OrderTrackingPage() {
   const [decisionNote, setDecisionNote] = useState("");
   const [respondingDecision, setRespondingDecision] = useState<"accepted" | "declined" | null>(null);
   const [actionBanner, setActionBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const lastFetchedAtRef = useRef<number>(0);
 
   const savedDeviceOrders = useMemo(() => listTrackedOrderCredentials(), [order?.referenceNumber]);
 
@@ -167,6 +168,7 @@ export function OrderTrackingPage() {
             "We could not verify that order reference and access key combination. Check your details and try again."
           );
         } else {
+          lastFetchedAtRef.current = Date.now();
           setOrder(fetched);
           saveTrackedOrderCredential({
             referenceNumber: fetched.referenceNumber,
@@ -193,13 +195,65 @@ export function OrderTrackingPage() {
     }
   }, [activeRef, activeToken, loadOrder]);
 
-  // Subscribe to live Realtime updates when an order is verified
+  // Subscribe to zero-PII Realtime broadcast pings + gentle visibility-aware fallback polling
+  const isTerminalSettledOrder = Boolean(
+    order &&
+      (order.status === "Cancelled" ||
+        ((order.status === "Delivered" || order.status === "Collected") &&
+          order.paymentStatus === "Paid" &&
+          (!order.tradeIn || ["Completed", "Declined", "Rejected", "Cancelled"].includes(order.tradeIn.status))))
+  );
+
   useEffect(() => {
     if (!order?.id || !activeRef || !activeToken) return;
-    return subscribeToCustomerOrderTracking(order.id, () => {
+    const unsubscribe = subscribeToCustomerOrderTracking(order.id, () => {
       void loadOrder(activeRef, activeToken, true);
     });
-  }, [order?.id, activeRef, activeToken, loadOrder]);
+
+    if (isTerminalSettledOrder || typeof window === "undefined" || typeof document === "undefined") {
+      return unsubscribe;
+    }
+
+    const POLL_INTERVAL_MS = 30_000;
+    const STALE_ON_VISIBLE_MS = 15_000;
+
+    let timerId: number | null = null;
+    const stopPolling = () => {
+      if (timerId !== null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+    };
+    const startPolling = () => {
+      stopPolling();
+      if (document.visibilityState !== "visible") return;
+      timerId = window.setInterval(() => {
+        if (document.visibilityState === "visible") {
+          void loadOrder(activeRef, activeToken, true);
+        }
+      }, POLL_INTERVAL_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stopPolling();
+      } else {
+        if (Date.now() - lastFetchedAtRef.current >= STALE_ON_VISIBLE_MS) {
+          void loadOrder(activeRef, activeToken, true);
+        }
+        startPolling();
+      }
+    };
+
+    startPolling();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      unsubscribe();
+      stopPolling();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [order?.id, activeRef, activeToken, isTerminalSettledOrder, loadOrder]);
 
   const handleLookupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,10 +263,16 @@ export function OrderTrackingPage() {
       setErrorMessage("Enter both your Order Reference and Private Access Key.");
       return;
     }
-    setActiveRef(ref);
-    setActiveToken(tok);
+    setErrorMessage("");
     if (routeReference?.toUpperCase() !== ref.toUpperCase()) {
-      navigate(`/track-order/${encodeURIComponent(ref)}`, { replace: true });
+      // Navigate once carrying the token in router state so the route effect issues a single clean fetch (no aborted duplicate request).
+      navigate(`/track-order/${encodeURIComponent(ref)}`, {
+        replace: true,
+        state: { trackingToken: tok },
+      });
+    } else if (activeRef !== ref || activeToken !== tok) {
+      setActiveRef(ref);
+      setActiveToken(tok);
     } else {
       void loadOrder(ref, tok, false);
     }
