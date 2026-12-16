@@ -1456,6 +1456,8 @@ export interface ResolveColorGalleryOptions {
   fallbackImages?: ColorGalleryImage[];
   watchBandStyle?: string;
   watchBandColor?: string;
+  /** Restrict branded catalogue galleries to admin-managed, unambiguous images. */
+  requireManagedImages?: boolean;
 }
 
 /**
@@ -1467,8 +1469,9 @@ export interface ResolveColorGalleryOptions {
  *    ever polluting the gallery with sibling colours.
  * 3. For Apple Watch, appends the explicitly labeled genuine Band Detail studio view for the
  *    selected band style & band colour without altering or mislabeling the selected Case Finish.
- * 4. Missing colour-specific assets fall back gracefully to unassigned neutral product images
- *    (strictly excluding images tagged for other colours) — never substituting wrong colours.
+ * 4. Missing colour-specific assets normally fall back to unassigned neutral product images,
+ *    excluding images tagged for other colours. Callers may require managed images to suppress
+ *    static or ambiguous fallbacks for the Brand New catalogue.
  */
 export function resolveColorGallery({
   product,
@@ -1479,6 +1482,7 @@ export function resolveColorGallery({
   fallbackImages = [],
   watchBandStyle,
   watchBandColor,
+  requireManagedImages = false,
 }: ResolveColorGalleryOptions): ResolvedColorGallery {
   const slug = product?.slug || explicitSlug || "";
   const primaryColor = extractPrimaryColorLabel(
@@ -1511,7 +1515,7 @@ export function resolveColorGallery({
     const cvMap = publishedGallery.colorVariantGalleries;
     if (cvMap) {
       let matched = cvMap[colorVariantId];
-      if (!matched) {
+      if (!matched && !requireManagedImages) {
         for (const [k, list] of Object.entries(cvMap)) {
           const suffix = k.includes("::") ? k.split("::").pop() : k;
           if (suffix && normalizeColorKey(suffix) === colorKey && list?.length) {
@@ -1680,7 +1684,7 @@ export function resolveColorGallery({
   // -------------------------------------------------------------------------
   // TIER 3: Verified authentic single-colour studio imagery (strictly THIS colour only!)
   // -------------------------------------------------------------------------
-  if (slug && primaryColor) {
+  if (!requireManagedImages && slug && primaryColor) {
     const familyKey = resolveVerifiedStaticColorFamily(slug, screenSize);
     if (familyKey && VERIFIED_COLOR_GALLERIES[familyKey]) {
       const familyMap = VERIFIED_COLOR_GALLERIES[familyKey];
@@ -1710,6 +1714,17 @@ export function resolveColorGallery({
   // TIER 3b: Single-finish products (e.g. White AirPods, Silver Mac mini, Clear Case)
   // -------------------------------------------------------------------------
   const productColors = (product?.colors || []).map((c) => c.trim()).filter(Boolean);
+  if (requireManagedImages && productColors.length > 1) {
+    return finalize({
+      images: [],
+      mainImage: undefined,
+      colorVariantId,
+      colorKey,
+      colorName: primaryColor,
+      source: "empty",
+      hasDedicatedColorImages: false,
+    });
+  }
   if (
     product &&
     productColors.length === 1 &&
@@ -1746,7 +1761,7 @@ export function resolveColorGallery({
         });
       }
     }
-    if (singleFinishCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
+    if (!requireManagedImages && singleFinishCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
       singleFinishCandidates.push({
         src: localCatalogueImageBySlug[slug],
         alt: `${productName} in ${primaryColor}`,
@@ -1806,14 +1821,14 @@ export function resolveColorGallery({
     }
   }
 
-  if (neutralCandidates.length === 0 && fallbackImages.length > 0) {
+  if (!requireManagedImages && neutralCandidates.length === 0 && fallbackImages.length > 0) {
     for (const img of fallbackImages) {
       if (siblingColors.some((sib) => textMentionsColor(img.alt || "", sib))) continue;
       neutralCandidates.push(img);
     }
   }
 
-  if (neutralCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
+  if (!requireManagedImages && neutralCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
     neutralCandidates.push({
       src: localCatalogueImageBySlug[slug],
       alt: `${productName}${primaryColor ? ` — ${primaryColor}` : ""}`,

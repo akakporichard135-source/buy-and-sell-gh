@@ -62,6 +62,8 @@ import {
   withInventoryLaneTag,
   type InventoryConditionLane,
 } from "../../catalog/conditionIsolation";
+import { getProductFamilyMembership, withProductFamilyMembership } from "../../catalog/productFamilyMembership";
+import { isIphoneUkUsedGeneration } from "../../catalog/shopClassification";
 import type { MainWebsiteSection, Product, ProductImage, ProductVariant } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import {
@@ -90,6 +92,7 @@ interface ProductFormState {
   generation: string;
   condition: Product["condition"];
   inventoryLane: InventoryConditionLane;
+  productFamily: string;
   conditionGradingNote: string;
   price: string;
   previousPrice: string;
@@ -132,6 +135,7 @@ export const productToForm = (product: Product): ProductFormState => ({
   generation: product.generation ?? "",
   condition: product.condition,
   inventoryLane: getProductConditionLane(product),
+  productFamily: getProductFamilyMembership(product)?.label ?? "",
   conditionGradingNote: getConditionGradingNote(product.specifications ?? product.specs),
   price: String(product.price),
   previousPrice:
@@ -1829,6 +1833,27 @@ function ProductForm({
   const [variantError, setVariantError] = useState("");
   const existingProduct = products.find((p) => p.id === form.id);
   const existingVariants = existingProduct?.variants ?? [];
+  const familyOptions = useMemo(() => {
+    const options = new Map<string, string>();
+    for (const product of products) {
+      if (product.condition !== "Brand New" || getProductConditionLane(product) !== "brand-new") continue;
+      if ((product.mainWebsiteSection ?? getProductSectionFallback(product)) !== form.mainWebsiteSection) continue;
+      const membership = getProductFamilyMembership(product);
+      if (membership) options.set(membership.id, membership.label);
+    }
+    return Array.from(options.values()).sort((a, b) => a.localeCompare(b));
+  }, [products, form.mainWebsiteSection]);
+  const canChooseProductFamily =
+    form.condition === "Brand New" &&
+    form.inventoryLane === "brand-new" &&
+    ["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection) &&
+    !isIphoneUkUsedGeneration({
+      slug: form.slug,
+      name: form.name,
+      model: form.model,
+      category: form.category,
+      mainWebsiteSection: form.mainWebsiteSection,
+    });
 
   const addStorageVariant = async () => {
     const storage = newVariantStorage.trim();
@@ -2439,6 +2464,29 @@ function ProductForm({
                 placeholder="Product family"
                 className="w-full p-2.5 rounded-lg border border-slate-200 bg-white"
               />
+            </div>
+          )}
+
+          {canChooseProductFamily && (
+            <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+              <label htmlFor="admin-catalogue-family" className="mb-1.5 block font-bold text-slate-800">
+                Brand-new catalogue family
+              </label>
+              <input
+                id="admin-catalogue-family"
+                list="admin-catalogue-family-options"
+                value={form.productFamily}
+                onChange={(event) => update("productFamily", event.target.value)}
+                placeholder="Create or choose a family, e.g. MacBook Air or iPhone 18 Pro Series"
+                className="w-full rounded-lg border border-slate-200 bg-white p-2.5"
+                autoComplete="off"
+              />
+              <datalist id="admin-catalogue-family-options">
+                {familyOptions.map((family) => <option key={family} value={family} />)}
+              </datalist>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+                Use the same family name on each model record that belongs together. Type a new name to create a family, or leave it empty to use the default catalogue grouping. Existing product records, variants, and image galleries remain separate.
+              </p>
             </div>
           )}
 
@@ -3490,6 +3538,18 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
     form.inventoryLane
   );
   const tags = withProductPurchaseAction(combinedTags, form.purchaseAction);
+  const canAssignFamily =
+    form.condition === "Brand New" &&
+    form.inventoryLane === "brand-new" &&
+    ["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection) &&
+    !isIphoneUkUsedGeneration({
+      slug: form.slug,
+      name: form.name,
+      model: form.model,
+      category: form.category,
+      mainWebsiteSection: form.mainWebsiteSection,
+    });
+  const familyTags = withProductFamilyMembership(tags, canAssignFamily ? form.productFamily : "");
 
   return normalizeProduct({
     ...(existing ?? {}),
@@ -3536,7 +3596,7 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
     popular: form.popular,
     available: form.available && stockStatus !== "Sold",
     archived: form.archived,
-    tags,
+    tags: familyTags,
     createdAt: form.createdAt ?? new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   } as Product, false);

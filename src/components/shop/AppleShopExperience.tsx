@@ -30,10 +30,12 @@ import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import {
   buildShopFamilyGroups,
   extractChipOptions,
+  extractRecordedScreenSizes,
   extractScreenSize,
   extractWatchCaseSizes,
   getEffectiveCondition,
   getProductFamilyBucket,
+  getProductStartingPrice,
   getProductShopBuyPath,
   getShopAccessoriesForCategory,
   isShopDeviceForCategory,
@@ -42,7 +44,7 @@ import {
   searchShopCatalog,
   sortShopDevicesNewest,
 } from "../../catalog/shopClassification";
-import { getCardPriceDisplay } from "../../utils/productPricing";
+import { formatPrice, getCardPriceDisplay } from "../../utils/productPricing";
 import { getSelectableStorageOptions } from "../../utils/variantSelection";
 import { SEO } from "../SEO";
 import { attachDragAndResizeScroll } from "../../hooks/useHorizontalCarousel";
@@ -707,11 +709,14 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
               <div className="bsg-shop-tray-grid">
                 {selectedFamily.products.map((prod) => {
                   const canBuy = isProductOrderable(prod) && getPublicPurchaseAction(prod) === "buy";
-                  const priceText = getCardPriceDisplay(prod).current;
+                  const startingPrice = getProductStartingPrice(prod);
+                  const priceText = startingPrice !== null
+                    ? `From ${formatPrice(startingPrice)}`
+                    : "Confirm availability";
                   const imgSrc = resolveShopProductImageSrc(prod, activeConfig);
                   const imgPres = findProductImgPresentation(prod, imgSrc);
                   const effectiveImgSrc = resolveEffectiveImageUrl(imgSrc, imgPres);
-                  const sz = category === "watch" ? extractWatchCaseSizes(prod).join(" / ") : extractScreenSize(prod, category);
+                  const sz = extractRecordedScreenSizes(prod).join(" / ");
                   const chips = extractChipOptions(prod).slice(0, 2);
                   const storages = getSelectableStorageOptions(prod).slice(0, 4);
 
