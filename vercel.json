@@ -87,7 +87,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|favicon.ico|robots.txt|sitemap.xml).*)",
+      "source": "/((?!api(?:/|$)|assets/|favicon.ico|robots.txt|sitemap.xml).*)",
       "has": [
         {
           "type": "host",
@@ -97,7 +97,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/((?!assets/|favicon.ico|robots.txt|sitemap.xml).*)",
+      "source": "/((?!api(?:/|$)|assets/|favicon.ico|robots.txt|sitemap.xml).*)",
       "has": [
         {
           "type": "host",
@@ -107,7 +107,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/((?!assets/|favicon.ico|robots.txt|sitemap.xml).*)",
+      "source": "/((?!api(?:/|$)|assets/|favicon.ico|robots.txt|sitemap.xml).*)",
       "has": [
         {
           "type": "query",
@@ -117,7 +117,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/((?!assets/|favicon.ico|robots.txt|sitemap.xml).*)",
+      "source": "/((?!api(?:/|$)|assets/|favicon.ico|robots.txt|sitemap.xml).*)",
       "has": [
         {
           "type": "cookie",
@@ -128,7 +128,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/((?!assets/|favicon.ico|robots.txt|sitemap.xml|admin(?:/|$)).*)",
+      "source": "/((?!api(?:/|$)|assets/|favicon.ico|robots.txt|sitemap.xml|admin(?:/|$)).*)",
       "destination": "/index.html"
     }
   ]

@@ -11,15 +11,31 @@ import { testArchiveAndDeleteNotifications } from "./test-archive-and-notificati
 import { testWordBreaksAndResponsive } from "./test-word-breaks-and-responsive.mjs";
 import { testPromotionsSystem } from "./test-promotions-system.mjs";
 import { testSimplifiedPromotionsAndBundles } from "./test-simplified-promotions-and-bundles.mjs";
-import { testLivePublishingAndRealtimePromotions } from "./test-live-publishing-and-realtime-promotions.mjs";
 import { testPs5PromotionAndPdpPolish } from "./test-ps5-promotion-and-pdp-polish.mjs";
 import { testPromotionsEditorAndAdminText } from "./test-promotions-editor-and-admin-text.mjs";
 import { testCompletePromotionsAdminAndTiers } from "./test-complete-promotions-admin-and-tiers.mjs";
-import { testProductDraftAndPublishWorkflow } from "./test-product-draft-and-publish-workflow.mjs";
-import { testOthersMarketplace } from "./test-others-marketplace.mjs";
 import { testImageBackgroundMatching } from "./test-image-background-matching.mjs";
 import { testLearnMoreAndColourSystem } from "./test-learn-more-and-colour-system.mjs";
 import { testOrderTradeInSystem } from "./test-order-trade-in-system.mjs";
+import { testShoppingAssistant } from "./test-shopping-assistant.mjs";
+
+const testResults = [];
+const explicitOfflineMode = process.env.BUYSELL_TEST_MODE === "offline";
+async function runTest(name, action) {
+  console.log(`[RUNNING] ${name}`);
+  try {
+    await action();
+    testResults.push({ name, status: "PASSED" });
+    console.log(`[PASSED] ${name}`);
+  } catch (error) {
+    testResults.push({ name, status: "FAILED", error });
+    console.error(`[FAILED] ${name}: ${error instanceof Error ? error.stack ?? error.message : error}`);
+  }
+}
+function skipTest(name, reason) {
+  testResults.push({ name, status: "SKIPPED", reason });
+  console.log(`[SKIPPED] ${name}: ${reason}`);
+}
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -443,13 +459,13 @@ try {
   assert.equal(catalogueDiscovery.getElectronicsProducts(discoveryProducts, "audio-music-equipment").length, 1, "Explicit audio listings map to Audio & Music Equipment");
   assert.equal(catalogueDiscovery.getProductRam(discoveryProducts[1]), "12GB", "RAM remains compatible with the existing specifications field");
   assert.deepEqual(catalogueDiscovery.withProductRam(["RAM: 8GB", "Dual SIM"], "16GB"), ["RAM: 16GB", "Dual SIM"], "Admin RAM updates replace only the RAM specification");
-  testMarketplace({ product, productEditor, repository, catalogueDiscovery, marketplace, productImages, storefrontTaxonomy, productPresentation });
-  testStore({ presentation: storePresentation, product, productEditor, repository, catalogueDiscovery, productImages,
+  await runTest("Marketplace unit tests", () => testMarketplace({ product, productEditor, repository, catalogueDiscovery, marketplace, productImages, storefrontTaxonomy, productPresentation }));
+  await runTest("Store unit tests", async () => testStore({ presentation: storePresentation, product, productEditor, repository, catalogueDiscovery, productImages,
     shopSource: await readFile(path.join(projectRoot, "src/pages/ShopPage.tsx"), "utf8"),
     cardSource: await readFile(path.join(projectRoot, "src/components/StoreProductCard.tsx"), "utf8"),
-  });
-  await testOrderManagement(projectRoot);
-  await testArchiveAndDeleteNotifications(projectRoot);
+  }));
+  await runTest("Order management tests", () => testOrderManagement(projectRoot));
+  await runTest("Archive and notification tests", () => testArchiveAndDeleteNotifications(projectRoot));
 
   const notificationStorageData = new Map();
   const notificationStorage = {
@@ -1603,20 +1619,50 @@ try {
     }
   }
 
-  await testWordBreaksAndResponsive(projectRoot);
-  await testPromotionsSystem(projectRoot, bundle, outdir);
-  await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);
-  await testLivePublishingAndRealtimePromotions(projectRoot, bundle, outdir);
-  await testPs5PromotionAndPdpPolish(projectRoot);
-  await testPromotionsEditorAndAdminText(projectRoot, bundle, outdir);
-  await testCompletePromotionsAdminAndTiers(projectRoot, bundle, outdir);
-  await testProductDraftAndPublishWorkflow();
-  await testOthersMarketplace();
-  await testImageBackgroundMatching(projectRoot, bundle, outdir);
-  await testLearnMoreAndColourSystem(projectRoot, bundle, outdir);
-  await testOrderTradeInSystem(projectRoot, bundle, outdir);
+  testResults.push({ name: "Existing catalogue/application assertions", status: "PASSED" });
+  console.log("[PASSED] Existing catalogue/application assertions");
+  await runTest("Typography and responsive safeguards", () => testWordBreaksAndResponsive(projectRoot));
+  await runTest("Promotions and campaigns", () => testPromotionsSystem(projectRoot, bundle, outdir));
+  await runTest("Simplified promotions and bundles", () => testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir));
+  await runTest("PS5 promotion and product page polish", () => testPs5PromotionAndPdpPolish(projectRoot));
+  await runTest("Promotions editor and admin text", () => testPromotionsEditorAndAdminText(projectRoot, bundle, outdir));
+  await runTest("Promotions administration and tiers", () => testCompletePromotionsAdminAndTiers(projectRoot, bundle, outdir));
+  await runTest("Image background matching", () => testImageBackgroundMatching(projectRoot, bundle, outdir));
+  await runTest("Learn More and colour system", () => testLearnMoreAndColourSystem(projectRoot, bundle, outdir));
+  await runTest("Order and trade-in system", () => testOrderTradeInSystem(projectRoot, bundle, outdir));
+  await runTest("AI shopping assistant unit and route tests", () => testShoppingAssistant(projectRoot, outdir));
 
-  console.log("All tests passed");
+  const liveReason = explicitOfflineMode
+    ? "BUYSELL_TEST_MODE=offline was explicitly selected."
+    : "No disposable local Supabase fixture is configured; these legacy integration scripts target live project data and are unsafe to run here.";
+  skipTest("Live Supabase promotions integration", liveReason);
+  skipTest("Live Supabase product workflow integration", liveReason);
+  skipTest("Live Supabase marketplace integration", liveReason);
+} catch (error) {
+  testResults.push({ name: "Core existing source assertions", status: "FAILED", error });
+  console.error(`[FAILED] Core existing source assertions: ${error instanceof Error ? error.stack ?? error.message : error}`);
+  const notRun = [
+    "Typography and responsive safeguards", "Promotions and campaigns", "Simplified promotions and bundles",
+    "PS5 promotion and product page polish", "Promotions editor and admin text", "Promotions administration and tiers",
+    "Image background matching", "Learn More and colour system", "Order and trade-in system",
+    "AI shopping assistant unit and route tests",
+  ];
+  for (const name of notRun) {
+    if (!testResults.some((result) => result.name === name)) skipTest(name, "Core source assertions failed before this suite ran.");
+  }
+  const liveNames = ["Live Supabase promotions integration", "Live Supabase product workflow integration", "Live Supabase marketplace integration"];
+  for (const name of liveNames) {
+    if (!testResults.some((result) => result.name === name)) skipTest(name, "Legacy integration requires a non-redirectable live project; production access is prohibited.");
+  }
 } finally {
+  const passed = testResults.filter((result) => result.status === "PASSED").length;
+  const failed = testResults.filter((result) => result.status === "FAILED").length;
+  const skipped = testResults.filter((result) => result.status === "SKIPPED").length;
+  console.log(`\nTEST SUMMARY: PASSED ${passed} | FAILED ${failed} | SKIPPED ${skipped}`);
+  for (const status of ["PASSED", "FAILED", "SKIPPED"]) {
+    const names = testResults.filter((result) => result.status === status).map((result) => result.name);
+    if (names.length) console.log(`${status}: ${names.join("; ")}`);
+  }
+  if (failed > 0) process.exitCode = 1;
   await rm(outdir, { recursive: true, force: true });
 }
