@@ -292,7 +292,16 @@ export function MinimalEditorialProductStory({
     typeof window !== "undefined" ? window.innerWidth <= 768 : false
   );
   const [heroVideoFailed, setHeroVideoFailed] = useState(false);
-  const [heroVideoPaused, setHeroVideoPaused] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
+  );
+  const [heroVideoPaused, setHeroVideoPaused] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
+  );
   const heroVideoRef = useRef<HTMLVideoElement>(null);
 
   const highlightsCarousel = useHorizontalCarousel<HTMLDivElement>({
@@ -303,6 +312,21 @@ export function MinimalEditorialProductStory({
   useEffect(() => {
     setHeroVideoFailed(false);
   }, [resolvedHeroVideo, resolvedHeroMobileVideo]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotionPreference = () => {
+      setPrefersReducedMotion(motionPreference.matches);
+      if (motionPreference.matches) {
+        heroVideoRef.current?.pause();
+        setHeroVideoPaused(true);
+      }
+    };
+    syncMotionPreference();
+    motionPreference.addEventListener("change", syncMotionPreference);
+    return () => motionPreference.removeEventListener("change", syncMotionPreference);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -440,7 +464,7 @@ export function MinimalEditorialProductStory({
       if (key === "chapters" && showChapters) links.push({ href: "#features", label: "Features" });
       if (key === "comparison" && showComparison) links.push({ href: "#compare", label: "Compare" });
       if (key === "curated-shelf" && showCuratedShelf) links.push({ href: "#shop-related", label: "Shop" });
-      if (key === "information" && showInformation && !showCuratedShelf) {
+      if (key === "information" && showInformation) {
         links.push({ href: "#details", label: "Details" });
       }
     }
@@ -812,14 +836,14 @@ export function MinimalEditorialProductStory({
                 {item.label}
               </a>
             ))}
-            {story.buyPath ? (
-              <StoryActionLink
-                to={story.buyPath}
-                label={story.buyLabel ?? "Buy"}
-                className="minimal-editorial-subnav-buy"
-              />
-            ) : null}
           </div>
+          {story.buyPath ? (
+            <StoryActionLink
+              to={story.buyPath}
+              label={story.buyLabel ?? "Buy"}
+              className="minimal-editorial-subnav-buy"
+            />
+          ) : null}
         </div>
       </nav>
 
@@ -870,7 +894,7 @@ export function MinimalEditorialProductStory({
               className="minimal-editorial-hero-video"
               src={activeHeroVideo}
               poster={activeHeroPoster}
-              autoPlay={story.hero?.autoplay !== false}
+              autoPlay={story.hero?.autoplay !== false && !prefersReducedMotion}
               muted={story.hero?.muted !== false}
               loop={story.hero?.loop !== false}
               controls={Boolean(story.hero?.controls)}

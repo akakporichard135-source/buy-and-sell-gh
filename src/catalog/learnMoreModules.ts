@@ -236,7 +236,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Pocketable phone that unfolds into a dual-screen canvas.",
           image: "/products/iphone-redesign/hero-iphone-duo-clean.png",
           alt: "iPhone Duo foldable smartphone",
-          fallbackPriceText: "From GH₵ 28,000",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-iphone/iphone-duo",
           learnMorePath: "/iphone/iphone-duo",
           specs: [
@@ -253,7 +253,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Ultimate titanium performance, optics, and battery endurance.",
           image: "/products/iphone-redesign/lineup-iphone-18-pro.webp",
           alt: "iPhone 18 Pro in deep burgundy",
-          fallbackPriceText: "From GH₵ 20,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-iphone/iphone-18-pro",
           learnMorePath: "/iphone/iphone-18-pro",
           specs: [
@@ -270,7 +270,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Featherlight thinness with flagship power in your pocket.",
           image: "/products/iphone-redesign/lineup-iphone-air.webp",
           alt: "iPhone Air slim profile",
-          fallbackPriceText: "From GH₵ 17,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-iphone/iphone-air",
           learnMorePath: "/iphone/iphone-air",
           specs: [
@@ -287,7 +287,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Superb everyday display, dual 48MP cameras, and all-day battery.",
           image: "/products/iphone-redesign/lineup-iphone-17.webp",
           alt: "iPhone 17 studio finish",
-          fallbackPriceText: "From GH₵ 15,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-iphone/iphone-17",
           learnMorePath: "/iphone/iphone-17",
           specs: [
@@ -461,7 +461,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Strikingly thin, fanless M-series power with up to 18 hours battery.",
           image: "/products/colors/macbook-air/sky-blue-13-studio.jpg",
           alt: "MacBook Air 13-inch in Sky Blue",
-          fallbackPriceText: "From GH₵ 17,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-mac/macbook-air-13-inch-m4",
           learnMorePath: "/mac/macbook-air",
           specs: [
@@ -478,7 +478,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Liquid Retina XDR display, active cooling, and pro port expansion.",
           image: "/products/colors/macbook-pro/space-black-14-studio.jpg",
           alt: "MacBook Pro 14-inch in Space Black",
-          fallbackPriceText: "From GH₵ 24,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-mac/macbook-pro-14-inch-m4",
           learnMorePath: "/mac/macbook-pro",
           specs: [
@@ -617,7 +617,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Ultra-thin wide-angle OLED display and advanced health sensing.",
           image: "/products/watch-redesign/lineup-watch-series-12.webp",
           alt: "Apple Watch Series 12",
-          fallbackPriceText: "From GH₵ 13,000",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-watch/apple-watch-series-12",
           learnMorePath: "/watch/apple-watch-series-12",
           specs: [
@@ -763,7 +763,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "The largest foldable display ever on iPhone.",
           image: "/products/iphone-redesign/hero-iphone-duo-clean.png",
           alt: "iPhone Duo",
-          fallbackPriceText: "From GH₵ 28,000",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-iphone/iphone-duo",
           learnMorePath: "/iphone/iphone-duo",
           specs: [
@@ -780,7 +780,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Triple 48MP Pro Fusion + 5x Telephoto in titanium.",
           image: "/products/iphone-redesign/lineup-iphone-18-pro.webp",
           alt: "iPhone 18 Pro",
-          fallbackPriceText: "From GH₵ 20,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-iphone/iphone-18-pro",
           learnMorePath: "/iphone/iphone-18-pro",
           specs: [
@@ -797,7 +797,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Ultra-slim silhouette built for effortless carry.",
           image: "/products/iphone-redesign/lineup-iphone-air.webp",
           alt: "iPhone Air",
-          fallbackPriceText: "From GH₵ 17,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-iphone/iphone-air",
           learnMorePath: "/iphone/iphone-air",
           specs: [
@@ -1269,7 +1269,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "Featherlight mobility for study, travel, and daily work.",
           image: "/products/colors/macbook-air/sky-blue-13-studio.jpg",
           alt: "MacBook Air 13-inch",
-          fallbackPriceText: "From GH₵ 17,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-mac/macbook-air-13-inch-m4",
           learnMorePath: "/mac/macbook-air",
           specs: [
@@ -1303,7 +1303,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "120Hz XDR display, HDMI, SDXC slot, and active thermal headroom.",
           image: "/products/colors/macbook-pro/space-black-14-studio.jpg",
           alt: "MacBook Pro 14-inch",
-          fallbackPriceText: "From GH₵ 24,500",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-mac/macbook-pro-14-inch-m4",
           learnMorePath: "/mac/macbook-pro",
           specs: [
@@ -1414,7 +1414,7 @@ export const learnMoreInteractiveExperiences: Record<string, LearnMoreInteractiv
           tagline: "In-ear silicone seal, up to 2× ANC, heart-rate sensing, and MagSafe USB-C.",
           image: "/products/airpods-redesign/compare-airpods-pro-3.webp",
           alt: "AirPods Pro 3",
-          fallbackPriceText: "From GH₵ 3,600",
+          fallbackPriceText: "Confirm current price",
           buyPath: "/shop/buy-airpods/airpods-pro-3",
           learnMorePath: "/airpods/airpods-pro-3",
           specs: [
@@ -2595,7 +2595,8 @@ export function getLearnMoreInteractiveExperience(slug?: string): LearnMoreInter
     const macShelf = learnMoreInteractiveExperiences["macbook-air"].curatedShowcase;
     return {
       ...base,
-      comparison: learnMoreInteractiveExperiences["macbook-air"].comparison,
+      comparison:
+        key === "mac-mini" ? undefined : learnMoreInteractiveExperiences["macbook-air"].comparison,
       curatedShowcase: macShelf
         ? {
             ...macShelf,
