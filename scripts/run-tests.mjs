@@ -20,6 +20,7 @@ import { testOthersMarketplace } from "./test-others-marketplace.mjs";
 import { testImageBackgroundMatching } from "./test-image-background-matching.mjs";
 import { testLearnMoreAndColourSystem } from "./test-learn-more-and-colour-system.mjs";
 import { testOrderTradeInSystem } from "./test-order-trade-in-system.mjs";
+import { testAiShoppingAssistant } from "./test-ai-shopping-assistant.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -1873,6 +1874,8 @@ try {
   await testImageBackgroundMatching(projectRoot, bundle, outdir);
   await testLearnMoreAndColourSystem(projectRoot, bundle, outdir);
   await testOrderTradeInSystem(projectRoot, bundle, outdir);
+
+  await testAiShoppingAssistant(projectRoot, bundle, outdir);
 
   console.log("All tests passed");
 } finally {

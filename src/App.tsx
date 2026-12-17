@@ -10,6 +10,9 @@ import { WhatsAppButton } from "./components/WhatsAppButton";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { isAdminHostname } from "./config/adminHost";
 import { useSiteMotion } from "./motion/useSiteMotion";
+import { isShoppingAssistantEnabled } from "./assistant/assistantConfig";
+
+const ShoppingAssistant = lazy(() => import("./assistant/ShoppingAssistant").then((module) => ({ default: module.ShoppingAssistant })));
 
 const AboutPage = lazy(() => import("./pages/AboutPage").then((module) => ({ default: module.AboutPage })));
 const AccountPage = lazy(() => import("./pages/AccountPage").then((module) => ({ default: module.AccountPage })));
@@ -235,6 +238,7 @@ function PublicShell() {
       </main>
       <Footer />
       <WhatsAppButton className="floating-whatsapp fixed z-40 px-4 py-3 shadow-2xl">Chat</WhatsAppButton>
+      {isShoppingAssistantEnabled(import.meta.env) && <ShoppingAssistant />}
     </div>
     </BuyJourneyProvider>
   );
