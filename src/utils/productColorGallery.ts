@@ -230,6 +230,15 @@ const VERIFIED_COLOR_GALLERIES: Record<string, Record<string, ColorGalleryImage[
       { src: "/products/colors/iphone-16-pro/black-titanium-studio.jpg", alt: "iPhone 16 Pro in Black Titanium front and back", title: "Front & Back Studio" },
     ],
   },
+  "iphone-16-pro-max": {
+    "desert-titanium": [
+      {
+        src: localCatalogueImageBySlug["iphone-16-pro-max"],
+        alt: "iPhone 16 Pro Max in Desert Titanium",
+        title: "Main Finish View",
+      },
+    ],
+  },
   "iphone-16": {
     black: [
       { src: "/products/colors/iphone-16/black-hero.webp", alt: "iPhone 16 in Black front and back", title: "Front & Back View" },
@@ -1447,6 +1456,73 @@ function textMentionsColor(text: string, colorName: string): boolean {
   return hay.includes(needle);
 }
 
+function normalizeGalleryModelText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/iphone(?=\d)/g, "iphone ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isVerifiedBrandNewStaticImageForSelection(
+  image: ColorGalleryImage,
+  slug: string,
+  selectedColor: string,
+  screenSize?: string,
+  productColors: string[] = []
+): boolean {
+  const normalizedSlug = slug.toLowerCase().replace(/-inch-/g, "-");
+  const normalizedAlt = normalizeGalleryModelText(image.alt);
+
+  // Several older iPhone maps intentionally share a family key. Only expose one of
+  // those static frames in the Brand New catalogue when its alt and asset identify
+  // the exact model currently selected (for example, Pro vs Pro Max).
+  if (normalizedSlug.startsWith("iphone-")) {
+    const expectedModel = normalizedSlug.replace(/-/g, " ");
+    const modelIndex = normalizedAlt.indexOf(expectedModel);
+    if (modelIndex < 0) return false;
+
+    const afterModel = normalizedAlt.slice(modelIndex + expectedModel.length).trim();
+    const nextWord = afterModel.split(" ")[0];
+    const modelQualifiers = new Set(["pro", "max", "plus", "mini", "e"]);
+    const expectedHasQualifier = /(?:^| )(?:pro|max|plus|mini|e)$/.test(expectedModel);
+    if (!expectedHasQualifier && modelQualifiers.has(nextWord)) return false;
+
+    const sourceHasMax = /(?:^|[^a-z])max(?:[^a-z]|$)/i.test(image.src);
+    const expectedHasMax = /(?:^| )max$/.test(expectedModel);
+    if (sourceHasMax !== expectedHasMax) return false;
+  }
+
+  // MacBook Air's static assets are separated by chassis size. Also reject any
+  // imported generation-specific showcase that does not match the selected model.
+  if (normalizedSlug.includes("macbook-air")) {
+    const size = screenSize?.match(/\b(13|15)-inch\b/i)?.[1];
+    if (size && !normalizedAlt.includes(`macbook air ${size} inch`)) return false;
+
+    const selectedGeneration = normalizedSlug.match(/(?:^|-)m(\d+)(?:-|$)/)?.[1];
+    const imageGeneration = image.src.match(/macbook-air[^/]*?-m(\d+)(?:[-./]|$)/i)?.[1];
+    if (imageGeneration && selectedGeneration && imageGeneration !== selectedGeneration) return false;
+  }
+
+  // MacBook Pro's static galleries are chassis-size specific even when the
+  // physical finish assets are shared across chip generations.
+  if (normalizedSlug.includes("macbook-pro")) {
+    const size =
+      screenSize?.match(/\b(13|14|16)-inch\b/i)?.[1] ??
+      normalizedSlug.match(/macbook-pro-(13|14|16)(?:-inch|-|$)/)?.[1];
+    if (size && !normalizedAlt.includes(`macbook pro ${size} inch`)) return false;
+  }
+
+  const selectedColorKey = normalizeColorKey(selectedColor);
+  const siblingColors = productColors.filter(
+    (color) => normalizeColorKey(extractPrimaryColorLabel(color)) !== selectedColorKey
+  );
+  if (siblingColors.some((color) => textMentionsColor(image.alt, color))) return false;
+
+  return true;
+}
+
 export interface ResolveColorGalleryOptions {
   product?: Product | null;
   slug?: string;
@@ -1456,7 +1532,7 @@ export interface ResolveColorGalleryOptions {
   fallbackImages?: ColorGalleryImage[];
   watchBandStyle?: string;
   watchBandColor?: string;
-  /** Restrict branded catalogue galleries to admin-managed, unambiguous images. */
+  /** Suppress ambiguous generic fallbacks while allowing exact managed or verified model/finish images. */
   requireManagedImages?: boolean;
 }
 
@@ -1470,8 +1546,8 @@ export interface ResolveColorGalleryOptions {
  * 3. For Apple Watch, appends the explicitly labeled genuine Band Detail studio view for the
  *    selected band style & band colour without altering or mislabeling the selected Case Finish.
  * 4. Missing colour-specific assets normally fall back to unassigned neutral product images,
- *    excluding images tagged for other colours. Callers may require managed images to suppress
- *    static or ambiguous fallbacks for the Brand New catalogue.
+ *    excluding images tagged for other colours. Brand New callers can suppress ambiguous generic
+ *    fallbacks while retaining verified static assets that identify the exact model and finish.
  */
 export function resolveColorGallery({
   product,
@@ -1641,7 +1717,18 @@ export function resolveColorGallery({
       }
     }
 
-    const deduped = dedupeImages(colorMatched);
+    const safeColorMatched = requireManagedImages
+      ? colorMatched.filter((image) =>
+          isVerifiedBrandNewStaticImageForSelection(
+            image,
+            slug,
+            primaryColor,
+            screenSize,
+            product.colors || []
+          )
+        )
+      : colorMatched;
+    const deduped = dedupeImages(safeColorMatched);
     if (deduped.length > 0) {
       // If Tier 2 only matched legacy alt-text images (not explicit Admin finish-img overrides)
       // and verified multi-angle studio photos exist for this exact colour, combine them cleanly
@@ -1654,10 +1741,21 @@ export function resolveColorGallery({
       if (!hasExplicitColorMap && slug) {
         const familyKey = resolveVerifiedStaticColorFamily(slug, screenSize);
         const staticMatches = familyKey ? VERIFIED_COLOR_GALLERIES[familyKey]?.[colorKey] : undefined;
-        if (staticMatches && staticMatches.length > 0) {
+        const safeStaticMatches = requireManagedImages
+          ? (staticMatches || []).filter((image) =>
+              isVerifiedBrandNewStaticImageForSelection(
+                image,
+                slug,
+                primaryColor,
+                screenSize,
+                product.colors || []
+              )
+            )
+          : staticMatches;
+        if (safeStaticMatches && safeStaticMatches.length > 0) {
           const isRemoteCustom = (u: string) => /^https?:\/\//i.test(u);
           const customRemote = deduped.filter((img) => isRemoteCustom(img.src));
-          const taggedStatic = staticMatches.map((img) => ({
+          const taggedStatic = safeStaticMatches.map((img) => ({
             ...img,
             colorVariantId,
             colorFinish: primaryColor,
@@ -1684,11 +1782,29 @@ export function resolveColorGallery({
   // -------------------------------------------------------------------------
   // TIER 3: Verified authentic single-colour studio imagery (strictly THIS colour only!)
   // -------------------------------------------------------------------------
-  if (!requireManagedImages && slug && primaryColor) {
-    const familyKey = resolveVerifiedStaticColorFamily(slug, screenSize);
+  if (slug && primaryColor) {
+    const normalizedSlug = slug.toLowerCase().replace(/-inch-/g, "-");
+    const familyKey = requireManagedImages
+      ? normalizedSlug === "iphone-16-pro-max"
+        ? "iphone-16-pro-max"
+        : normalizedSlug === "iphone-18-pro-max"
+          ? null
+          : resolveVerifiedStaticColorFamily(slug, screenSize)
+      : resolveVerifiedStaticColorFamily(slug, screenSize);
     if (familyKey && VERIFIED_COLOR_GALLERIES[familyKey]) {
       const familyMap = VERIFIED_COLOR_GALLERIES[familyKey];
-      const matchedStatic = familyMap[colorKey];
+      const staticCandidates = familyMap[colorKey] || [];
+      const matchedStatic = requireManagedImages
+        ? staticCandidates.filter((image) =>
+            isVerifiedBrandNewStaticImageForSelection(
+              image,
+              normalizedSlug,
+              primaryColor,
+              screenSize,
+              product?.colors || []
+            )
+          )
+        : staticCandidates;
       if (matchedStatic && matchedStatic.length > 0) {
         const images = dedupeImages(
           matchedStatic.map((img) => ({
