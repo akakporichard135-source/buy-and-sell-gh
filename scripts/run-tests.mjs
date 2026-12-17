@@ -780,6 +780,252 @@ try {
     "Switching iPhone Air colour retains zero sibling-colour images"
   );
 
+  // Brand New catalogue regressions: exact verified model/finish assets must remain
+  // available, while untagged generic or sibling-model images stay suppressed.
+  const strictIphone18Pro = colorGallery.resolveColorGallery({
+    product: {
+      id: "iphone-18-pro",
+      slug: "iphone-18-pro",
+      name: "iPhone 18 Pro",
+      category: "iPhones",
+      price: 20500,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 10,
+      colors: ["Deep Burgundy", "Space Black", "Natural Titanium", "Light Blue"],
+      images: [{ src: "/products/homepage/iphone-18-pro-hero-2x.webp", alt: "iPhone 18 Pro" }],
+    },
+    selectedColor: "Deep Burgundy",
+    requireManagedImages: true,
+  });
+  assert.equal(strictIphone18Pro.source, "verified_static_color", "Brand New iPhone 18 Pro keeps its exact verified Deep Burgundy gallery");
+  assert.ok(strictIphone18Pro.images.length >= 3, "Brand New iPhone 18 Pro retains its mapped multi-angle finish images");
+  assert.ok(strictIphone18Pro.images.every((img) => /iphone 18 pro/i.test(img.alt) && /deep burgundy/i.test(img.alt)), "iPhone 18 Pro gallery images identify the selected model and finish");
+
+  const strictIphone16ProNatural = colorGallery.resolveColorGallery({
+    product: {
+      id: "iphone-16-pro",
+      slug: "iphone-16-pro",
+      name: "iPhone 16 Pro",
+      category: "iPhones",
+      price: 22000,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 4,
+      colors: ["Natural Titanium", "White Titanium", "Black Titanium"],
+    },
+    selectedColor: "Natural Titanium",
+    requireManagedImages: true,
+  });
+  assert.equal(strictIphone16ProNatural.source, "verified_static_color", "Brand New iPhone 16 Pro retains its verified Natural Titanium gallery");
+  assert.ok(strictIphone16ProNatural.images.length >= 2, "iPhone 16 Pro keeps its exact finish images");
+  assert.ok(strictIphone16ProNatural.images.every((img) => /iPhone 16 Pro in Natural Titanium/i.test(img.alt)), "iPhone 16 Pro gallery excludes unrelated model imagery");
+  assert.ok(strictIphone16ProNatural.images.every((img) => !img.src.includes("iphone-16-pro-max")), "iPhone 16 Pro excludes the Pro Max image");
+
+  const strictIphone17ProSilver = colorGallery.resolveColorGallery({
+    product: {
+      id: "iphone-17-pro",
+      slug: "iphone-17-pro",
+      name: "iPhone 17 Pro",
+      category: "iPhones",
+      price: 22000,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 4,
+      colors: ["Silver", "Cosmic Orange", "Deep Blue"],
+    },
+    selectedColor: "Silver",
+    requireManagedImages: true,
+  });
+  assert.equal(strictIphone17ProSilver.source, "verified_static_color", "Brand New iPhone 17 Pro retains its verified Silver image");
+  assert.equal(strictIphone17ProSilver.images.length, 1, "iPhone 17 Pro excludes the supplemental Pro Max angle");
+  assert.ok(strictIphone17ProSilver.images.every((img) => /iPhone 17 Pro in Silver/i.test(img.alt)), "iPhone 17 Pro gallery identifies the exact model and finish");
+
+  const strictMacbookAir13 = colorGallery.resolveColorGallery({
+    product: {
+      id: "macbook-air-13-inch-m4",
+      slug: "macbook-air-13-inch-m4",
+      name: "MacBook Air 13-inch (M4)",
+      category: "MacBooks",
+      price: 17500,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 10,
+      colors: ["Sky Blue", "Silver", "Starlight", "Midnight"],
+      images: [{ src: "/products/campaigns/macbook-air-cutout.webp", alt: "MacBook Air" }],
+    },
+    selectedColor: "Sky Blue",
+    screenSize: "13-inch",
+    requireManagedImages: true,
+  });
+  assert.equal(strictMacbookAir13.source, "verified_static_color", "Brand New MacBook Air 13-inch retains its exact verified Sky Blue gallery");
+  assert.ok(strictMacbookAir13.images.some((img) => img.src.includes("sky-blue-13-studio.jpg")), "MacBook Air 13-inch uses its recorded 13-inch Sky Blue studio image");
+  assert.ok(strictMacbookAir13.images.every((img) => /macbook air 13[- ]inch/i.test(img.alt)), "MacBook Air 13-inch gallery excludes 15-inch images");
+
+  const strictMacbookAir13M3 = colorGallery.resolveColorGallery({
+    product: {
+      id: "macbook-air-13-inch-m3",
+      slug: "macbook-air-13-inch-m3",
+      name: "MacBook Air 13-inch (M3)",
+      category: "MacBooks",
+      price: 15800,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 10,
+      colors: ["Midnight", "Silver", "Starlight", "Space Gray"],
+      images: [{ src: "/products/campaigns/macbook-air-cutout.webp", alt: "MacBook Air" }],
+    },
+    selectedColor: "Midnight",
+    screenSize: "13-inch",
+    requireManagedImages: true,
+  });
+  assert.equal(strictMacbookAir13M3.source, "verified_static_color", "Brand New MacBook Air 13-inch M3 restores its verified Midnight gallery");
+  assert.equal(strictMacbookAir13M3.images.length, 3, "MacBook Air 13-inch M3 uses its three mapped Midnight angles");
+  assert.ok(strictMacbookAir13M3.images.every((img) => /MacBook Air 13-inch in Midnight/i.test(img.alt)), "MacBook Air 13-inch M3 gallery identifies its exact size and finish");
+  assert.ok(strictMacbookAir13M3.images.every((img) => !/15-inch/.test(img.alt)), "MacBook Air 13-inch M3 excludes 15-inch images");
+
+  const strictMacbookAir15 = colorGallery.resolveColorGallery({
+    product: {
+      id: "macbook-air-15-inch-m4",
+      slug: "macbook-air-15-inch-m4",
+      name: "MacBook Air 15-inch (M4)",
+      category: "MacBooks",
+      price: 23500,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 4,
+      colors: ["Sky Blue", "Silver"],
+      images: [{ src: "/products/campaigns/macbook-air-cutout.webp", alt: "MacBook Air" }],
+    },
+    selectedColor: "Sky Blue",
+    screenSize: "15-inch",
+    requireManagedImages: true,
+  });
+  assert.equal(strictMacbookAir15.source, "verified_static_color", "Brand New MacBook Air 15-inch retains its exact verified Sky Blue gallery");
+  assert.ok(strictMacbookAir15.images.some((img) => img.src.includes("sky-blue-15-studio.jpg")), "MacBook Air 15-inch uses its recorded 15-inch Sky Blue studio image");
+  assert.ok(strictMacbookAir15.images.every((img) => /macbook air 15[- ]inch/i.test(img.alt)), "MacBook Air gallery does not mix 13-inch images");
+
+  const strictMacbookPro14 = colorGallery.resolveColorGallery({
+    product: {
+      id: "macbook-pro-14-inch-m4",
+      slug: "macbook-pro-14-inch-m4",
+      name: "MacBook Pro 14-inch (M4)",
+      category: "MacBooks",
+      price: 24500,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 10,
+      colors: ["Space Black", "Silver"],
+    },
+    selectedColor: "Space Black",
+    screenSize: "14-inch",
+    requireManagedImages: true,
+  });
+  assert.equal(strictMacbookPro14.source, "verified_static_color", "Brand New MacBook Pro 14-inch restores its verified Space Black gallery");
+  assert.equal(strictMacbookPro14.images.length, 3, "MacBook Pro 14-inch uses its three mapped Space Black angles");
+  assert.ok(strictMacbookPro14.images.every((img) => /MacBook Pro 14-inch in Space Black/i.test(img.alt)), "MacBook Pro 14-inch gallery images identify the selected chassis and finish");
+  assert.ok(strictMacbookPro14.images.every((img) => !/16-inch/.test(img.alt)), "MacBook Pro 14-inch excludes 16-inch images");
+
+  const strictMacbookPro16 = colorGallery.resolveColorGallery({
+    product: {
+      id: "macbook-pro-16-inch-m5-pro-m5-max",
+      slug: "macbook-pro-16-inch-m5-pro-m5-max",
+      name: "MacBook Pro 16-inch (M5 Pro / M5 Max)",
+      category: "MacBooks",
+      price: 41500,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 10,
+      colors: ["Space Black", "Silver"],
+    },
+    selectedColor: "Space Black",
+    screenSize: "16-inch",
+    requireManagedImages: true,
+  });
+  assert.equal(strictMacbookPro16.source, "verified_static_color", "Brand New MacBook Pro 16-inch restores its verified Space Black gallery");
+  assert.equal(strictMacbookPro16.images.length, 3, "MacBook Pro 16-inch uses its three mapped Space Black angles");
+  assert.ok(strictMacbookPro16.images.every((img) => /MacBook Pro 16-inch in Space Black/i.test(img.alt)), "MacBook Pro 16-inch gallery images identify the selected chassis and finish");
+  assert.ok(strictMacbookPro16.images.every((img) => !/14-inch/.test(img.alt)), "MacBook Pro 16-inch excludes 14-inch images");
+
+  const strictIphone17ProMaxSilver = colorGallery.resolveColorGallery({
+    product: {
+      id: "iphone-17-pro-max",
+      slug: "iphone-17-pro-max",
+      name: "iPhone 17 Pro Max",
+      category: "iPhones",
+      price: 22500,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 10,
+      colors: ["Silver", "Cosmic Orange", "Deep Blue"],
+    },
+    selectedColor: "Silver",
+    requireManagedImages: true,
+  });
+  assert.equal(strictIphone17ProMaxSilver.source, "verified_static_color", "Brand New iPhone 17 Pro Max retains its exact Silver image");
+  assert.ok(strictIphone17ProMaxSilver.images.some((img) => img.src.includes("silver-max-studio.jpg")), "iPhone 17 Pro Max uses its Max-specific Silver asset");
+  assert.ok(strictIphone17ProMaxSilver.images.every((img) => !img.src.endsWith("/silver-studio.jpg")), "iPhone 17 Pro Max excludes the standard Pro Silver image");
+
+  const strictIphone16ProMaxDesert = colorGallery.resolveColorGallery({
+    product: {
+      id: "iphone-16-pro-max",
+      slug: "iphone-16-pro-max",
+      name: "iPhone 16 Pro Max",
+      category: "iPhones",
+      price: 23800,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 2,
+      colors: ["Desert Titanium", "Natural Titanium", "White Titanium", "Black Titanium"],
+      images: [{ src: "/products/colors/iphone-16-pro-desert-titanium.png", alt: "iPhone 16 Pro in Desert Titanium" }],
+    },
+    selectedColor: "Desert Titanium",
+    requireManagedImages: true,
+  });
+  assert.equal(strictIphone16ProMaxDesert.source, "verified_static_color", "Brand New iPhone 16 Pro Max keeps its exact Desert Titanium product image");
+  assert.ok(strictIphone16ProMaxDesert.mainImage?.src.includes("iphone-16-pro-max"), "iPhone 16 Pro Max uses the matching Pro Max asset");
+  assert.match(strictIphone16ProMaxDesert.mainImage?.alt || "", /iPhone 16 Pro Max in Desert Titanium/i, "iPhone 16 Pro Max image alt text names the actual model and finish");
+
+  const strictIphone16ProMaxNatural = colorGallery.resolveColorGallery({
+    slug: "iphone-16-pro-max",
+    selectedColor: "Natural Titanium",
+    product: {
+      id: "iphone-16-pro-max",
+      slug: "iphone-16-pro-max",
+      name: "iPhone 16 Pro Max",
+      category: "iPhones",
+      price: 23800,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 2,
+      colors: ["Desert Titanium", "Natural Titanium", "White Titanium", "Black Titanium"],
+      images: [{ src: "/products/colors/iphone-16-pro-natural-titanium.png", alt: "iPhone 16 Pro in Natural Titanium" }],
+    },
+    requireManagedImages: true,
+  });
+  assert.equal(strictIphone16ProMaxNatural.source, "empty", "Unverified iPhone 16 Pro Max finishes remain suppressed instead of showing Pro images");
+  assert.equal(strictIphone16ProMaxNatural.images.length, 0, "Ambiguous 16 Pro Max generic images do not appear for another finish");
+
+  const strictIphone18ProMax = colorGallery.resolveColorGallery({
+    slug: "iphone-18-pro-max",
+    selectedColor: "Deep Burgundy",
+    product: {
+      id: "iphone-18-pro-max",
+      slug: "iphone-18-pro-max",
+      name: "iPhone 18 Pro Max",
+      category: "iPhones",
+      price: 22500,
+      available: true,
+      stockStatus: "In Stock",
+      stockQuantity: 4,
+      colors: ["Deep Burgundy", "Space Black", "Natural Titanium", "Light Blue"],
+      images: [{ src: "/products/homepage/iphone-18-pro-hero-2x.webp", alt: "iPhone 18 Pro" }],
+    },
+    requireManagedImages: true,
+  });
+  assert.equal(strictIphone18ProMax.source, "empty", "iPhone 18 Pro images are not reused for the unverified Pro Max model");
+  assert.equal(strictIphone18ProMax.images.length, 0, "Unverified iPhone 18 Pro Max gallery remains safely suppressed");
+
   const ukUsed15ProBlack = colorGallery.resolveColorGallery({ slug: "iphone-15-pro", selectedColor: "Black Titanium" });
   const ukUsed15ProWhite = colorGallery.resolveColorGallery({ slug: "iphone-15-pro", selectedColor: "White Titanium" });
   assert.ok(ukUsed15ProBlack.hasDedicatedColorImages && ukUsed15ProWhite.hasDedicatedColorImages, "UK Used iPhone 15 Pro has genuine colour-specific photos for Black Titanium and White Titanium");
@@ -1606,12 +1852,24 @@ try {
   await testWordBreaksAndResponsive(projectRoot);
   await testPromotionsSystem(projectRoot, bundle, outdir);
   await testSimplifiedPromotionsAndBundles(projectRoot, bundle, outdir);
-  await testLivePublishingAndRealtimePromotions(projectRoot, bundle, outdir);
+  if (process.env.BUYSELL_SKIP_LIVE_SUPABASE_TESTS === "1") {
+    console.log("Skipped the live Supabase promotions integration test by explicit safe-test setting.");
+  } else {
+    await testLivePublishingAndRealtimePromotions(projectRoot, bundle, outdir);
+  }
   await testPs5PromotionAndPdpPolish(projectRoot);
   await testPromotionsEditorAndAdminText(projectRoot, bundle, outdir);
   await testCompletePromotionsAdminAndTiers(projectRoot, bundle, outdir);
-  await testProductDraftAndPublishWorkflow();
-  await testOthersMarketplace();
+  if (process.env.BUYSELL_SKIP_LIVE_SUPABASE_TESTS === "1") {
+    console.log("Skipped the live product catalogue Supabase test by explicit safe-test setting.");
+  } else {
+    await testProductDraftAndPublishWorkflow();
+  }
+  if (process.env.BUYSELL_SKIP_LIVE_SUPABASE_TESTS === "1") {
+    console.log("Skipped the live Others catalogue Supabase test by explicit safe-test setting.");
+  } else {
+    await testOthersMarketplace();
+  }
   await testImageBackgroundMatching(projectRoot, bundle, outdir);
   await testLearnMoreAndColourSystem(projectRoot, bundle, outdir);
   await testOrderTradeInSystem(projectRoot, bundle, outdir);

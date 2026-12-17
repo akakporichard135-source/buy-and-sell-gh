@@ -37,13 +37,24 @@ const ALL_EDITORIAL_LEARN_MORE_SLUGS = [
 ];
 
 async function assertPublicAssetExists(projectRoot, src, label) {
-  if (!src || !src.startsWith("/products/")) return;
+  if (!src || !/^\/(products|videos)\//.test(src)) return;
   const fullPath = path.join(projectRoot, "public", src);
   try {
     await access(fullPath);
   } catch {
     assert.fail(`Missing public asset on disk for ${label}: ${src}`);
   }
+}
+
+function collectPublicMediaPaths(value, paths = []) {
+  if (typeof value === "string" && /^\/(products|videos)\/.+\.(?:jpe?g|png|webp|svg|mp4|webm|mov)(?:[?#].*)?$/i.test(value)) {
+    paths.push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectPublicMediaPaths(item, paths);
+  } else if (value && typeof value === "object") {
+    for (const item of Object.values(value)) collectPublicMediaPaths(item, paths);
+  }
+  return paths;
 }
 
 export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) {
@@ -140,6 +151,13 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
     }
 
     const interactive = learnMoreModulesMod.getLearnMoreInteractiveExperience(slug);
+    const allBundledMedia = new Set([
+      ...collectPublicMediaPaths(story),
+      ...collectPublicMediaPaths(interactive),
+    ]);
+    for (const src of allBundledMedia) {
+      await assertPublicAssetExists(projectRoot, src, slug + " media");
+    }
     assert.ok(interactive, `"${slug}" must have bespoke interactive Learn More modules`);
     const moduleCount =
       (interactive.finishShowcase ? 1 : 0) +
@@ -174,6 +192,9 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
     }
     if (interactive.comparison) {
       assert.ok(interactive.comparison.columns.length >= 2, `"${slug}" Comparison needs 2+ models`);
+      for (const col of interactive.comparison.columns) {
+        assert.doesNotMatch(col.fallbackPriceText || "", /GH₵\s*[\d,]+/, `"${slug}" uses live catalogue pricing instead of a hard-coded fallback amount`);
+      }
       for (const col of interactive.comparison.columns) {
         await assertPublicAssetExists(projectRoot, col.image, `${slug} compare ${col.slug}`);
       }
@@ -243,6 +264,20 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
   assert.ok(storyRendererSrc.includes("LearnMoreCuratedShelf"), "Story renderer mounts Curated Shelf");
   assert.ok(storyRendererSrc.includes('sectionsAt(showcases, "after-hero")'), "Story renderer honours after-hero section placement");
   assert.ok(storyRendererSrc.includes('loading = "eager"'), "Editorial images default to eager loading so carousels never stall blank");
+  assert.match(storyRendererSrc, /autoPlay=\{story\.hero\?\.autoplay !== false && !prefersReducedMotion\}/, "Learn More hero video autoplay respects reduced-motion preference");
+  assert.match(storyRendererSrc, /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/, "Learn More hero video reacts when reduced-motion preference changes");
+  const editorialStyles = await readFile(path.join(projectRoot, "src/styles/minimal-editorial-story.css"), "utf8");
+  assert.match(editorialStyles, /\.minimal-editorial-subnav\s*\{[^}]*top:\s*var\(--global-header-height,\s*44px\)/s, "Learn More local navigation remains visible below the global sticky header");
+  assert.match(editorialStyles, /\.minimal-editorial-subnav-buy\s*\{[^}]*min-height:\s*44px/s, "Learn More sticky buy target meets the 44px touch target");
+  assert.match(editorialStyles, /--learn-more-subnav-height:\s*52px/);
+  assert.match(editorialStyles, /scroll-margin-top:\s*calc\(var\(--global-header-height,\s*44px\)\s*\+\s*var\(--learn-more-subnav-height\)/, "Learn More section links clear both sticky navigation bars");
+  const mobileSubnavStyles = editorialStyles.slice(editorialStyles.indexOf("@media (max-width: 768px)"));
+  assert.match(mobileSubnavStyles, /\.minimal-editorial-subnav-links\s*\{[^}]*overflow-x:\s*auto/s, "Mobile Learn More section links remain horizontally scrollable");
+  assert.match(mobileSubnavStyles, /\.minimal-editorial-subnav-link\s*\{[^}]*min-height:\s*44px/s, "Mobile Learn More section links keep usable touch targets");
+  assert.doesNotMatch(editorialStyles, /\.minimal-editorial-subnav-link\s*\{[^}]*display:\s*none/s, "Learn More section links are not hidden on small screens");
+  assert.match(storyRendererSrc, /key === "information" && showInformation\)/, "Details navigation remains available when the page also has a curated shelf");
+  assert.doesNotMatch(storyRendererSrc, /showInformation && !showCuratedShelf/, "Curated shopping does not suppress the Details navigation link");
+  assert.equal(learnMoreModulesMod.getLearnMoreInteractiveExperience("mac-mini")?.comparison, undefined, "Mac mini does not inherit an unrelated MacBook size comparison");
 
   const macLaunchSrc = await readFile(path.join(projectRoot, "src/pages/MacLaunchPage.tsx"), "utf8");
   assert.equal(

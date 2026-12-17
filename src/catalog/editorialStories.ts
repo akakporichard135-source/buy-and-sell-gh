@@ -921,7 +921,7 @@ export const editorialStories: Record<string, EditorialStory> = {
       {
         id: "workflow",
         label: "Everyday Ambition",
-        title: "Engineered for Ghana's brightest creators.",
+        title: "Portable work for study and creative projects.",
         copy: "From student lecture halls at Legon to tech hubs across Osu, Airport City, and Ridge, MacBook Air delivers all-day 18-hour battery endurance. Work untethered through power fluctuations with full confidence and trusted warranty support from Buy & Sell GH in Dome Pillar 2.",
         image: { src: "/products/learn-more-editorial/macbook-air/portability-travel-lifestyle.jpg", alt: "Starlight MacBook Air open on a sunlit travertine table in a warm glass-and-timber Accra lounge", fit: "cover" },
         tone: "light",

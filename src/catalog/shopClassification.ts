@@ -3,7 +3,7 @@ import type { ShopCategoryKey, ShopExperienceConfig } from "../cms/types";
 import { familyMatchesProduct } from "./productExperience";
 import { getPublicPurchaseAction } from "./productPurchaseAction";
 import { isProductOrderable } from "./productCatalog";
-import { getCardPriceDisplay } from "../utils/productPricing";
+import { getCardPriceDisplay, resolveConfiguredPrice } from "../utils/productPricing";
 import {
   isUsedProductCondition,
   isValidProductImage,
@@ -18,6 +18,7 @@ import {
   compareWatchesNewest,
 } from "../utils/productPresentation";
 import { getSelectableStorageOptions, normalizeSpecToken } from "../utils/variantSelection";
+import { getProductFamilyMembership } from "./productFamilyMembership";
 
 export interface ShopFamilyGroup {
   id: string;
@@ -33,6 +34,33 @@ export interface ShopFamilyGroup {
   colors: string[];
   imageSrc: string;
   imageAlt: string;
+}
+
+/** Lowest real purchasable price for a model record, or null if none is confirmed. */
+export function getProductStartingPrice(product: Product): number | null {
+  if (product.archived || product.available === false) return null;
+  const variants = product.variants ?? [];
+  if (variants.length > 0) {
+    const prices = variants
+      .map((variant) => resolveConfiguredPrice(product, {
+        variantId: variant.id,
+        storage: variant.storage,
+        color: variant.finish || product.defaultColor || product.colors?.[0],
+        finish: variant.finish,
+        chip: variant.chip,
+        memory: variant.memory,
+        screenSize: variant.screenSize,
+        connectivity: variant.connectivity,
+      }))
+      .filter((resolved) => resolved.purchasable && resolved.price > 0)
+      .map((resolved) => resolved.price);
+    return prices.length > 0 ? Math.min(...prices) : null;
+  }
+  const resolved = resolveConfiguredPrice(product, {
+    storage: product.storage?.[0],
+    color: product.defaultColor || product.colors?.[0],
+  });
+  return resolved.purchasable && resolved.price > 0 ? resolved.price : null;
 }
 
 export interface ShopSearchResult {
@@ -176,13 +204,13 @@ export function extractScreenSize(
   // Desktop Macs never show laptop screen size selections
   if (category === "mac" && isDesktopMac(product)) return undefined;
 
-  // Check explicit variant screenSize first if single uniform size
+  // Legacy display helper retained for existing catalogue surfaces.
   const varSizes = Array.from(
     new Set((product.variants ?? []).map((v) => v.screenSize?.trim()).filter(Boolean) as string[])
   );
   if (varSizes.length === 1) return varSizes[0];
 
-  // Explicit inch measurement in name/slug (e.g., 16-inch, 15-inch, 14-inch, 13-inch, 12.9-inch, 11-inch)
+  // Explicit inch measurement in name/slug.
   const inchMatch = t.match(/\b(16|15|14|13\.6|13|12\.9|11|10\.9|8\.3)[\s-]*inch\b/);
   if (inchMatch) return `${inchMatch[1]}-inch`;
 
@@ -190,7 +218,7 @@ export function extractScreenSize(
   const mmMatch = t.match(/\b(49|46|45|44|42|41|40)\s*mm\b/);
   if (mmMatch) return `${mmMatch[1]}mm`;
 
-  // Authentic Apple screen sizes by iPhone model (display-only informational spec, never invented choices!)
+  // Authentic Apple screen sizes by model for the legacy catalogue presentation.
   if (category === "iphone" || /\biphone\b/.test(t)) {
     if (/\biphone[\s-]*duo\b/.test(t)) return "Dual Foldable Display";
     if (/\biphone[\s-]*air\b/.test(t)) return "6.6-inch";
@@ -204,7 +232,6 @@ export function extractScreenSize(
     if (/\biphone[\s-]*(16e|16|15|14|13|12|11)\b/.test(t)) return "6.1-inch";
   }
 
-  // Authentic iPad screen sizes for standard/mini models
   if (category === "ipad" || /\bipad\b/.test(t)) {
     if (/\bipad[\s-]*mini\b/.test(t)) return "8.3-inch";
     if (/\bipad[\s-]*(a16|10th|11th)\b/.test(t)) return "10.9-inch";
@@ -213,13 +240,37 @@ export function extractScreenSize(
     if (product.slug === "ipad-pro") return "11-inch";
   }
 
-  // Authentic MacBook Neo / generic MacBook Air sizes
   if (category === "mac") {
     if (product.slug === "macbook-neo") return "13-inch";
     if (product.slug === "macbook-air") return "13-inch";
   }
 
   return undefined;
+}
+
+/** Sizes explicitly stored in this product's name, slug, model, or enabled variants. */
+export function extractRecordedScreenSizes(product: Product): string[] {
+  const values = new Map<string, string>();
+  const add = (value?: string | null) => {
+    const clean = value?.trim();
+    if (!clean) return;
+    const key = normalizeSpecToken(clean);
+    if (key && !values.has(key)) values.set(key, clean);
+  };
+
+  for (const variant of product.variants ?? []) {
+    if (variant.available !== false) add(variant.screenSize);
+  }
+
+  const productText = `${product.name} ${product.slug} ${product.model || ""}`;
+  for (const match of productText.matchAll(/\b(\d+(?:\.\d+)?)[\s-]*inch\b/gi)) {
+    add(`${match[1]}-inch`);
+  }
+  for (const match of productText.matchAll(/\b(\d+)\s*mm\b/gi)) {
+    add(`${match[1]}mm`);
+  }
+
+  return Array.from(values.values());
 }
 
 export function extractChipOptions(product: Product): string[] {
@@ -396,6 +447,12 @@ export function getProductFamilyBucket(product: Product, category: ShopCategoryK
     if (text.includes("iphone-duo") || text.includes("iphone duo")) {
       return { id: "iphone-duo", title: "iPhone Duo", eyebrow: "NEW FOLDABLE", tagline: "Dual-canvas foldable flagship iPhone available in Accra.", order: 0 };
     }
+    if (/\biphone[\s-]*18[\s-]*pro(?:[\s-]*max)?\b/.test(text) && !isUkUsedProduct(product)) {
+      return { id: "iphone-18-pro", title: "iPhone 18 Pro Series", eyebrow: "BRAND NEW", tagline: "Choose between the iPhone 18 Pro models and their listed configurations.", order: 1 };
+    }
+    if (/\biphone[\s-]*18\b/.test(text) && !isUkUsedProduct(product)) {
+      return { id: "iphone-18", title: "iPhone 18", eyebrow: "BRAND NEW", tagline: "Choose from the iPhone 18 models and configurations currently listed.", order: 1 };
+    }
     if (/\biphone[\s-]*18[a-z]?\b/.test(text)) {
       return { id: "iphone-18-pro", title: "iPhone 18 Pro", eyebrow: "NEW FLAGSHIP", tagline: "6.3-inch Pro and 6.9-inch Pro Max titanium flagships.", order: 1 };
     }
@@ -451,7 +508,19 @@ export function buildShopFamilyGroups(
   const map = new Map<string, { meta: FamilyBucketMeta; products: Product[] }>();
 
   for (const product of sorted) {
-    const meta = getProductFamilyBucket(product, category);
+    const explicitFamily = product.condition === "Brand New" && !isUkUsedProduct(product)
+      ? getProductFamilyMembership(product)
+      : undefined;
+    const bucket = getProductFamilyBucket(product, category);
+    const meta: FamilyBucketMeta = explicitFamily
+      ? {
+          id: `catalog-family:${explicitFamily.id}`,
+          title: explicitFamily.label,
+          eyebrow: "BRAND NEW",
+          tagline: "Choose a model, then configure the confirmed finish, specifications, price, and stock.",
+          order: -1,
+        }
+      : bucket;
     const existing = map.get(meta.id);
     if (existing) {
       existing.products.push(product);
@@ -474,22 +543,34 @@ export function buildShopFamilyGroups(
       return a.meta.order - b.meta.order;
     })
     .map(({ meta, products: familyProducts }) => {
-      // Pick best representative product: prefer in-stock newest model
-      const primaryProduct =
-        familyProducts.find((p) => isProductOrderable(p) && getPublicPurchaseAction(p) === "buy") ||
-        familyProducts[0];
+      const isBrandNewFamily = familyProducts.every(
+        (product) => product.condition === "Brand New" && !isUkUsedProduct(product),
+      );
+      const orderableProducts = familyProducts.filter((product) =>
+        isProductOrderable(product) &&
+        getPublicPurchaseAction(product) === "buy" &&
+        (!isBrandNewFamily || getProductStartingPrice(product) !== null),
+      );
+      const primaryProduct = orderableProducts[0] || familyProducts[0];
 
-      const priced = familyProducts
-        .map((p) => {
-          const variants = (p.variants ?? []).filter((v) => v.available !== false && v.price > 0);
-          const minVar = variants.length > 0 ? Math.min(...variants.map((v) => v.price)) : 0;
-          return minVar > 0 ? minVar : p.price;
-        })
-        .filter((price) => Number.isFinite(price) && price > 0);
+      const priced = isBrandNewFamily
+        ? familyProducts
+          .map(getProductStartingPrice)
+          .filter((price): price is number => price !== null)
+        : familyProducts
+          .map((product) => {
+            const variants = (product.variants ?? []).filter((variant) => variant.available !== false && variant.price > 0);
+            const minVariantPrice = variants.length > 0 ? Math.min(...variants.map((variant) => variant.price)) : 0;
+            return minVariantPrice > 0 ? minVariantPrice : product.price;
+          })
+          .filter((price) => Number.isFinite(price) && price > 0);
 
       const minPrice = priced.length > 0 ? Math.min(...priced) : 0;
-      const startingPriceText =
-        minPrice > 0
+      const startingPriceText = isBrandNewFamily
+        ? minPrice > 0
+          ? `From GH₵ ${Math.round(minPrice).toLocaleString("en-US")}`
+          : "Confirm availability"
+        : minPrice > 0
           ? familyProducts.length > 1 || (primaryProduct.variants?.length ?? 0) > 1
             ? `From GH₵ ${Math.round(minPrice).toLocaleString("en-US")}`
             : `GH₵ ${Math.round(minPrice).toLocaleString("en-US")}`
@@ -499,13 +580,10 @@ export function buildShopFamilyGroups(
         new Set(
           familyProducts
             .flatMap((p) => {
+              if (isBrandNewFamily) return extractRecordedScreenSizes(p);
               if (category === "watch") return extractWatchCaseSizes(p);
-              const sz = extractScreenSize(p, category);
-              if (!sz) return [];
-              return sz
-                .split("/")
-                .map((part) => part.trim())
-                .filter(Boolean);
+              const size = extractScreenSize(p, category);
+              return size?.split("/").map((part) => part.trim()).filter(Boolean) ?? [];
             })
             .filter(Boolean)
         )
@@ -523,13 +601,17 @@ export function buildShopFamilyGroups(
       return {
         id: meta.id,
         title: meta.title,
-        eyebrow: meta.eyebrow,
-        tagline: meta.tagline,
+        eyebrow: isBrandNewFamily ? "BRAND NEW" : meta.eyebrow,
+        tagline: isBrandNewFamily
+          ? "Choose a model, then review its recorded sizes, configurations, price, and stock."
+          : meta.tagline,
         category,
         products: familyProducts,
         primaryProduct,
         startingPriceText,
-        hasInStock: familyProducts.some((p) => isProductOrderable(p)),
+        hasInStock: isBrandNewFamily
+          ? familyProducts.some((product) => getProductStartingPrice(product) !== null)
+          : familyProducts.some((product) => isProductOrderable(product)),
         screenSizes,
         colors,
         imageSrc,
