@@ -1,7 +1,7 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
-import { isProductPurchasable } from "../../../catalog/productCatalog";
+import { isProductImageEligible } from "../../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
+import { isUsedProductCondition } from "../../../utils/productImages";
 import { whatsappUrl } from "../../../utils/whatsapp";
 import type { ProductFamilyKey } from "../../../catalog/productExperience";
 import type { Product } from "../../../types/product";
@@ -25,10 +25,14 @@ export function StoreCategoryCatalogGrid({
   catalogTitle,
   catalogSubtitle,
 }: StoreCategoryCatalogGridProps) {
-  const [conditionFilter, setConditionFilter] = useState<"All" | "Brand New" | "UK Used">("All");
+  // Keep category shop grids strictly Brand New / Accessories with valid product imagery.
+  // UK Used listings live exclusively in the centralized /uk-used marketplace.
+  const brandNewEligible = products.filter(
+    (product) => !isUsedProductCondition(product.condition) && isProductImageEligible(product)
+  );
 
   // Filter products by activeSubnavId
-  const subnavFiltered = products.filter((product) => {
+  const filtered = brandNewEligible.filter((product) => {
     if (activeSubnavId === "all") return true;
 
     const name = product.name.toLowerCase();
@@ -40,7 +44,6 @@ export function StoreCategoryCatalogGrid({
       if (activeSubnavId === "pro") return full.includes("pro");
       if (activeSubnavId === "standard") return !full.includes("pro") && !full.includes("duo");
       if (activeSubnavId === "duo") return full.includes("duo");
-      if (activeSubnavId === "uk-used") return product.condition === "UK Used";
     }
 
     if (family === "mac") {
@@ -79,16 +82,6 @@ export function StoreCategoryCatalogGrid({
     return true;
   });
 
-  // Filter by condition
-  const filtered = subnavFiltered.filter((product) => {
-    if (conditionFilter === "All") return true;
-    if (conditionFilter === "Brand New") return product.condition === "Brand New";
-    if (conditionFilter === "UK Used") return product.condition === "UK Used" || product.condition === "Excellent" || product.condition === "Very Good";
-    return true;
-  });
-
-  const availableConditions = Array.from(new Set(subnavFiltered.map((p) => p.condition))).filter(Boolean);
-  const showConditionTabs = availableConditions.length > 1;
   const rowCount = filtered.length >= 7 ? 3 : filtered.length >= 4 ? 2 : 1;
   const productsPerRow = Math.ceil(filtered.length / rowCount);
   const productRows = Array.from({ length: rowCount }, (_, index) =>
@@ -105,35 +98,11 @@ export function StoreCategoryCatalogGrid({
             </h2>
             <p className="store-cat-catalog-subtitle">{catalogSubtitle}</p>
           </div>
-
-          {showConditionTabs && (
-            <div className="store-cat-condition-tabs" role="tablist" aria-label="Filter by device condition">
-              {(["All", "Brand New", "UK Used"] as const).map((cond) => (
-                <button
-                  key={cond}
-                  type="button"
-                  role="tab"
-                  aria-selected={conditionFilter === cond}
-                  className={`store-cat-condition-btn ${conditionFilter === cond ? "is-active" : ""}`}
-                  onClick={() => setConditionFilter(cond)}
-                >
-                  {cond}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {filtered.length === 0 ? (
           <div className="store-cat-empty-state">
-            <p>No listings match the selected filters right now.</p>
-            <button
-              type="button"
-              className="store-cat-btn-primary"
-              onClick={() => setConditionFilter("All")}
-            >
-              Reset Filters
-            </button>
+            <p>No Brand New listings match the selected category right now.</p>
           </div>
         ) : (
           <div className="store-cat-products-grid">
@@ -158,7 +127,6 @@ export function StoreCategoryCatalogGrid({
 }
 
 function StoreCatalogProductCard({ product, family }: { product: Product; family: ProductFamilyKey }) {
-  const isPurchasable = isProductPurchasable(product);
   const priceDisplay = getCardPriceDisplay(product);
   const action = getPublicPurchaseAction(product);
   const primaryCta = action === "buy" ? "Buy" : action === "enquire" ? "Enquire on WhatsApp" : "View Pricing";

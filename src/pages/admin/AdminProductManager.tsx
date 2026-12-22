@@ -67,7 +67,9 @@ import {
 import { getProductFamilyMembership, withProductFamilyMembership } from "../../catalog/productFamilyMembership";
 import { APPLE_MODEL_TEMPLATES, findExistingAppleModel, type AppleModelTemplate } from "../../catalog/appleModelTemplates";
 import { withStableProductImageIds } from "../../catalog/productImageIdentity";
-import { getVariantConditionLane } from "../../catalog/variantConditionLane";
+import { getVariantConditionLane, getVariantsForConditionLane } from "../../catalog/variantConditionLane";
+import { getUkUsedAdminPublishReadiness, resolveVerifiedUkUsedImages } from "../../catalog/ukUsedMarketplace";
+import { useCms } from "../../cms/CmsContext";
 import { normalizeVariantSimMetadata, validateVariantHardwareMetadata } from "../../catalog/variantHardwareMetadata";
 import type { MainWebsiteSection, Product, ProductCondition, ProductImage, ProductVariant } from "../../types/product";
 import { formatGhs } from "../../utils/format";
@@ -200,6 +202,7 @@ export function AdminProductManager() {
     error,
     refreshProducts,
   } = useProductCatalog();
+  const { shopExperience } = useCms();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [statusTab, setStatusTab] = useState<"all" | "published" | "drafts" | "archived">(() => {
@@ -1212,6 +1215,25 @@ export function AdminProductManager() {
                                 {lane === "brand-new" ? "Brand New" : "UK Used"}
                                 {lane === "uk-used" && product.condition !== "UK Used" ? ` · ${product.condition}` : ""}
                               </span>
+                              {lane === "uk-used" && (() => {
+                                const readiness = getUkUsedAdminPublishReadiness(product, shopExperience);
+                                return (
+                                  <span
+                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                      readiness.willAppearInMarketplace
+                                        ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                        : "bg-slate-100 text-slate-600 border border-slate-200"
+                                    }`}
+                                    title={readiness.reason}
+                                  >
+                                    {readiness.willAppearInMarketplace
+                                      ? "Live in /uk-used"
+                                      : !readiness.isPublished
+                                        ? "Draft (/uk-used)"
+                                        : "Needs UK Used photo"}
+                                  </span>
+                                );
+                              })()}
                               {lane === "uk-used" && product.batteryHealth && (
                                 <span className="text-[10px] text-amber-800 font-medium">
                                   Battery: {product.batteryHealth}
@@ -2196,7 +2218,11 @@ function ProductForm({
       return;
     }
     const variantIds = getImageAssignmentVariantIds();
-    if (variantIds.length === 0) {
+    const allowStandaloneUkUsedImage =
+      imageAssignmentLane === "uk-used" &&
+      existingVariants.length === 0 &&
+      !["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
+    if (variantIds.length === 0 && !allowStandaloneUkUsedImage) {
       setActionError(`Add a recorded ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before assigning images.`);
       return;
     }
@@ -2290,7 +2316,11 @@ function ProductForm({
       }
     }
     const variantIds = getImageAssignmentVariantIds();
-    if (variantIds.length === 0) {
+    const allowStandaloneUkUsedImage =
+      imageAssignmentLane === "uk-used" &&
+      existingVariants.length === 0 &&
+      !["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
+    if (variantIds.length === 0 && !allowStandaloneUkUsedImage) {
       setActionError(`Add a recorded ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before uploading images.`);
       return;
     }
@@ -2352,6 +2382,79 @@ function ProductForm({
         }
       }}
     >
+      {/* Centralized /uk-used Marketplace Live Preview & Readiness (for UK Used listings) */}
+      {(form.inventoryLane === "uk-used" || getVariantsForConditionLane({ id: form.id, variants: existingVariants }, "uk-used").length > 0) && (() => {
+        const previewDraftProduct: Product = {
+          ...formToProduct(form, products),
+          variants: existingVariants,
+        };
+        const readiness = getUkUsedAdminPublishReadiness(previewDraftProduct);
+        const verifiedUkImages = resolveVerifiedUkUsedImages(previewDraftProduct);
+        const previewImg = verifiedUkImages[0];
+        return (
+          <div
+            className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3"
+            data-testid="admin-uk-used-marketplace-preview"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
+                  Centralized UK Used Marketplace (/uk-used)
+                </p>
+                <p className="text-xs text-slate-700 mt-0.5">{readiness.reason}</p>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
+                  readiness.willAppearInMarketplace
+                    ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                    : "bg-amber-100 text-amber-900 border border-amber-300"
+                }`}
+              >
+                {readiness.willAppearInMarketplace
+                  ? "Ready & Live in /uk-used"
+                  : !readiness.hasVerifiedUkUsedImage
+                    ? "Hidden Until UK Used Photo Added"
+                    : "Draft — Publish to Go Live"}
+              </span>
+            </div>
+
+            {previewImg ? (
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-white border border-black/8">
+                <img
+                  src={previewImg.src}
+                  alt={previewImg.alt || form.name || "UK Used preview"}
+                  className="w-20 h-16 rounded-lg object-contain bg-[#f5f5f7] p-1 border border-black/5 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span className="px-2 py-0.5 rounded-full bg-[#0a0a0c] text-[#f8eed4] text-[10px] font-bold">
+                      UK Used
+                    </span>
+                    {form.condition !== "UK Used" && form.condition !== "Brand New" && form.condition !== "To Confirm" && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#fbf2d9] text-[#8f650e] text-[10px] font-bold">
+                        {form.condition}
+                      </span>
+                    )}
+                    <span className="text-[10px] font-semibold text-slate-500">{form.category}</span>
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 truncate">{form.name || "Untitled UK Used Device"}</p>
+                  <p className="text-xs text-slate-600">
+                    {form.priceOnRequest || Number(form.price) <= 0
+                      ? "Price on Enquiry"
+                      : formatGhs(Number(form.price))}
+                    {form.batteryHealth ? ` · Battery: ${form.batteryHealth}` : ""}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-amber-900/90 bg-white/80 rounded-lg px-3 py-2 border border-amber-200/80">
+                No valid UK Used photo is assigned yet. This listing will stay excluded from the public <code>/uk-used</code> product grid until you upload a UK Used photo below — zero empty placeholders will ever appear to customers.
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Publication Status Selector Card */}
       <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-3">
         <div className="flex items-center justify-between">

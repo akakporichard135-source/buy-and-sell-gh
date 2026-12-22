@@ -6,7 +6,7 @@ import { business } from "../config/business";
 const footerColumns = [
   {
     title: "Shop and Learn",
-    links: [["Store", "/store"], ["iPhone", "/iphone"], ["Mac", "/mac"], ["iPad", "/ipad"], ["Watch", "/watch"], ["AirPods", "/airpods"], ["Accessories", "/accessories"], ["Others", "/others"]],
+    links: [["Store", "/store"], ["iPhone", "/iphone"], ["Mac", "/mac"], ["iPad", "/ipad"], ["Watch", "/watch"], ["AirPods", "/airpods"], ["Accessories", "/accessories"], ["UK Used", "/uk-used"], ["Others", "/others"]],
   },
   {
     title: "Services",

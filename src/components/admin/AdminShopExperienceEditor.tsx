@@ -601,7 +601,7 @@ export function AdminShopExperienceEditor({
       } else if (mode === "publish") {
         await onPublish();
         setStatusMessage(
-          "Published Shop Experience & independent UK Used photo overrides live to all 4 Shop hubs!"
+          "Published Shop Experience & independent UK Used photo overrides live to the centralized /uk-used marketplace and Shop hubs!"
         );
       } else {
         await onDiscardDraft();
@@ -671,7 +671,7 @@ export function AdminShopExperienceEditor({
             Manage Shop Mac, iPad, iPhone, Apple Watch &amp; Independent UK Used Inventory
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Upload real UK Used photographs separately from Brand New images, manage UK Used stock &amp; pricing, and control Shop sections (Brand New → UK Used → Accessories).
+            Upload real UK Used photographs separately from Brand New images, manage UK Used stock &amp; pricing for the centralized <code>/uk-used</code> marketplace, and control Brand New Shop hubs &amp; Accessories.
           </p>
         </div>
 

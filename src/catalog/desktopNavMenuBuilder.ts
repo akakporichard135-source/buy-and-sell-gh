@@ -14,6 +14,7 @@ export type DesktopNavCategoryId =
   | "watch"
   | "airpods"
   | "accessories"
+  | "uk-used"
   | "others"
   | "support";
 
@@ -271,6 +272,7 @@ export function buildDesktopMegaMenu(
               { label: "Watch", to: "/watch" },
               { label: "AirPods", to: "/airpods" },
               { label: "Accessories", to: "/accessories" },
+              { label: "UK Used Marketplace", to: "/uk-used" },
               { label: "Others & Marketplace", to: "/others" },
             ],
           },
@@ -637,6 +639,50 @@ export function buildDesktopMegaMenu(
               ...inputAndCases,
               { label: "Gift Cards", to: "/gift-cards" },
               { label: "Special Offers", to: "/offers" },
+            ],
+          },
+        ]),
+      };
+    }
+
+    case "uk-used": {
+      return {
+        categoryId,
+        categoryLabel: "UK Used",
+        columns: deduplicateColumns([
+          {
+            id: "uk-used-explore",
+            heading: "Shop UK Used by Category",
+            variant: "primary",
+            items: [
+              { label: "Explore All UK Used", to: "/uk-used" },
+              { label: "UK Used iPhones", to: "/uk-used?category=iphone" },
+              { label: "UK Used MacBooks & Macs", to: "/uk-used?category=mac" },
+              { label: "UK Used iPads", to: "/uk-used?category=ipad" },
+              { label: "UK Used Apple Watch", to: "/uk-used?category=watch" },
+              { label: "UK Used AirPods", to: "/uk-used?category=airpods" },
+              { label: "Other UK Used Devices", to: "/uk-used?category=other" },
+            ],
+          },
+          {
+            id: "uk-used-quality",
+            heading: "Inspection & Value",
+            variant: "secondary",
+            items: [
+              { label: "Inspection & Grading Standards", to: "/uk-used#uk-used-standards" },
+              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Request a UK Used Device", to: "/pre-order" },
+              { label: "Installment Plans", to: "/installment" },
+            ],
+          },
+          {
+            id: "uk-used-support",
+            heading: "Shop with Confidence",
+            variant: "secondary",
+            items: [
+              { label: "Delivery & Pickup Info", to: "/shopping-information" },
+              { label: "Warranty & FAQs", to: "/faq" },
+              { label: "Contact Dome Pillar 2", to: "/contact" },
             ],
           },
         ]),

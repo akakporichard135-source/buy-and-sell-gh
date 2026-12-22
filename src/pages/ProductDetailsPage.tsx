@@ -1,10 +1,13 @@
 import { ArrowRight, CheckCircle2, MessageCircle, Minus, Phone, Plus, Share2, ShoppingBag, Sparkles, Zap } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ProductGrid } from "../components/ProductGrid";
 import { SEO } from "../components/SEO";
+import { useCms } from "../cms/CmsContext";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
-import { isProductImageEligible, isProductImageOptional, isProductUnavailable } from "../catalog/productCatalog";
+import { isProductImageEligible, isProductUnavailable } from "../catalog/productCatalog";
+import { buildConditionLaneProduct, type VariantConditionLane } from "../catalog/variantConditionLane";
+import { resolveVerifiedUkUsedImages } from "../catalog/ukUsedMarketplace";
 import { productBuyPath, type ProductFamilyKey } from "../catalog/productExperience";
 import { business } from "../config/business";
 import { useBuyJourney } from "../context/BuyJourneyContext";
@@ -46,9 +49,45 @@ function hasVerifiedDetail(value?: string | null): boolean {
 
 export function ProductDetailsPage() {
   const { slug } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { shopExperience } = useCms();
   const { activeProducts: products, getProductBySlug, loading, error, refreshProducts } = useProductCatalog();
-  const product = getProductBySlug(slug ?? "");
+  const rawProduct = getProductBySlug(slug ?? "");
+  const requestedLane = searchParams.get("lane");
+  const activeLane: VariantConditionLane | undefined =
+    requestedLane === "uk-used" || requestedLane === "brand-new" ? requestedLane : undefined;
+  const product = useMemo(() => {
+    if (!rawProduct) return undefined;
+    if (!activeLane) return rawProduct;
+    if ((rawProduct.variants ?? []).length > 0) {
+      const laneView = buildConditionLaneProduct(rawProduct, activeLane);
+      if (laneView) {
+        if (activeLane === "uk-used") {
+          const verifiedImages = resolveVerifiedUkUsedImages(rawProduct, shopExperience);
+          return {
+            ...laneView,
+            images: verifiedImages,
+            thumbnail: verifiedImages[0]?.src,
+            primaryImageIndex: 0,
+          };
+        }
+        return laneView;
+      }
+    }
+    if (activeLane === "uk-used") {
+      const verifiedImages = resolveVerifiedUkUsedImages(rawProduct, shopExperience);
+      return {
+        ...rawProduct,
+        conditionLane: "uk-used" as const,
+        images: verifiedImages,
+        thumbnail: verifiedImages[0]?.src,
+        primaryImageIndex: 0,
+        colorImages: {},
+      };
+    }
+    return { ...rawProduct, conditionLane: activeLane };
+  }, [rawProduct, activeLane, shopExperience]);
   const { addItem } = useCart();
   const { setQuantity: setBuyQuantity, openBag } = useBuyJourney();
   const { storage: entryStorage, color: entryColor } = useBuyEntrySelection();
@@ -66,7 +105,7 @@ export function ProductDetailsPage() {
   const [bagNotice, setBagNotice] = useState("");
 
   const configured = useMemo(
-    () => resolveConfiguredPrice(product, { storage, color }),
+    () => resolveConfiguredPrice(product, { storage, color, conditionLane: product?.conditionLane }),
     [product, storage, color]
   );
 
@@ -102,7 +141,7 @@ export function ProductDetailsPage() {
           (item) =>
             item.id !== product?.id &&
             item.slug !== product?.slug &&
-            (isProductImageEligible(item) || isProductImageOptional(item))
+            isProductImageEligible(item)
         )
         .slice(0, 3),
     [product, products]
@@ -110,7 +149,7 @@ export function ProductDetailsPage() {
   const recentlyViewed = useMemo(() => {
     const viewedProducts = recentSlugs
       .map((item) => getProductBySlug(item))
-      .filter((item): item is Product => Boolean(item && (isProductImageEligible(item) || isProductImageOptional(item))));
+      .filter((item): item is Product => Boolean(item && isProductImageEligible(item)));
     return viewedProducts
       .filter((item) => item.id !== product?.id && item.slug !== product?.slug)
       .slice(0, 3);

@@ -940,7 +940,11 @@ export function AppleDeviceConfigurator({
         <nav className="bsg-cfg-breadcrumbs" aria-label="Breadcrumb">
           <Link to="/store">Store</Link>
           <ChevronRight size={13} aria-hidden="true" />
-          <Link to={catMeta.shopPath}>Shop {catMeta.label}</Link>
+          {activeIsUkUsed ? (
+            <Link to={`/uk-used?category=${category}`}>UK Used Marketplace</Link>
+          ) : (
+            <Link to={catMeta.shopPath}>Shop {catMeta.label}</Link>
+          )}
           <ChevronRight size={13} aria-hidden="true" />
           <span>{activeFamilyMeta?.title || catMeta.label}</span>
           <ChevronRight size={13} aria-hidden="true" />
@@ -948,7 +952,7 @@ export function AppleDeviceConfigurator({
         </nav>
 
         <div className="bsg-cfg-family-pills" aria-label={`Switch ${catMeta.label} family`}>
-          {laneFamilies.map((fam) => (
+          {!activeIsUkUsed && laneFamilies.map((fam) => (
             <button
               key={fam.id}
               type="button"
@@ -959,19 +963,28 @@ export function AppleDeviceConfigurator({
               {fam.title}
             </button>
           ))}
-          {otherLaneDevices.length > 0 && (
+          {activeIsUkUsed && (
+            <Link
+              to={`/uk-used?category=${category}`}
+              className="bsg-cfg-pill"
+              style={{ borderColor: "#d8a72d", color: "#9a6f08", textDecoration: "none" }}
+              data-testid="cfg-back-to-uk-used"
+            >
+              ← All UK Used {catMeta.label}
+            </Link>
+          )}
+          {activeIsUkUsed && otherLaneDevices.length > 0 && (
             <button
               type="button"
               className="bsg-cfg-pill"
-              style={{ borderColor: "#d8a72d", color: "#9a6f08" }}
               data-testid="cfg-switch-condition-lane"
               onClick={() => {
                 const target =
                   otherLaneDevices.find((p) => isProductOrderable(p)) || otherLaneDevices[0];
-                if (target) switchToProduct(target, undefined, activeIsUkUsed ? "brand-new" : "uk-used");
+                if (target) switchToProduct(target, undefined, "brand-new");
               }}
             >
-              {activeIsUkUsed ? "Switch to Brand New" : `Browse UK Used (${otherLaneDevices.length})`}
+              Switch to Brand New
             </button>
           )}
         </div>

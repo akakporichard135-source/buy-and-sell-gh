@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -9,7 +9,6 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
-  Smartphone,
   Sparkles,
   Store,
   Truck,
@@ -32,10 +31,6 @@ import {
   buildShopFamilyGroups,
   extractChipOptions,
   extractRecordedScreenSizes,
-  extractScreenSize,
-  extractWatchCaseSizes,
-  getEffectiveCondition,
-  getProductFamilyBucket,
   getProductStartingPrice,
   getProductShopBuyPath,
   getShopAccessoriesForCategory,
@@ -55,7 +50,7 @@ interface AppleShopExperienceProps {
   configOverride?: ShopExperienceConfig;
 }
 
-type InventorySectionMode = "brand-new" | "uk-used" | "accessories";
+type InventorySectionMode = "brand-new" | "accessories";
 
 const SHOP_SWITCHER: Array<{ key: ShopCategoryKey; label: string; to: string }> = [
   { key: "mac", label: "Shop Mac", to: "/shop/buy-mac" },
@@ -68,6 +63,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
   const { shopExperience } = useCms();
   const isMobile = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const findProductImgPresentation = (prod: (typeof activeProducts)[number], src?: string) => {
@@ -85,27 +81,28 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
 
   const initialTab = searchParams.get("tab");
   const [activeMode, setActiveMode] = useState<InventorySectionMode>(
-    initialTab === "uk-used" || initialTab === "accessories" ? initialTab : "brand-new"
+    initialTab === "accessories" ? "accessories" : "brand-new"
   );
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || "");
   const [searchScope, setSearchScope] = useState<"category" | "all">("category");
-  const [searchCondition, setSearchCondition] = useState<"all" | "brand-new" | "uk-used">("all");
   const [searchInStockOnly, setSearchInStockOnly] = useState(false);
   const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
-  const [ukUsedGenFilter, setUkUsedGenFilter] = useState<string>("all");
 
   const familyTrackRef = useRef<HTMLDivElement | null>(null);
   const accTrackRef = useRef<HTMLDivElement | null>(null);
   const [familyScroll, setFamilyScroll] = useState({ canLeft: false, canRight: true });
   const [accScroll, setAccScroll] = useState({ canLeft: false, canRight: true });
 
-  // Reset per-category ephemeral state on category navigation
+  // Redirect legacy ?tab=uk-used bookmarks to the centralized UK Used marketplace
   useEffect(() => {
     const t = searchParams.get("tab");
-    setActiveMode(t === "uk-used" || t === "accessories" ? t : "brand-new");
+    if (t === "uk-used") {
+      navigate(`/uk-used?category=${category}`, { replace: true });
+      return;
+    }
+    setActiveMode(t === "accessories" ? "accessories" : "brand-new");
     setSelectedFamilyId(null);
-    setUkUsedGenFilter("all");
-  }, [category]);
+  }, [category, navigate, searchParams]);
 
   // All real devices for this category (excluding accessories)
   const categoryDevices = useMemo(
@@ -113,7 +110,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
     [activeProducts, category]
   );
 
-  // Strict Brand New vs UK Used split (enforcing iPhone 15 Pro & older -> UK Used!)
+  // Brand New inventory for this category (UK Used inventory lives exclusively in /uk-used)
   const brandNewDevices = useMemo(
     () => categoryDevices.flatMap((product) => {
       const listing = buildConditionLaneProduct(product, "brand-new");
@@ -121,30 +118,6 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
     }),
     [categoryDevices]
   );
-
-  const ukUsedDevices = useMemo(() => {
-    const overrides = activeConfig.ukUsedOverrides || {};
-    return categoryDevices
-      .flatMap((product) => {
-        const listing = buildConditionLaneProduct(product, "uk-used");
-        return listing ? [listing] : [];
-      })
-      .filter((p) => {
-        const ov = overrides[p.id] || overrides[p.slug];
-        return ov?.visible !== false;
-      })
-      .sort((a, b) => {
-        const ovA = overrides[a.id] || overrides[a.slug];
-        const ovB = overrides[b.id] || overrides[b.slug];
-        const ordA = typeof ovA?.displayOrder === "number" ? ovA.displayOrder : 999;
-        const ordB = typeof ovB?.displayOrder === "number" ? ovB.displayOrder : 999;
-        if (ordA !== ordB) return ordA - ordB;
-        // Prefer in-stock units first within same generation order
-        const stockDiff = Number(isProductOrderable(b)) - Number(isProductOrderable(a));
-        if (stockDiff !== 0) return stockDiff;
-        return 0;
-      });
-  }, [categoryDevices, activeConfig.ukUsedOverrides]);
 
   const brandNewFamilies = useMemo(
     () => buildShopFamilyGroups(brandNewDevices, category, activeConfig),
@@ -161,40 +134,23 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
     [activeProducts, category, catConfig.curatedAccessorySlugs]
   );
 
-  // UK Used generation sub-filters (e.g., iPhone 15 / 14 / 13 / 12 / 11)
-  const ukUsedFilterTabs = useMemo(() => {
-    const buckets = new Map<string, string>();
-    for (const p of ukUsedDevices) {
-      const b = getProductFamilyBucket(p, category);
-      if (!buckets.has(b.id)) buckets.set(b.id, b.title);
-    }
-    return Array.from(buckets.entries()).map(([id, label]) => ({ id, label }));
-  }, [ukUsedDevices, category]);
-
-  const filteredUkUsedDevices = useMemo(() => {
-    if (ukUsedGenFilter === "all") return ukUsedDevices;
-    return ukUsedDevices.filter((p) => getProductFamilyBucket(p, category).id === ukUsedGenFilter);
-  }, [ukUsedDevices, ukUsedGenFilter, category]);
-
-  // Live Working Product Search Results
+  // Live Working Product Search Results (Brand New & Accessories)
   const isSearching = searchQuery.trim().length > 0;
   const searchResults = useMemo(() => {
     if (!isSearching) return [];
-    const laneAwareSearchProducts = activeProducts.flatMap((product) => {
+    const brandNewSearchProducts = activeProducts.flatMap((product) => {
       const appleDevice = (["mac", "ipad", "iphone", "watch"] as const).some((key) => isShopDeviceForCategory(product, key));
       if (!appleDevice) return [product];
-      return (["brand-new", "uk-used"] as const).flatMap((lane) => {
-        const listing = buildConditionLaneProduct(product, lane);
-        return listing ? [listing] : [];
-      });
+      const listing = buildConditionLaneProduct(product, "brand-new");
+      return listing ? [listing] : [];
     });
-    return searchShopCatalog(laneAwareSearchProducts, searchQuery, {
+    return searchShopCatalog(brandNewSearchProducts, searchQuery, {
       category: searchScope === "category" ? category : "all",
-      conditionFilter: searchCondition,
+      conditionFilter: "brand-new",
       inStockOnly: searchInStockOnly,
       shopConfig: activeConfig,
     });
-  }, [activeProducts, isSearching, searchQuery, searchScope, category, searchCondition, searchInStockOnly, activeConfig]);
+  }, [activeProducts, isSearching, searchQuery, searchScope, category, searchInStockOnly, activeConfig]);
 
   const syncTrack = (
     el: HTMLDivElement | null,
@@ -234,22 +190,17 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
       },
       { replace: true }
     );
-    const targetId =
-      mode === "brand-new"
-        ? "shop-brand-new"
-        : mode === "uk-used"
-        ? "shop-uk-used"
-        : "shop-accessories";
+    const targetId = mode === "brand-new" ? "shop-brand-new" : "shop-accessories";
     window.requestAnimationFrame(() => {
       document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
 
   const quickSearchSuggestions: Record<ShopCategoryKey, string[]> = {
-    mac: ["MacBook Air M5", "14-inch", "16-inch", "MacBook Neo", "UK Used"],
+    mac: ["MacBook Air M5", "14-inch", "16-inch", "MacBook Neo"],
     ipad: ["iPad Pro", "iPad Air", "13-inch", "11-inch", "Apple Pencil"],
-    iphone: ["iPhone 18 Pro", "iPhone Duo", "iPhone 15 Pro", "UK Used", "256GB"],
-    watch: ["Series 12", "Ultra 4", "49mm", "46mm", "UK Used"],
+    iphone: ["iPhone 18 Pro", "iPhone Duo", "iPhone 17 Pro", "256GB"],
+    watch: ["Series 12", "Ultra 4", "49mm", "46mm"],
   };
 
   const categoryShortName =
@@ -258,7 +209,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
   return (
     <div className="bsg-shop-page" data-testid={`shop-hub-${category}`}>
       <SEO
-        title={`${catConfig.heading} — Brand New, UK Used & Accessories | Buy & Sell GH`}
+        title={`${catConfig.heading} — Brand New & Accessories | Buy & Sell GH`}
         description={catConfig.subtitle}
       />
 
@@ -329,7 +280,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
         </div>
       </header>
 
-      {/* 3. Sticky Navigation (Brand New -> UK Used -> Accessories) + Live Product Search */}
+      {/* 3. Sticky Navigation (Brand New -> Accessories) + Live Product Search */}
       <div className="bsg-shop-toolbar" data-testid="shop-toolbar">
         <div className="bsg-shop-container">
           <div className="bsg-shop-toolbar-inner">
@@ -350,16 +301,6 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
 
               <button
                 type="button"
-                className={`bsg-shop-mode-btn ${activeMode === "uk-used" ? "is-active" : ""}`}
-                data-testid="shop-nav-uk-used"
-                onClick={() => handleSelectMode("uk-used")}
-              >
-                <span>UK Used</span>
-                <span className="bsg-shop-mode-count">{ukUsedDevices.length}</span>
-              </button>
-
-              <button
-                type="button"
                 className={`bsg-shop-mode-btn ${activeMode === "accessories" ? "is-active" : ""}`}
                 data-testid="shop-nav-accessories"
                 onClick={() => handleSelectMode("accessories")}
@@ -376,7 +317,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={catConfig.searchPlaceholder}
-                aria-label={`Search ${categoryShortName} models, screen sizes, storage, colors, and UK Used`}
+                aria-label={`Search Brand New ${categoryShortName} models, screen sizes, storage, and colors`}
                 className="bsg-shop-search-input"
                 data-testid="shop-search-input"
               />
@@ -398,11 +339,6 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
             <a href="#shop-brand-new" className="bsg-shop-anchor-link">
               All Brand New Models
             </a>
-            {catConfig.showUkUsedSection && (
-              <a href="#shop-uk-used" className="bsg-shop-anchor-link">
-                UK Used {categoryShortName}
-              </a>
-            )}
             {catConfig.showAccessoriesSection && (
               <a href="#shop-accessories" className="bsg-shop-anchor-link">
                 {categoryShortName} Accessories
@@ -454,27 +390,6 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                 </button>
                 <button
                   type="button"
-                  className={`bsg-shop-chip ${searchCondition === "all" ? "is-active" : ""}`}
-                  onClick={() => setSearchCondition("all")}
-                >
-                  All Conditions
-                </button>
-                <button
-                  type="button"
-                  className={`bsg-shop-chip ${searchCondition === "brand-new" ? "is-active" : ""}`}
-                  onClick={() => setSearchCondition("brand-new")}
-                >
-                  Brand New
-                </button>
-                <button
-                  type="button"
-                  className={`bsg-shop-chip ${searchCondition === "uk-used" ? "is-active" : ""}`}
-                  onClick={() => setSearchCondition("uk-used")}
-                >
-                  UK Used
-                </button>
-                <button
-                  type="button"
                   className={`bsg-shop-chip ${searchInStockOnly ? "is-active" : ""}`}
                   onClick={() => setSearchInStockOnly((v) => !v)}
                 >
@@ -509,7 +424,6 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                     className="bsg-shop-btn-outline"
                     onClick={() => {
                       setSearchQuery("");
-                      setSearchCondition("all");
                       setSearchInStockOnly(false);
                     }}
                   >
@@ -798,162 +712,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
         )}
       </section>
 
-      {/* 5. SECTION 2: UK USED INVENTORY (PLACED IMMEDIATELY BEFORE ACCESSORIES!) */}
-      {catConfig.showUkUsedSection && (
-        <section
-          id="shop-uk-used"
-          className="bsg-shop-section"
-          data-testid="shop-uk-used-section"
-        >
-          <div className="bsg-shop-container">
-            <div className="bsg-shop-ukused-shell">
-              <div className="bsg-shop-section-head">
-                <div>
-                  <span className="bsg-shop-ukused-badge" style={{ marginBottom: 8 }}>
-                    <ShieldCheck size={13} aria-hidden="true" /> Verified Pre-Owned · Accra Inspected
-                  </span>
-                  <h2 className="bsg-shop-section-heading">
-                    {catConfig.ukUsedHeading} <span>{catConfig.ukUsedSubheading}</span>
-                  </h2>
-                </div>
-                <span style={{ fontSize: 13.5, fontWeight: 600, color: "#6e6e73" }}>
-                  {filteredUkUsedDevices.length} {filteredUkUsedDevices.length === 1 ? "model" : "models"} listed
-                </span>
-              </div>
-
-              {ukUsedFilterTabs.length > 1 && (
-                <div className="bsg-shop-ukused-filters" role="tablist" aria-label={`Filter UK Used ${categoryShortName}`}>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={ukUsedGenFilter === "all"}
-                    className={`bsg-shop-chip ${ukUsedGenFilter === "all" ? "is-active" : ""}`}
-                    onClick={() => setUkUsedGenFilter("all")}
-                  >
-                    All UK Used ({ukUsedDevices.length})
-                  </button>
-                  {ukUsedFilterTabs.map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={ukUsedGenFilter === tab.id}
-                      className={`bsg-shop-chip ${ukUsedGenFilter === tab.id ? "is-active" : ""}`}
-                      data-testid={`shop-ukused-filter-${tab.id}`}
-                      onClick={() => setUkUsedGenFilter(tab.id)}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {filteredUkUsedDevices.length === 0 ? (
-                <div style={{ textAlign: "center", padding: "32px 16px" }}>
-                  <p style={{ margin: "0 0 8px", fontSize: 17, fontWeight: 700 }}>
-                    No UK Used {categoryShortName} units currently listed.
-                  </p>
-                  <p style={{ margin: "0 0 16px", fontSize: 14, color: "#6e6e73" }}>
-                    We never list invented used stock. Ask our Dome Pillar 2 team to source a verified unit for you.
-                  </p>
-                  <Link to="/pre-order" className="bsg-shop-btn-gold">
-                    Request a UK Used {categoryShortName}
-                  </Link>
-                </div>
-              ) : (
-                <div className="bsg-shop-ukused-grid">
-                  {filteredUkUsedDevices.map((prod) => {
-                    const imgSrc = resolveShopProductImageSrc(prod, activeConfig);
-                    const cond = getEffectiveCondition(prod);
-                    const canBuy = isProductOrderable(prod) && getPublicPurchaseAction(prod) === "buy";
-                    const priceText = getCardPriceDisplay(prod).current;
-                    const storages = getSelectableStorageOptions(prod).slice(0, 4);
-                    const screenSz =
-                      category === "watch"
-                        ? extractWatchCaseSizes(prod).join(" / ")
-                        : extractScreenSize(prod, category);
-                    const override =
-                      activeConfig.ukUsedOverrides?.[prod.id] || activeConfig.ukUsedOverrides?.[prod.slug];
-
-                    const imgPres = findProductImgPresentation(prod, imgSrc);
-                    const effectiveImgSrc = resolveEffectiveImageUrl(imgSrc, imgPres);
-                    return (
-                      <article
-                        key={prod.id}
-                        className="bsg-shop-ukused-card"
-                        data-testid={`shop-ukused-card-${prod.slug}`}
-                      >
-                        <div>
-                          <div
-                            className="bsg-shop-ukused-img"
-                            style={resolveImageFrameStyle(imgPres, { isMobile })}
-                          >
-                            {effectiveImgSrc ? (
-                              <img
-                                src={effectiveImgSrc}
-                                alt={`${prod.name} (${cond})`}
-                                style={resolveImagePresentationStyle(imgPres, {
-                                  isMobile,
-                                  defaultFit: "contain",
-                                  sectionBackground: "#ffffff",
-                                })}
-                              />
-                            ) : (
-                              <Smartphone size={32} color="#a1a1a6" />
-                            )}
-                          </div>
-
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 12, marginBottom: 6 }}>
-                            <span className="bsg-shop-ukused-badge">{cond}</span>
-                            {screenSz && (
-                              <span style={{ fontSize: 11.5, fontWeight: 600, color: "#6e6e73" }}>{screenSz}</span>
-                            )}
-                          </div>
-
-                          <h3 style={{ margin: "0 0 4px", fontSize: 17, fontWeight: 700, lineHeight: 1.25 }}>
-                            {prod.name}
-                          </h3>
-
-                          {storages.length > 0 && (
-                            <p style={{ margin: 0, fontSize: 12.5, color: "#6e6e73" }}>
-                              {storages.join(" · ")}
-                            </p>
-                          )}
-
-                          {(override?.batteryHealthNote || prod.batteryHealth) && (
-                            <p style={{ margin: "4px 0 0", fontSize: 12, color: "#15803d", fontWeight: 600 }}>
-                              {override?.batteryHealthNote || `Battery: ${prod.batteryHealth}`}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="bsg-shop-card-footer">
-                          <div>
-                            <div className="bsg-shop-price-main">{priceText}</div>
-                            <div className={`bsg-shop-stock-note ${canBuy ? "in-stock" : "out-stock"}`}>
-                              {canBuy ? `In Stock (${prod.stockQuantity})` : prod.stockStatus || "Out of Stock"}
-                            </div>
-                          </div>
-                          <Link
-                            to={`/shop/buy-${category}/${prod.slug}?lane=uk-used`}
-                            className="bsg-shop-btn-gold"
-                            data-testid={`shop-ukused-buy-${prod.slug}`}
-                          >
-                            <ShoppingBag size={13} aria-hidden="true" />
-                            <span>{canBuy ? "Configure" : "View"}</span>
-                          </Link>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 6. SECTION 3: CATEGORY ACCESSORIES SHELF */}
+      {/* 5. SECTION 2: CATEGORY ACCESSORIES SHELF */}
       {catConfig.showAccessoriesSection && (
         <section
           id="shop-accessories"

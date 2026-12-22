@@ -24,6 +24,7 @@ import { testOrderInventoryReservation } from "./test-order-inventory-reservatio
 import { testShopModelSelection } from "./test-shop-model-selection.mjs";
 import { testBuyGalleryPublishing } from "./test-buy-gallery-publishing.mjs";
 import { testServiceRequestLifecycle } from "./test-service-request-lifecycle.mjs";
+import { testUkUsedMarketplace } from "./test-uk-used-marketplace.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -1890,6 +1891,7 @@ try {
   await testOrderTradeInSystem(projectRoot, bundle, outdir);
   await testOrderInventoryReservation(projectRoot);
   await testShopModelSelection(projectRoot, bundle, outdir, productEditor);
+  await testUkUsedMarketplace(projectRoot, bundle, outdir);
   await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE);
 
   console.log("All tests passed");

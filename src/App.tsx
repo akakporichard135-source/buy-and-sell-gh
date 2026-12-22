@@ -44,6 +44,7 @@ const ProductBuyPage = lazy(() => import("./pages/ProductBuyPage").then((module)
 const SellTradePage = lazy(() => import("./pages/SellTradePage").then((module) => ({ default: module.SellTradePage })));
 const ShopPage = lazy(() => import("./pages/ShopPage").then((module) => ({ default: module.ShopPage })));
 const ShoppingInformationPage = lazy(() => import("./pages/ShoppingInformationPage").then((module) => ({ default: module.ShoppingInformationPage })));
+const UkUsedMarketplacePage = lazy(() => import("./pages/UkUsedMarketplacePage").then((module) => ({ default: module.UkUsedMarketplacePage })));
 const MacLaunchPage = lazy(() => import("./pages/MacLaunchPage").then((module) => ({ default: module.MacLaunchPage })));
 const OffersPage = lazy(() => import("./pages/OffersPage").then((module) => ({ default: module.OffersPage })));
 const AppleHomeViewBuyPage = lazy(() =>
@@ -196,7 +197,8 @@ function PublicShell() {
           <Route path="/apple-watch" element={<Navigate to="/watch" replace />} />
           <Route path="/phones-tablets" element={<MobilePhonesPage />} />
           <Route path="/others" element={<OthersPage />} />
-          <Route path="/uk-used" element={<Navigate to="/uk-used-devices" replace />} />
+          <Route path="/uk-used" element={<UkUsedMarketplacePage />} />
+          <Route path="/uk-used-devices" element={<Navigate to="/uk-used" replace />} />
           <Route path="/mobile-phones" element={<Navigate to="/phones-tablets" replace />} />
           <Route path="/electronics" element={<ElectronicsPage />} />
           <Route path="/mac-mini" element={<MacLaunchPage product="mac-mini" />} />
