@@ -1,7 +1,7 @@
 import { Eye, MapPin, MessageCircle, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { isProductImageEligible, isProductPurchasable } from "../catalog/productCatalog";
+import { isProductImageEligible, isProductImageOptional, isProductPurchasable } from "../catalog/productCatalog";
 import { filterMarketplaceProducts, marketplaceOptions } from "../catalog/marketplaceCatalogue";
 import { business } from "../config/business";
 import type { Product } from "../types/product";
@@ -34,7 +34,7 @@ export function MarketplaceCatalogue({ products, categoryLabels, getCategory, lo
   const maxPrice = params.get("maxPrice") ?? "";
   const sort = params.get("sort") ?? "newest";
 
-  const eligibleProducts = useMemo(() => products.filter(isProductImageEligible), [products]);
+  const eligibleProducts = useMemo(() => products.filter((product) => isProductImageEligible(product) || isProductImageOptional(product)), [products]);
   const brands = useMemo(() => marketplaceOptions(eligibleProducts.map((product) => product.brand)), [eligibleProducts]);
   const conditions = useMemo(() => marketplaceOptions(eligibleProducts.map((product) => product.condition)), [eligibleProducts]);
   const storageOptions = useMemo(() => marketplaceOptions(eligibleProducts.flatMap((product) => product.storage)), [eligibleProducts]);

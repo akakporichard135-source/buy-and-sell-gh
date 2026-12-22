@@ -2099,8 +2099,14 @@ export interface ShopCategoryExperienceConfig {
 
 export interface UkUsedProductOverride {
   productIdOrSlug: string;
-  /** Independent UK Used photographs (separate from Brand New product image assignments) */
-  customImages: Array<{ src: string; alt: string }>;
+  /** Independent, explicitly variant-linked UK Used photographs. Legacy entries remain readable but hidden until reviewed. */
+  customImages: Array<{
+    id?: string;
+    src: string;
+    alt: string;
+    conditionLane?: "uk-used";
+    variantIds?: string[];
+  }>;
   displayOrder?: number;
   visible?: boolean;
   gradeNote?: string;

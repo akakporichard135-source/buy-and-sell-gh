@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ProductGrid } from "../components/ProductGrid";
 import { SEO } from "../components/SEO";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
-import { isProductImageEligible, isProductUnavailable } from "../catalog/productCatalog";
+import { isProductImageEligible, isProductImageOptional, isProductUnavailable } from "../catalog/productCatalog";
 import { productBuyPath, type ProductFamilyKey } from "../catalog/productExperience";
 import { business } from "../config/business";
 import { useBuyJourney } from "../context/BuyJourneyContext";
@@ -70,12 +70,16 @@ export function ProductDetailsPage() {
     [product, storage, color]
   );
 
-  const stockQuantity = Math.max(0, configured.effectiveStock || product?.stockQuantity || 0);
+  // `effectiveStock` is already capped by both the parent product and the selected
+  // variant. Preserve an explicit zero here: falling back to parent stock made an
+  // unavailable configuration look purchasable on the detail page.
+  const stockQuantity = Math.max(0, configured.effectiveStock);
   const hasConfirmedStock =
     Boolean(product) &&
     (product?.stockQuantity ?? 0) > 0 &&
     (product?.stockStatus === "In Stock" || product?.stockStatus === "Low Stock") &&
-    product?.available !== false;
+    product?.available !== false &&
+    stockQuantity > 0;
   const isSoldOut = product ? (!hasConfirmedStock || isProductUnavailable(product)) : true;
   const canBuySelection = Boolean(product && !isSoldOut && configured.purchasable && !configured.isEnquiry);
 
@@ -98,7 +102,7 @@ export function ProductDetailsPage() {
           (item) =>
             item.id !== product?.id &&
             item.slug !== product?.slug &&
-            isProductImageEligible(item)
+            (isProductImageEligible(item) || isProductImageOptional(item))
         )
         .slice(0, 3),
     [product, products]
@@ -106,7 +110,7 @@ export function ProductDetailsPage() {
   const recentlyViewed = useMemo(() => {
     const viewedProducts = recentSlugs
       .map((item) => getProductBySlug(item))
-      .filter((item): item is Product => Boolean(item && isProductImageEligible(item)));
+      .filter((item): item is Product => Boolean(item && (isProductImageEligible(item) || isProductImageOptional(item))));
     return viewedProducts
       .filter((item) => item.id !== product?.id && item.slug !== product?.slug)
       .slice(0, 3);
@@ -273,7 +277,7 @@ export function ProductDetailsPage() {
       setVariantError(configured.errorMessage || "The selected configuration is currently unavailable.");
       return false;
     }
-    const maxQty = Math.max(1, configured.effectiveStock || product.stockQuantity);
+    const maxQty = configured.effectiveStock;
     if (quantity > maxQty) {
       setVariantError(`Only ${maxQty} available right now.`);
       return false;
@@ -327,7 +331,7 @@ export function ProductDetailsPage() {
     }
   };
 
-  const maxStepperStock = Math.max(1, configured.effectiveStock || product.stockQuantity);
+  const maxStepperStock = configured.effectiveStock;
 
   return (
     <>

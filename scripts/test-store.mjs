@@ -12,14 +12,52 @@ export function testStore({ presentation, product, productEditor, repository, ca
   const ownerPhoto = { src: "https://catalogue.example/storage/v1/object/public/product-images/store/real-phone.webp", alt: "Owner's original phone photo" };
   const form = productEditor.productToForm({ ...product, available: false, archived: false, priceOnRequest: false, images: [ownerPhoto], stockStatus: "In Stock" });
   const saved = (changes) => repository.rowToProduct(repository.productToRow(productEditor.formToProduct({ ...form, ...changes }, [])));
+  const galleryFixture = {
+    ...product,
+    images: [
+      ownerPhoto,
+      { src: "https://catalogue.example/storage/v1/object/public/product-images/store/real-phone-back.webp", alt: "Owner's back view" },
+    ],
+    primaryImageIndex: 1,
+  };
+  const galleryEditForm = productEditor.productToForm(galleryFixture);
+  assert.ok(galleryEditForm.images.every((image) => image.id), "Legacy gallery assignments receive stable IDs when the editor opens");
+  const galleryAfterUnrelatedEdit = repository.rowToProduct(repository.productToRow(
+    productEditor.formToProduct({ ...galleryEditForm, name: "Renamed product", price: "9999", stockQuantity: "3" }, [galleryFixture])
+  ));
+  assert.deepEqual(
+    galleryAfterUnrelatedEdit.images.map(({ src, alt }) => ({ src, alt })),
+    galleryFixture.images.map(({ src, alt }) => ({ src, alt })),
+    "Editing product name, price, or quantity preserves the full gallery and its ordering"
+  );
+  assert.deepEqual(
+    galleryAfterUnrelatedEdit.images.map((image) => image.id),
+    galleryEditForm.images.map((image) => image.id),
+    "Unrelated product edits preserve the stable IDs assigned to gallery items"
+  );
+  assert.equal(galleryAfterUnrelatedEdit.primaryImageIndex, 1, "Unrelated product edits preserve the selected primary image");
+  const reorderedGallery = repository.rowToProduct(repository.productToRow(
+    productEditor.formToProduct({
+      ...galleryEditForm,
+      images: [...galleryEditForm.images].reverse(),
+      primaryImageIndex: 0,
+    }, [galleryFixture])
+  ));
+  assert.deepEqual(
+    reorderedGallery.images.map((image) => image.id),
+    [...galleryEditForm.images].reverse().map((image) => image.id),
+    "Gallery reorder changes presentation order without replacing image identities"
+  );
+  assert.equal(reorderedGallery.images[reorderedGallery.primaryImageIndex].id, galleryEditForm.images[1].id, "Reordered galleries retain the selected primary image by identity");
   const visible = (inventory) => inventory.filter((item) => !item.archived && item.available !== false).filter(catalogueDiscovery.isAppleCatalogueProduct);
-  const published = saved({ available: true, price: "4500" });
+  const published = saved({ available: true, price: "4500", condition: "Brand New" });
   assert.equal(visible([saved({}), published]).length, 1, "Only the published admin record appears in Store");
   assert.equal(visible([saved({ available: true, archived: true })]).length, 0, "Archived products stay hidden");
   assert.equal(visible([saved({ available: true, brand: "Samsung", category: "Phones & Tablets" })]).length, 0, "Unrelated marketplace inventory is not merged into Store");
   assert.equal(published.price, 4500, "Admin confirmed pricing remains unchanged");
   assert.equal(saved({ available: true, priceOnRequest: true }).priceOnRequest, true, "Admin contact-price state survives save/load");
-  assert.equal(productImages.resolveProductImage(published).src, ownerPhoto.src, "The real owner-uploaded image retains priority");
+  assert.equal(productImages.resolveProductImage(published).src, ownerPhoto.src, "The Brand New owner-uploaded image retains priority");
+  assert.equal(productImages.resolveProductImage(saved({ available: true, price: "4500" })), undefined, "Unclassified legacy UK Used assignments remain hidden after catalogue save/load");
   const cleanCase = { ...product, slug: "apple-magsafe-iphone-case", name: "Apple MagSafe iPhone Case", category: "Accessories", condition: "To Confirm", images: [{ src: "/old-gold-case.webp", alt: "Old render" }] };
   assert.equal(productImages.resolveProductImage(cleanCase)?.src, productImages.resolveCatalogueProductImage(cleanCase)?.src, "Accessory cards and details share the clean catalogue image");
   assert.notEqual(productImages.resolveProductImage(cleanCase)?.src, cleanCase.images[0].src, "Old seeded gold accessory art is not rendered");

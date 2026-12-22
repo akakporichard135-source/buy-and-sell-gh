@@ -303,8 +303,111 @@ export async function testCompletePromotionsAdminAndTiers(
   const specificPct = promoEngine.resolveItemDiscountPercentage(iPhoneCartItem, campaignWithProductSpecific);
   assert.equal(specificPct, 12, "iPhone 16 Pro must receive exactly 12% when configured in productDiscounts");
 
+  // Test 15: Multi-line campaign-wide maxDiscountAmount cap (matches V2 SQL)
+  const capLineA = { ...iPhoneCartItem, product: { ...mockIPhone, id: "cap-a", slug: "cap-a", price: 10000 }, configuredPrice: 10000 };
+  const capLineB = { ...macBookCartItem, product: { ...mockMacBook, id: "cap-b", slug: "cap-b", price: 8000 }, configuredPrice: 8000 };
+  const capLineC = { ...accessoryCartItem, product: { ...mockAccessory, id: "cap-c", slug: "cap-c", price: 3000 }, configuredPrice: 3000 };
+  const multiLineCapPromo = {
+    ...megaSaleCampaign,
+    id: "promo-multiline-cap",
+    discountCalculationMode: "single_percent",
+    discountTiers: [],
+    minQualifyingItemPrice: 0,
+    discountPercent: 10,
+    maxDiscountAmount: 1500,
+  };
+  const multiCapResult = promoEngine.evaluateCartPromotions([capLineA, capLineB, capLineC], [multiLineCapPromo]);
+  assert.equal(multiCapResult.totalDiscount, 1500, "Multi-line campaign cap must stop total at 1500 (1000 + 500 + 0), not 2100");
+  assert.equal(multiCapResult.finalSubtotal, 19500, "21000 - 1500 = 19500");
+  assert.deepEqual(Object.values(multiCapResult.itemDiscounts), [1000, 500], "Line 3 must receive 0 once campaign cap is exhausted");
+
+  // Test 16: Mixed qualifying/non-qualifying percentage bundle strictly uses qualifying subtotal & reconciles total
+  const bundlePhone = { ...iPhoneCartItem, product: { ...mockIPhone, id: "b-phone", slug: "b-phone", price: 10000 }, configuredPrice: 10000 };
+  const bundleWatch = { ...macBookCartItem, product: { ...mockMacBook, id: "b-watch", slug: "b-watch", category: "Apple Watches", price: 3000 }, configuredPrice: 3000 };
+  const nonBundleCable = { ...accessoryCartItem, product: { ...mockAccessory, id: "b-cable", slug: "b-cable", price: 1000 }, quantity: 2, configuredPrice: 1000 };
+  const pctBundlePromo = {
+    ...megaSaleCampaign,
+    id: "promo-pct-bundle",
+    promotionType: "bundle",
+    discountCalculationMode: "single_percent",
+    discountTiers: [],
+    minQualifyingItemPrice: 0,
+    bundleRequiredProductIds: ["b-phone", "b-watch"],
+    bundleDiscountPercent: 10,
+    allowStacking: false,
+  };
+  const pctBundleResult = promoEngine.evaluateCartPromotions([bundlePhone, bundleWatch, nonBundleCable], [pctBundlePromo]);
+  assert.equal(pctBundleResult.totalDiscount, 1300, "10% bundle on 13,000 qualifying must be 1,300 (excluding 2,000 non-qualifying cable)");
+  assert.equal(pctBundleResult.finalSubtotal, 13700, "15,000 - 1,300 = 13,700");
+  assert.deepEqual(Object.values(pctBundleResult.itemDiscounts), [1000, 300], "Bundle discount must allocate 1000 + 300 across qualifying lines only");
+
+  // Test 17: Odd-penny fixed bundle allocation reconciles to exact pesewas
+  const oddItems = [1, 2, 3].map((n) => ({
+    ...accessoryCartItem,
+    product: { ...mockAccessory, id: `odd-${n}`, slug: `odd-${n}`, price: 1000 },
+    configuredPrice: 1000,
+  }));
+  const oddBundlePromo = {
+    ...pctBundlePromo,
+    id: "promo-odd-bundle",
+    bundleRequiredProductIds: ["odd-1", "odd-2", "odd-3"],
+    bundleDiscountPercent: undefined,
+    bundleDiscountAmount: 100,
+  };
+  const oddBundleResult = promoEngine.evaluateCartPromotions(oddItems, [oddBundlePromo]);
+  assert.equal(oddBundleResult.totalDiscount, 100, "100/3 odd split must sum to exactly 100.00");
+  assert.equal(oddBundleResult.finalSubtotal, 2900, "3000 - 100 = 2900");
+
+  // Test 18: Bidirectional allowStacking between item promo and bundle
+  const watchNoStack = {
+    ...megaSaleCampaign,
+    id: "promo-watch-nostack",
+    promotionType: "promotional_price",
+    eligibleProductIds: ["b-watch"],
+    promotionalPrice: 2400,
+    discountTiers: [],
+    minQualifyingItemPrice: 0,
+    allowStacking: false,
+  };
+  const bundleWantStack = {
+    ...pctBundlePromo,
+    id: "promo-bundle-stack",
+    bundleDiscountPercent: undefined,
+    bundleDiscountAmount: 500,
+    allowStacking: true,
+  };
+  const noStackResult = promoEngine.evaluateCartPromotions([bundlePhone, bundleWatch], [watchNoStack, bundleWantStack]);
+  assert.equal(noStackResult.totalDiscount, 600, "Must NOT stack when existing item promo has allowStacking=false");
+  const bothStackResult = promoEngine.evaluateCartPromotions(
+    [bundlePhone, bundleWatch],
+    [{ ...watchNoStack, allowStacking: true }, bundleWantStack]
+  );
+  assert.equal(bothStackResult.totalDiscount, 1100, "Must stack (600 + 500 = 1100) when BOTH promos allow stacking");
+  assert.equal(bothStackResult.finalSubtotal, 11900, "13000 - 1100 = 11900");
+
+  // Test 19: Single highest-priority free_gift campaign per order (matches V2 SQL)
+  const giftHigh = {
+    ...megaSaleCampaign,
+    id: "gift-high",
+    promotionType: "free_gift",
+    priority: 20,
+    discountTiers: [],
+    minQualifyingItemPrice: 0,
+    eligibleProductIds: ["b-phone"],
+    giftProductId: "case-a",
+    giftProductName: "MagSafe Case A",
+    giftProductSlug: "case-a",
+    giftStockQuantity: 5,
+    giftQuantityPerPurchase: 1,
+    maxGiftsPerOrder: 1,
+  };
+  const giftLow = { ...giftHigh, id: "gift-low", priority: 10, giftProductId: "case-b", giftProductName: "MagSafe Case B", giftProductSlug: "case-b" };
+  const giftSingleResult = promoEngine.evaluateCartPromotions([bundlePhone], [giftLow, giftHigh]);
+  assert.equal(giftSingleResult.freeGifts.length, 1, "Must award at most the single highest-priority free gift campaign");
+  assert.equal(giftSingleResult.freeGifts[0].promotionId, "gift-high");
+
   console.log("✔ testCompletePromotionsAdminAndTiers passed successfully!");
-  return { passed: 14 };
+  return { passed: 19 };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

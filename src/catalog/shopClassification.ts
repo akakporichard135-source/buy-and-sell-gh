@@ -19,6 +19,7 @@ import {
 } from "../utils/productPresentation";
 import { getSelectableStorageOptions, normalizeSpecToken } from "../utils/variantSelection";
 import { getProductFamilyMembership } from "./productFamilyMembership";
+import { getProductImagesForConditionLane, getVariantsForConditionLane, isImageAssignedToConditionLane } from "./variantConditionLane";
 
 export interface ShopFamilyGroup {
   id: string;
@@ -83,11 +84,9 @@ export interface ShopSearchResult {
 // ============================================================================
 
 /**
- * Explicit Buy & Sell GH Owner Classification Rule:
- * Every iPhone model from the iPhone 15 Pro generation downwards (iPhone 15 Pro Max,
- * iPhone 15 Pro, iPhone 15 Plus, iPhone 15, iPhone 14*, 13*, 12*, 11*, XS/XR/X/SE/8...)
- * MUST be classified and displayed under UK Used.
- * Newer models (iPhone Duo, 18 Pro/Pro Max, Air, 17*, 16*) remain Brand New unless explicitly marked used.
+ * Legacy fallback used only when an older iPhone has no confirmed condition or lane tag.
+ * An explicit Brand New condition or inventory:brand-new tag always wins, because an
+ * older model can still be genuinely Brand New. Explicit used grades remain UK Used.
  */
 export function isIphoneUkUsedGeneration(
   product: Pick<Product, "slug" | "name" | "model" | "category" | "mainWebsiteSection">
@@ -119,33 +118,31 @@ export function isIphoneUkUsedGeneration(
 
 /**
  * Determines whether a product belongs in the UK Used inventory section.
- * - For iPhone: iPhone 15 Pro generation downwards OR explicit used condition.
+ * - Explicit inventory lane tags and confirmed conditions take precedence.
+ * - For an unconfirmed iPhone, iPhone 15 Pro generation downwards defaults to UK Used.
  * - For Mac / iPad / Watch: ONLY genuine existing or Admin-added UK Used / Pre-Owned
  *   conditions ("UK Used", "Excellent", "Very Good") — never invents used stock by age.
  */
 export function isUkUsedProduct(
   product: Pick<Product, "slug" | "name" | "model" | "category" | "mainWebsiteSection" | "condition" | "tags">
 ): boolean {
+  if (product.condition === "Brand New") return false;
+  if (isUsedProductCondition(product.condition)) return true;
   if (product.tags?.includes("inventory:uk-used")) return true;
-  if (product.tags?.includes("inventory:brand-new") && !isIphoneUkUsedGeneration(product)) return false;
+  if (product.tags?.includes("inventory:brand-new")) return false;
   if (isIphoneUkUsedGeneration(product)) return true;
-  return isUsedProductCondition(product.condition);
+  return false;
 }
 
 /**
- * Authoritative display condition for cards, configurators, search, and cart.
- * Resolves conflicting DB condition="Brand New" on iPhone 15 & older to "UK Used"
- * without altering product IDs, slugs, pricing, or order history.
+ * Uses the authoritative inventory lane for cards, configurators, search, and cart.
+ * Older iPhones with an unconfirmed condition use the UK Used legacy fallback, while
+ * explicit Brand New records remain Brand New without altering their product data.
  */
 export function getEffectiveCondition(
   product: Pick<Product, "slug" | "name" | "model" | "category" | "mainWebsiteSection" | "condition" | "tags">
 ): ProductCondition {
-  if (isIphoneUkUsedGeneration(product)) {
-    if (product.condition === "Brand New" || product.condition === "To Confirm") {
-      return "UK Used";
-    }
-    return product.condition;
-  }
+  if (isUkUsedProduct(product) && (product.condition === "Brand New" || product.condition === "To Confirm")) return "UK Used";
   return product.condition;
 }
 
@@ -369,21 +366,45 @@ export function resolveShopProductGallery(
 ): ProductImage[] {
   const isUsed = isUkUsedProduct(product);
 
-  // 1. For UK Used products, independent UK Used CMS photos take highest priority
-  // (never touching or overwriting Brand New image assignments)
+  // Variant-lane UK Used cards expose only explicitly tagged images linked to
+  // UK Used variants. Unclassified legacy overrides and static catalogue art are hidden.
+  if (product.conditionLane === "uk-used") {
+    const override = shopConfig?.ukUsedOverrides?.[product.id] || shopConfig?.ukUsedOverrides?.[product.slug];
+    const assignedOverrideImages = (override?.customImages ?? []).filter((image) =>
+      isValidProductImage(image) && isImageAssignedToConditionLane(image, product, "uk-used")
+    );
+    if (assignedOverrideImages.length > 0) return assignedOverrideImages;
+    return getProductImagesForConditionLane(product, "uk-used");
+  }
+  const laneProduct = product.conditionLane === "brand-new"
+    ? { ...product, images: getProductImagesForConditionLane(product, "brand-new"), colorImages: product.colorImages }
+    : product;
+
+  // 1. For legacy separate UK Used records, do not surface unclassified CMS overrides.
+  if (isUsed && !product.conditionLane) return [];
+
+  // 1. Only explicitly classified UK Used CMS assignments linked exclusively
+  // to recorded UK Used variants can be shown. Legacy unclassified overrides
+  // stay stored for manual review but are hidden from customers.
   if (isUsed && shopConfig?.ukUsedOverrides) {
     const override =
       shopConfig.ukUsedOverrides[product.id] || shopConfig.ukUsedOverrides[product.slug];
-    const customImgs = (override?.customImages ?? []).filter(isValidProductImage);
+    const allowedVariantIds = new Set(getVariantsForConditionLane(product, "uk-used").map((variant) => variant.id));
+    const customImgs = (override?.customImages ?? []).filter((image) =>
+      isValidProductImage(image) &&
+      image.conditionLane === "uk-used" &&
+      Boolean(image.variantIds?.length) &&
+      image.variantIds!.every((id) => allowedVariantIds.has(id))
+    );
     if (customImgs.length > 0) return customImgs;
   }
 
   // 2. Existing owner-uploaded photos or Brand New catalogue imagery
-  const existing = resolveProductGallery(product, { allowRepresentativeForUsed: true });
+  const existing = resolveProductGallery(laneProduct, { allowRepresentativeForUsed: true });
   if (existing.length > 0) return existing;
 
   // 3. Catalogue image fallback
-  const catImg = resolveCatalogueProductImage(product) || resolveProductImage(product, { allowRepresentativeForUsed: true });
+  const catImg = resolveCatalogueProductImage(laneProduct) || resolveProductImage(laneProduct, { allowRepresentativeForUsed: true });
   if (catImg) return [catImg];
 
   return [];

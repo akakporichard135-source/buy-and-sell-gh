@@ -17,6 +17,10 @@ const OPTION_KEY_FIELDS = [
   "chip",
   "memory",
   "connectivity",
+  "appleModelIdentifier",
+  "regionOfSale",
+  "simConfiguration",
+  "simConfigurationDescription",
   "bandStyle",
   "bandColor",
   "bandSize",
@@ -38,9 +42,10 @@ export function buildCartOptionsSignature(options?: Record<string, string>): str
 
 export const cartItemKey = (item: CartItem): string => {
   const optSig = buildCartOptionsSignature(item.options);
-  return optSig
-    ? JSON.stringify([item.product.id, item.storage, item.color, item.variantId ?? "", optSig])
-    : JSON.stringify([item.product.id, item.storage, item.color, item.variantId ?? ""]);
+  const key: string[] = [item.product.id, item.storage, item.color, item.variantId ?? ""];
+  if (item.conditionLane) key.push(item.conditionLane);
+  if (optSig) key.push(optSig);
+  return JSON.stringify(key);
 };
 
 export const isCartItem = (item: unknown): item is CartItem => {
@@ -82,28 +87,37 @@ export const addCartItem = (
   colorImageSrc?: string,
   options?: Record<string, string>,
 ): CartItem[] => {
-  if (isSoldOut(product)) return items;
+  const conditionLane = options?.conditionLane === "brand-new" || options?.conditionLane === "uk-used"
+    ? options.conditionLane
+    : undefined;
+  if (conditionLane
+    ? product.archived === true || product.available === false
+    : isSoldOut(product)) return items;
   const nextQuantity = Math.max(1, Math.floor(quantity));
 
-  const matchedVariant =
-    variant ??
-    resolveProductSelection(product, {
-      storage,
-      color,
-      finish: options?.finish,
-      chip: options?.chip,
-      memory: options?.memory,
-      screenSize: options?.screenSize ?? options?.caseSize,
-      connectivity: options?.connectivity,
-    }).variant;
+  const resolution = resolveProductSelection(product, {
+    storage,
+    color,
+    finish: options?.finish,
+    chip: options?.chip,
+    memory: options?.memory,
+    screenSize: options?.screenSize ?? options?.caseSize,
+    connectivity: options?.connectivity,
+    appleModelIdentifier: options?.appleModelIdentifier,
+    regionOfSale: options?.regionOfSale,
+    simConfiguration: options?.simConfiguration,
+    condition: options?.condition,
+    conditionLane,
+    variantId: variant?.id,
+  });
+  if (!resolution.purchasable) return items;
+  const matchedVariant = resolution.variant;
 
   const variantId = matchedVariant?.id;
   const variantTitle = matchedVariant?.title;
   const configuredPrice = matchedVariant ? matchedVariant.price : product.price;
   const originalPrice = matchedVariant?.previousPrice ?? product.previousPrice ?? product.oldPrice ?? null;
-  const effectiveStock = product.stockQuantity > 0 && (matchedVariant?.stockQuantity ?? 0) > 0
-    ? Math.min(product.stockQuantity, matchedVariant?.stockQuantity ?? product.stockQuantity)
-    : (matchedVariant?.stockQuantity ?? product.stockQuantity);
+  const effectiveStock = resolution.effectiveStock;
 
   const nextOptSig = buildCartOptionsSignature(options);
   const existing = items.find(
@@ -112,6 +126,7 @@ export const addCartItem = (
       item.storage === storage &&
       item.color === color &&
       (item.variantId ?? "") === (variantId ?? "") &&
+      (item.conditionLane ?? "") === (conditionLane ?? "") &&
       buildCartOptionsSignature(item.options) === nextOptSig
   );
 
@@ -124,6 +139,8 @@ export const addCartItem = (
             variantId: variantId ?? item.variantId,
             variantTitle: variantTitle ?? item.variantTitle,
             variantStockQuantity: matchedVariant?.stockQuantity ?? item.variantStockQuantity,
+            conditionLane,
+            selectedCondition: matchedVariant?.condition,
             configuredPrice,
             originalPrice,
             colorImageSrc: colorImageSrc ?? item.colorImageSrc,
@@ -143,6 +160,8 @@ export const addCartItem = (
       variantId,
       variantTitle,
       variantStockQuantity: matchedVariant?.stockQuantity,
+      conditionLane,
+      selectedCondition: matchedVariant?.condition,
       configuredPrice,
       originalPrice,
       colorImageSrc,
@@ -206,7 +225,9 @@ export const updateCartQuantity = (
         (variantId === undefined || item.variantId === variantId);
 
     if (!matches) return item;
-    const maxStock = item.product.stockQuantity > 0 && (item.variantStockQuantity ?? 0) > 0
+    const maxStock = item.conditionLane
+      ? (item.variantStockQuantity ?? 0)
+      : item.product.stockQuantity > 0 && (item.variantStockQuantity ?? 0) > 0
       ? Math.min(item.product.stockQuantity, item.variantStockQuantity ?? item.product.stockQuantity)
       : (item.variantStockQuantity ?? item.product.stockQuantity);
     return { ...item, quantity: Math.min(Math.max(1, maxStock), clampCartQuantity(quantity)) };

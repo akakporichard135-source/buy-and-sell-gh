@@ -25,6 +25,7 @@ import {
 import { defaultShopExperienceConfig } from "../../cms/shopExperienceDefaults";
 import type { ShopCategoryKey, ShopExperienceConfig } from "../../cms/types";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
+import { buildConditionLaneProduct } from "../../catalog/variantConditionLane";
 import { isProductOrderable } from "../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import {
@@ -39,7 +40,6 @@ import {
   getProductShopBuyPath,
   getShopAccessoriesForCategory,
   isShopDeviceForCategory,
-  isUkUsedProduct,
   resolveShopProductImageSrc,
   searchShopCatalog,
   sortShopDevicesNewest,
@@ -115,14 +115,20 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
 
   // Strict Brand New vs UK Used split (enforcing iPhone 15 Pro & older -> UK Used!)
   const brandNewDevices = useMemo(
-    () => categoryDevices.filter((p) => !isUkUsedProduct(p)),
+    () => categoryDevices.flatMap((product) => {
+      const listing = buildConditionLaneProduct(product, "brand-new");
+      return listing ? [listing] : [];
+    }),
     [categoryDevices]
   );
 
   const ukUsedDevices = useMemo(() => {
     const overrides = activeConfig.ukUsedOverrides || {};
     return categoryDevices
-      .filter((p) => isUkUsedProduct(p))
+      .flatMap((product) => {
+        const listing = buildConditionLaneProduct(product, "uk-used");
+        return listing ? [listing] : [];
+      })
       .filter((p) => {
         const ov = overrides[p.id] || overrides[p.slug];
         return ov?.visible !== false;
@@ -174,7 +180,15 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
   const isSearching = searchQuery.trim().length > 0;
   const searchResults = useMemo(() => {
     if (!isSearching) return [];
-    return searchShopCatalog(activeProducts, searchQuery, {
+    const laneAwareSearchProducts = activeProducts.flatMap((product) => {
+      const appleDevice = (["mac", "ipad", "iphone", "watch"] as const).some((key) => isShopDeviceForCategory(product, key));
+      if (!appleDevice) return [product];
+      return (["brand-new", "uk-used"] as const).flatMap((lane) => {
+        const listing = buildConditionLaneProduct(product, lane);
+        return listing ? [listing] : [];
+      });
+    });
+    return searchShopCatalog(laneAwareSearchProducts, searchQuery, {
       category: searchScope === "category" ? category : "all",
       conditionFilter: searchCondition,
       inStockOnly: searchInStockOnly,
@@ -510,9 +524,10 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
               <div className="bsg-shop-search-grid">
                 {searchResults.slice(0, 18).map((res) => {
                   const storages = getSelectableStorageOptions(res.product).slice(0, 4);
+                  const buyPath = `${res.buyPath}${res.buyPath.includes("?") ? "&" : "?"}lane=${res.isUkUsed ? "uk-used" : "brand-new"}`;
                   return (
                     <article
-                      key={res.product.id}
+                      key={`${res.product.id}:${res.isUkUsed ? "uk-used" : "brand-new"}`}
                       className="bsg-shop-search-card"
                       data-testid={`shop-search-item-${res.product.slug}`}
                     >
@@ -552,7 +567,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                             {res.canBuy ? "In Stock in Accra" : res.product.stockStatus || "Confirm Availability"}
                           </div>
                         </div>
-                        <Link to={res.buyPath} className="bsg-shop-btn-gold">
+                        <Link to={buyPath} className="bsg-shop-btn-gold">
                           <ShoppingBag size={13} aria-hidden="true" />
                           <span>{res.canBuy ? "Configure" : "View Options"}</span>
                         </Link>
@@ -610,7 +625,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
           <div className="bsg-shop-shelf-track">
             {brandNewFamilies.map((fam) => {
               const isSelected = selectedFamilyId === fam.id;
-              const buyUrl = `/shop/buy-${category}/${fam.primaryProduct.slug}`;
+              const buyUrl = `/shop/buy-${category}/${fam.primaryProduct.slug}?lane=brand-new`;
               return (
                 <article
                   key={fam.id}
@@ -769,7 +784,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                             {canBuy ? "In Stock in Accra" : prod.stockStatus || "Confirm Availability"}
                           </div>
                         </div>
-                        <Link to={`/shop/buy-${category}/${prod.slug}`} className="bsg-shop-btn-gold">
+                        <Link to={`/shop/buy-${category}/${prod.slug}?lane=brand-new`} className="bsg-shop-btn-gold">
                           <ShoppingBag size={13} aria-hidden="true" />
                           <span>{canBuy ? "Configure" : "View Pricing"}</span>
                         </Link>
@@ -920,7 +935,7 @@ export function AppleShopExperience({ category, configOverride }: AppleShopExper
                             </div>
                           </div>
                           <Link
-                            to={`/shop/buy-${category}/${prod.slug}`}
+                            to={`/shop/buy-${category}/${prod.slug}?lane=uk-used`}
                             className="bsg-shop-btn-gold"
                             data-testid={`shop-ukused-buy-${prod.slug}`}
                           >

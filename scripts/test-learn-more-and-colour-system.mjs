@@ -570,6 +570,18 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
   assert.ok(adminProdSrc.includes("New variant chip"), "AdminProductManager supports chip/RAM/size/connectivity variant specs");
   assert.ok(adminProdSrc.includes("getPublishedBuyGallerySync"), "AdminProductManager surfaces Buy Gallery governance badge");
   assert.ok(adminProdSrc.includes("autoMatchUploadedImageInBrowser"), "AdminProductManager applies automatic background matching on product uploads");
+  assert.ok(adminProdSrc.includes("uploadUkUsedProductImage"), "AdminProductManager stores new UK Used uploads in the condition-specific Storage path");
+  assert.ok(adminProdSrc.includes("Upload UK Used Product Photos"), "Admin product upload control identifies the UK Used photo lane");
+  assert.equal(
+    [...adminProdSrc.matchAll(/imageAssignmentLane === "uk-used"\s*\?\s*await uploadUkUsedProductImage/g)].length,
+    1,
+    "Main product uploads select the UK Used uploader from the explicitly selected assignment lane"
+  );
+  assert.equal(
+    [...adminProdSrc.matchAll(/itemLane === "uk-used"\s*\?\s*await uploadUkUsedProductImage/g)].length,
+    1,
+    "Processed-image replacements preserve the existing image assignment lane"
+  );
 
   const adminBuyGallerySrc = await readFile(
     path.join(projectRoot, "src/components/admin/AdminBuyPageGallery.tsx"),
@@ -590,6 +602,14 @@ export async function testLearnMoreAndColourSystem(projectRoot, bundle, outdir) 
   assert.ok(
     adminBuyGallerySrc.includes("showThumbnails={false}"),
     "AdminBuyPageGallery preview matches dot-only storefront buying gallery"
+  );
+  assert.ok(adminBuyGallerySrc.includes("uploadUkUsedProductImage"), "Buy gallery uploads respect the UK Used Storage path");
+  assert.match(adminBuyGallerySrc, /const uploaded = isUkUsed\s*\?\s*await uploadUkUsedProductImage/, "Buy Gallery upload and replacement use the UK Used uploader when the listing is UK Used");
+
+  const buyGalleryRepositorySrc = await readFile(path.join(projectRoot, "src/cms/buyGalleryRepository.ts"), "utf8");
+  assert.ok(
+    buyGalleryRepositorySrc.includes("error: productImageSyncError") && buyGalleryRepositorySrc.includes("The gallery was published, but the product card images could not be synchronized"),
+    "Gallery publish reports product-image synchronization failures instead of silently succeeding"
   );
 
   const sitemapXml = await readFile(path.join(projectRoot, "public/sitemap.xml"), "utf8");

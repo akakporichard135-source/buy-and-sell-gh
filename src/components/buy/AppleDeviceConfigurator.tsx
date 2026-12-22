@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Check,
@@ -14,16 +14,11 @@ import {
 import { useCms } from "../../cms/CmsContext";
 import type { ShopCategoryKey } from "../../cms/types";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
+import { buildConditionLaneProduct, getDefaultConditionLane, isImageAssignedToConditionLane, type VariantConditionLane } from "../../catalog/variantConditionLane";
 import { isProductOrderable } from "../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import {
   buildShopFamilyGroups,
-  extractChipOptions,
-  extractConnectivityOptions,
-  extractMemoryOptions,
-  extractRecordedScreenSizes,
-  extractScreenSize,
-  extractWatchCaseSizes,
   getEffectiveCondition,
   getProductFamilyBucket,
   getProductStartingPrice,
@@ -31,7 +26,6 @@ import {
   getShopAccessoriesForCategory,
   isDesktopMac,
   isShopDeviceForCategory,
-  isUkUsedProduct,
   resolveShopProductGallery,
   resolveShopProductImageSrc,
   sortShopDevicesNewest,
@@ -69,6 +63,17 @@ const WATCH_BAND_STYLES_STANDARD = ["Sport Band", "Sport Loop", "Solo Loop", "Mi
 const WATCH_BAND_COLORS = ["Midnight", "Starlight", "Black", "Navy", "Olive", "Natural"];
 const WATCH_BAND_SIZES = ["S/M", "M/L"];
 
+const formatSimConfiguration = (value: string, description?: string): string => {
+  const labels: Record<string, string> = {
+    "nano-sim-esim": "Nano-SIM + eSIM",
+    "dual-physical-sim": "Dual physical SIM",
+    "esim-only": "eSIM only",
+  };
+  if (labels[value]) return labels[value];
+  if (value === "other-verified") return description?.trim() ? `Other verified: ${description.trim()}` : "Other verified configuration";
+  return value.startsWith("verified:") ? value.slice("verified:".length) : value;
+};
+
 const CATEGORY_META: Record<ShopCategoryKey, { label: string; shopPath: string; landingPath: string }> = {
   mac: { label: "Mac", shopPath: "/shop/buy-mac", landingPath: "/mac" },
   ipad: { label: "iPad", shopPath: "/shop/buy-ipad", landingPath: "/ipad" },
@@ -76,12 +81,16 @@ const CATEGORY_META: Record<ShopCategoryKey, { label: string; shopPath: string; 
   watch: { label: "Apple Watch", shopPath: "/shop/buy-watch", landingPath: "/watch" },
 };
 
+const getVariantScreenSizes = (product: Product): string[] =>
+  [...new Set((product.variants ?? []).map((variant) => variant.screenSize?.trim()).filter(Boolean) as string[])];
+
 export function AppleDeviceConfigurator({
   category,
   initialProduct,
   slug,
 }: AppleDeviceConfiguratorProps) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { shopExperience } = useCms();
   const { activeProducts } = useProductCatalog();
   const { addConfiguredItem, editingItem } = useBuyJourney();
@@ -89,6 +98,10 @@ export function AppleDeviceConfigurator({
   const { storage: entryStorage, color: entryColor, size: entrySize } = useBuyEntrySelection();
 
   const catMeta = CATEGORY_META[category];
+  const requestedLane = searchParams.get("lane");
+  const activeLane: VariantConditionLane = requestedLane === "uk-used" || requestedLane === "brand-new"
+    ? requestedLane
+    : getDefaultConditionLane(initialProduct);
 
   // All real active devices for this category, sorted newest first
   const categoryDevices = useMemo(
@@ -96,40 +109,43 @@ export function AppleDeviceConfigurator({
     [activeProducts, category]
   );
 
+  const laneCategoryDevices = useMemo(
+    () => categoryDevices.flatMap((product) => {
+      const listing = buildConditionLaneProduct(product, activeLane);
+      return listing ? [listing] : [];
+    }),
+    [categoryDevices, activeLane],
+  );
+
   // Resolve active product strictly from live catalog (supporting family shorthand slugs like /shop/buy-mac/macbook-pro)
   const resolvedInitialProduct = useMemo(() => {
     const findSizeMatchInFamily = (base: Product | undefined): Product | undefined => {
-      if (!entrySize || !base || (category !== "mac" && category !== "ipad")) return base;
-      const baseSize = extractScreenSize(base, category);
-      if (baseSize && normalizeSpecToken(baseSize) === normalizeSpecToken(entrySize)) return base;
-      const baseFamily = getProductFamilyBucket(base, category).id;
-      const baseIsUkUsed = isUkUsedProduct(base);
-      const sizeMatches = categoryDevices.filter((m) => {
-        if (isUkUsedProduct(m) !== baseIsUkUsed) return false;
+      if (!base) return undefined;
+      const laneBase = laneCategoryDevices.find((product) => product.id === base.id || product.slug === base.slug);
+      if (!laneBase) return undefined;
+      if (!entrySize || (category !== "mac" && category !== "ipad")) return laneBase;
+      const baseFamily = getProductFamilyBucket(laneBase, category).id;
+      const sizeMatches = laneCategoryDevices.filter((m) => {
         if (getProductFamilyBucket(m, category).id !== baseFamily) return false;
-        const mSize = extractScreenSize(m, category);
-        if (mSize && normalizeSpecToken(mSize) === normalizeSpecToken(entrySize)) return true;
         return (m.variants ?? []).some(
           (v) => v.screenSize && normalizeSpecToken(v.screenSize) === normalizeSpecToken(entrySize)
         );
       });
-      return sizeMatches.find((p) => isProductOrderable(p)) || sizeMatches[0] || base;
+      return sizeMatches.find((p) => isProductOrderable(p)) || sizeMatches[0] || laneBase;
     };
 
     if (initialProduct) return findSizeMatchInFamily(initialProduct);
-    const exact = categoryDevices.find((p) => p.slug === slug);
+    const exact = laneCategoryDevices.find((p) => p.slug === slug);
     if (exact) return findSizeMatchInFamily(exact);
     const normSlug = slug.replace(/-inch-/g, "-").toLowerCase();
-    const normMatch = categoryDevices.find(
+    const normMatch = laneCategoryDevices.find(
       (p) => p.slug.replace(/-inch-/g, "-").toLowerCase() === normSlug
     );
     if (normMatch) return findSizeMatchInFamily(normMatch);
     // Family prefix match (e.g. "macbook-pro" -> newest in-stock MacBook Pro matching entrySize when provided)
-    const familyMatches = categoryDevices.filter((p) => p.slug.startsWith(slug) || getProductFamilyBucket(p, category).id === slug);
+    const familyMatches = laneCategoryDevices.filter((p) => p.slug.startsWith(slug) || getProductFamilyBucket(p, category).id === slug);
     if (entrySize && familyMatches.length > 1) {
       const sizeMatches = familyMatches.filter((m) => {
-        const mSize = extractScreenSize(m, category);
-        if (mSize && normalizeSpecToken(mSize) === normalizeSpecToken(entrySize)) return true;
         return (m.variants ?? []).some(
           (v) => v.screenSize && normalizeSpecToken(v.screenSize) === normalizeSpecToken(entrySize)
         );
@@ -141,8 +157,8 @@ export function AppleDeviceConfigurator({
     const inStockFamily = familyMatches.find((p) => isProductOrderable(p));
     if (inStockFamily) return inStockFamily;
     if (familyMatches[0]) return familyMatches[0];
-    return categoryDevices.find((p) => isProductOrderable(p)) || categoryDevices[0];
-  }, [initialProduct, categoryDevices, slug, category, entrySize]);
+    return laneCategoryDevices.find((p) => isProductOrderable(p)) || laneCategoryDevices[0];
+  }, [initialProduct, laneCategoryDevices, slug, category, entrySize]);
 
   const [selectedSlug, setSelectedSlug] = useState<string>(resolvedInitialProduct?.slug || slug);
 
@@ -154,14 +170,14 @@ export function AppleDeviceConfigurator({
 
   const activeProduct = useMemo(() => {
     return (
-      categoryDevices.find((p) => p.slug === selectedSlug) ||
-      resolvedInitialProduct ||
-      initialProduct
+      laneCategoryDevices.find((p) => p.slug === selectedSlug) ||
+      resolvedInitialProduct
     );
-  }, [categoryDevices, selectedSlug, resolvedInitialProduct, initialProduct]);
+  }, [laneCategoryDevices, selectedSlug, resolvedInitialProduct, initialProduct]);
 
-  const activeIsUkUsed = activeProduct ? isUkUsedProduct(activeProduct) : false;
-  const strictBrandNewCatalog = Boolean(activeProduct && activeProduct.condition === "Brand New" && !activeIsUkUsed);
+  const activeIsUkUsed = activeLane === "uk-used";
+  const strictBrandNewCatalog = activeLane === "brand-new";
+  const strictVariantConfiguration = true;
   const activeCondition = activeProduct ? getEffectiveCondition(activeProduct) : "Brand New";
   const activeFamilyMembership = activeProduct && strictBrandNewCatalog
     ? getProductFamilyMembership(activeProduct)
@@ -174,8 +190,8 @@ export function AppleDeviceConfigurator({
 
   // Family groups in the same condition lane (Brand New vs UK Used)
   const sameLaneDevices = useMemo(
-    () => categoryDevices.filter((p) => isUkUsedProduct(p) === activeIsUkUsed),
-    [categoryDevices, activeIsUkUsed]
+    () => laneCategoryDevices,
+    [laneCategoryDevices]
   );
 
   const laneFamilies = useMemo(
@@ -190,7 +206,6 @@ export function AppleDeviceConfigurator({
       return sameLaneDevices.filter(
         (product) =>
           product.condition === "Brand New" &&
-          !isUkUsedProduct(product) &&
           getProductFamilyMembership(product)?.id === activeFamilyMembership.id,
       );
     }
@@ -199,7 +214,10 @@ export function AppleDeviceConfigurator({
 
   // Check if the other condition lane also has devices in this category
   const otherLaneDevices = useMemo(
-    () => categoryDevices.filter((p) => isUkUsedProduct(p) !== activeIsUkUsed),
+    () => categoryDevices.flatMap((product) => {
+      const listing = buildConditionLaneProduct(product, activeIsUkUsed ? "brand-new" : "uk-used");
+      return listing ? [listing] : [];
+    }),
     [categoryDevices, activeIsUkUsed]
   );
 
@@ -210,14 +228,8 @@ export function AppleDeviceConfigurator({
     if (category === "iphone" || category === "watch") return [];
     const sizes = new Set<string>();
     for (const m of familyModels) {
-      if (!strictBrandNewCatalog) {
-        const sz = extractScreenSize(m, category);
-        if (sz && !sz.includes("/")) sizes.add(sz);
-        for (const variant of m.variants ?? []) {
-          if (variant.screenSize) sizes.add(variant.screenSize);
-        }
-      } else {
-        for (const size of extractRecordedScreenSizes(m)) sizes.add(size);
+      for (const variant of m.variants ?? []) {
+        if (variant.screenSize?.trim() && !variant.screenSize.includes("/")) sizes.add(variant.screenSize.trim());
       }
     }
     return Array.from(sizes).sort((a, b) => parseFloat(a) - parseFloat(b));
@@ -232,9 +244,7 @@ export function AppleDeviceConfigurator({
 
   const currentModelScreenSize = useMemo(
     () => activeProduct
-      ? strictBrandNewCatalog
-        ? extractRecordedScreenSizes(activeProduct)[0]
-        : extractScreenSize(activeProduct, category)
+      ? activeProduct.variants?.find((variant) => variant.screenSize?.trim())?.screenSize
       : undefined,
     [activeProduct, strictBrandNewCatalog, category]
   );
@@ -271,31 +281,24 @@ export function AppleDeviceConfigurator({
       return familyModels;
     }
     const matching = familyModels.filter((m) => {
-      if (strictBrandNewCatalog) {
-        return extractRecordedScreenSizes(m).some(
-          (size) => normalizeSpecToken(size) === normalizeSpecToken(selectedScreenSize),
-        );
-      }
-      const mSize = extractScreenSize(m, category);
-      if (mSize && normalizeSpecToken(mSize) === normalizeSpecToken(selectedScreenSize)) return true;
       return (m.variants ?? []).some(
         (v) => v.screenSize && normalizeSpecToken(v.screenSize) === normalizeSpecToken(selectedScreenSize)
       );
     });
-    return !strictBrandNewCatalog && matching.length === 0 ? familyModels : matching;
+    return matching;
   }, [familyModels, strictBrandNewCatalog, category, familyScreenSizes.length, selectedScreenSize]);
 
   // Real option sets strictly derived from the selected Supabase Product & its Variants
   const availableVariants = useMemo(
-    () => strictBrandNewCatalog
-      ? (activeProduct?.variants ?? []).filter((variant) => variant.available !== false)
-      : activeProduct?.variants ?? [],
-    [activeProduct?.variants, strictBrandNewCatalog],
+    () => (activeProduct?.variants ?? []).filter((variant) =>
+      variant.available === true && variant.stockQuantity > 0 && Number.isFinite(variant.price) && variant.price > 0 &&
+      variant.stockStatus !== "Out of Stock" && variant.stockStatus !== "Sold"),
+    [activeProduct?.variants],
   );
   const colorOptions = useMemo(() => {
     const options = resolveColorOptions(activeProduct?.colors ?? []);
     const finishVariants = (activeProduct?.variants ?? []).filter((variant) => Boolean(variant.finish?.trim()));
-    if (!strictBrandNewCatalog || finishVariants.length === 0) return options;
+    if (finishVariants.length === 0) return options;
     const availableFinishes = availableVariants
       .map((variant) => variant.finish?.trim())
       .filter(Boolean) as string[];
@@ -303,43 +306,44 @@ export function AppleDeviceConfigurator({
   }, [activeProduct?.colors, activeProduct?.variants, strictBrandNewCatalog, availableVariants]);
   const chipOptions = useMemo(() => {
     if (!activeProduct) return [];
-    if (!strictBrandNewCatalog) return extractChipOptions(activeProduct);
-    if ((activeProduct.variants ?? []).length === 0) return extractChipOptions(activeProduct);
     return Array.from(new Set(availableVariants.map((variant) => variant.chip?.trim()).filter(Boolean) as string[]));
-  }, [activeProduct, strictBrandNewCatalog, availableVariants]);
+  }, [activeProduct, availableVariants]);
   const memoryOptions = useMemo(
-    () => (activeProduct
-      ? extractMemoryOptions(strictBrandNewCatalog ? { ...activeProduct, variants: availableVariants } : activeProduct)
-      : []),
-    [activeProduct, strictBrandNewCatalog, availableVariants]
+    () => Array.from(new Set(availableVariants.map((variant) => variant.memory?.trim()).filter(Boolean) as string[])),
+    [availableVariants]
   );
   const storageOptions = useMemo(() => {
     if (!activeProduct || category === "watch") return [];
     return getSelectableStorageOptions(activeProduct).filter(
       (storage) => {
         if (/^(gps|gps\s*\+\s*cellular|wi-?fi)$/i.test(storage.trim())) return false;
-        if (!strictBrandNewCatalog) return true;
-        if ((activeProduct.variants ?? []).length === 0) return true;
-        const matchingVariants = (activeProduct.variants ?? []).filter(
+        const matchingVariants = availableVariants.filter(
           (variant) => variant.storage && normalizeSpecToken(variant.storage) === normalizeSpecToken(storage),
         );
-        return matchingVariants.some((variant) => variant.available !== false);
+        return matchingVariants.length > 0;
       },
     );
-  }, [activeProduct, strictBrandNewCatalog, category]);
+  }, [activeProduct, availableVariants, category]);
   const connectivityOptions = useMemo(() => {
-    if (!activeProduct) return [];
-    if (!strictBrandNewCatalog) return extractConnectivityOptions(activeProduct);
-    if ((activeProduct.variants ?? []).length === 0) return extractConnectivityOptions(activeProduct);
     return Array.from(new Set(availableVariants.map((variant) => variant.connectivity?.trim()).filter(Boolean) as string[]));
-  }, [activeProduct, strictBrandNewCatalog, availableVariants]);
+  }, [availableVariants]);
+  const simConfigurationOptions = useMemo(
+    () => [...new Set(availableVariants.map((variant) => variant.simConfiguration?.trim()).filter(Boolean) as string[])],
+    [availableVariants],
+  );
+  const regionOfSaleOptions = useMemo(
+    () => [...new Set(availableVariants.map((variant) => variant.regionOfSale?.trim().toUpperCase()).filter(Boolean) as string[])],
+    [availableVariants],
+  );
+  const appleModelIdentifierOptions = useMemo(
+    () => [...new Set(availableVariants.map((variant) => variant.appleModelIdentifier?.trim().toUpperCase()).filter(Boolean) as string[])],
+    [availableVariants],
+  );
   const watchCaseSizes = useMemo(
-    () => (activeProduct && category === "watch"
-      ? strictBrandNewCatalog
-        ? extractRecordedScreenSizes(activeProduct).filter((size) => /mm$/i.test(size))
-        : extractWatchCaseSizes(activeProduct)
-      : []),
-    [activeProduct, strictBrandNewCatalog, category]
+    () => category === "watch"
+      ? [...new Set(availableVariants.map((variant) => variant.screenSize?.trim()).filter((size) => size && /mm$/i.test(size)) as string[])]
+      : [],
+    [availableVariants, category]
   );
 
   const isUltraWatch = Boolean(activeProduct && /ultra/i.test(`${activeProduct.name} ${activeProduct.slug}`));
@@ -351,6 +355,9 @@ export function AppleDeviceConfigurator({
   const [selectedMemory, setSelectedMemory] = useState<string>("");
   const [selectedStorage, setSelectedStorage] = useState<string>("");
   const [selectedConnectivity, setSelectedConnectivity] = useState<string>("");
+  const [selectedSimConfiguration, setSelectedSimConfiguration] = useState<string>("");
+  const [selectedRegionOfSale, setSelectedRegionOfSale] = useState<string>("");
+  const [selectedAppleModelIdentifier, setSelectedAppleModelIdentifier] = useState<string>("");
   const [selectedCaseSize, setSelectedCaseSize] = useState<string>("");
   const [selectedBandStyle, setSelectedBandStyle] = useState<string>(watchBandStyleOptions[0]);
   const [selectedBandColor, setSelectedBandColor] = useState<string>(WATCH_BAND_COLORS[0]);
@@ -363,9 +370,7 @@ export function AppleDeviceConfigurator({
   // Hydrate valid default selections whenever the active product changes
   useEffect(() => {
     if (!activeProduct) return;
-    const selectableVariants = strictBrandNewCatalog
-      ? availableVariants
-      : activeProduct.variants ?? [];
+    const selectableVariants = availableVariants;
     const firstValidVariant =
       selectableVariants.find(
         (variant) => variant.available !== false &&
@@ -395,11 +400,28 @@ export function AppleDeviceConfigurator({
     setSelectedStorage(nextStorage);
 
     setSelectedConnectivity(firstValidVariant?.connectivity || connectivityOptions[0] || "");
+    setSelectedSimConfiguration(firstValidVariant?.simConfiguration || simConfigurationOptions[0] || "");
+    setSelectedRegionOfSale(firstValidVariant?.regionOfSale?.toUpperCase() || regionOfSaleOptions[0] || "");
+    setSelectedAppleModelIdentifier(firstValidVariant?.appleModelIdentifier?.toUpperCase() || appleModelIdentifierOptions[0] || "");
     setSelectedCaseSize(firstValidVariant?.screenSize || watchCaseSizes[0] || "");
     setSelectedBandStyle(isUltraWatch ? WATCH_BAND_STYLES_ULTRA[0] : WATCH_BAND_STYLES_STANDARD[0]);
     setActiveThumb(0);
     setNotice("");
-  }, [activeProduct?.id, entryColor, entryStorage]);
+  }, [
+    activeProduct?.id,
+    entryColor,
+    entryStorage,
+    availableVariants,
+    chipOptions,
+    memoryOptions,
+    storageOptions,
+    connectivityOptions,
+    simConfigurationOptions,
+    regionOfSaleOptions,
+    appleModelIdentifierOptions,
+    watchCaseSizes,
+    isUltraWatch,
+  ]);
 
   // Restore selections when clicking "Edit details" from Cart
   useEffect(() => {
@@ -417,6 +439,9 @@ export function AppleDeviceConfigurator({
       if (matched) setSelectedColor(matched.name);
     }
     if (opts.connectivity) setSelectedConnectivity(opts.connectivity);
+    if (opts.simConfiguration) setSelectedSimConfiguration(opts.simConfiguration);
+    if (opts.regionOfSale) setSelectedRegionOfSale(opts.regionOfSale.toUpperCase());
+    if (opts.appleModelIdentifier) setSelectedAppleModelIdentifier(opts.appleModelIdentifier.toUpperCase());
     if (opts.caseSize) setSelectedCaseSize(opts.caseSize);
     if (opts.bandStyle) setSelectedBandStyle(opts.bandStyle);
     if (opts.bandColor) setSelectedBandColor(opts.bandColor);
@@ -429,9 +454,9 @@ export function AppleDeviceConfigurator({
   }, [selectedColor, activeProduct?.slug]);
 
   // Helper: switch active product cleanly & sync URL (preserving selected colour when possible)
-  const switchToProduct = (prod: Product, preserveColor?: string) => {
+  const switchToProduct = (prod: Product, preserveColor?: string, lane: VariantConditionLane = activeLane) => {
     setSelectedSlug(prod.slug);
-    navigate(`/shop/buy-${category}/${prod.slug}`, {
+    navigate(`/shop/buy-${category}/${prod.slug}?lane=${lane}`, {
       replace: true,
       state: preserveColor ? { color: preserveColor, storage: selectedStorage || undefined } : undefined,
     });
@@ -440,18 +465,10 @@ export function AppleDeviceConfigurator({
   // Helper: switch screen size -> bind to matching real product in the family while keeping selected colour
   const handleSelectScreenSize = (size: string) => {
     setSelectedScreenSize(size);
-    const matching = familyModels.filter((m) => {
-      if (strictBrandNewCatalog) {
-        return extractRecordedScreenSizes(m).some(
-          (recordedSize) => normalizeSpecToken(recordedSize) === normalizeSpecToken(size),
-        );
-      }
-      const mSize = extractScreenSize(m, category);
-      if (mSize && normalizeSpecToken(mSize) === normalizeSpecToken(size)) return true;
-      return (m.variants ?? []).some(
+    const matching = familyModels.filter((m) =>
+      (m.variants ?? []).some(
         (v) => v.screenSize && normalizeSpecToken(v.screenSize) === normalizeSpecToken(size)
-      );
-    });
+      ));
     if (matching.length > 0 && !matching.some((m) => m.id === activeProduct?.id)) {
       const best = matching.find((m) => isProductOrderable(m)) || matching[0];
       switchToProduct(best, selectedColor || undefined);
@@ -465,15 +482,15 @@ export function AppleDeviceConfigurator({
     nearestAvailableVariant?: ProductVariant;
   }>(() => {
     if (!activeProduct) return { combinationExists: false };
-    const variants = activeProduct.variants ?? [];
+    const variants = availableVariants;
     if (variants.length === 0) {
-      return { variant: undefined, combinationExists: true };
+      return { variant: undefined, combinationExists: false };
     }
 
     const matchesDimension = (val: string | null | undefined, selected: string, configured: boolean) => {
       if (!configured) return true;
-      if (!selected) return !strictBrandNewCatalog;
-      if (!val) return !strictBrandNewCatalog;
+      if (!selected) return !strictVariantConfiguration;
+      if (!val) return !strictVariantConfiguration;
       return normalizeSpecToken(val) === normalizeSpecToken(selected);
     };
 
@@ -485,16 +502,18 @@ export function AppleDeviceConfigurator({
       const memOk = matchesDimension(v.memory, selectedMemory, memoryOptions.length > 0);
       const storOk = matchesDimension(v.storage, selectedStorage, storageOptions.length > 0);
       const connOk = matchesDimension(v.connectivity, selectedConnectivity, connectivityOptions.length > 0);
+      const simOk = matchesDimension(v.simConfiguration, selectedSimConfiguration, simConfigurationOptions.length > 0);
+      const regionOk = matchesDimension(v.regionOfSale?.toUpperCase(), selectedRegionOfSale, regionOfSaleOptions.length > 0);
+      const hardwareModelOk = matchesDimension(v.appleModelIdentifier?.toUpperCase(), selectedAppleModelIdentifier, appleModelIdentifierOptions.length > 0);
       const sizeOk =
         !variants.some((x) => x.screenSize) ? true : matchesDimension(v.screenSize, effectiveSize, true);
-      const finishOk = !strictBrandNewCatalog || !hasFinishVariants
-        ? true
-        : Boolean(v.finish?.trim()) && matchesDimension(v.finish, selectedColor, true);
-      return (!strictBrandNewCatalog || v.available !== false) && chipOk && memOk && storOk && connOk && sizeOk && finishOk;
+      const finishOk = !hasFinishVariants || (Boolean(v.finish?.trim()) && matchesDimension(v.finish, selectedColor, true));
+      return v.available === true && v.stockQuantity > 0 && v.price > 0 &&
+        chipOk && memOk && storOk && connOk && simOk && regionOk && hardwareModelOk && sizeOk && finishOk;
     });
 
     const nearestAvailableVariant = variants.find(
-      (v) => v.available !== false && v.stockStatus !== "Out of Stock" && v.stockStatus !== "Sold" && v.stockQuantity > 0 && v.price > 0
+      (v) => v.available === true && v.stockStatus !== "Out of Stock" && v.stockStatus !== "Sold" && v.stockQuantity > 0 && v.price > 0
     );
 
     if (exact) {
@@ -509,15 +528,24 @@ export function AppleDeviceConfigurator({
     memoryOptions.length,
     storageOptions.length,
     connectivityOptions.length,
+    simConfigurationOptions.length,
+    regionOfSaleOptions.length,
+    appleModelIdentifierOptions.length,
     selectedChip,
     selectedMemory,
     selectedStorage,
     selectedConnectivity,
+    selectedSimConfiguration,
+    selectedRegionOfSale,
+    selectedAppleModelIdentifier,
     selectedCaseSize,
     selectedScreenSize,
     selectedColor,
-    strictBrandNewCatalog,
+    strictVariantConfiguration,
+    availableVariants,
   ]);
+
+  const displayedCondition = exactVariantMatch.variant?.condition ?? activeCondition;
 
   // Authoritative price & stock resolution via shared productPricing engine
   const configured = useMemo(() => {
@@ -527,14 +555,19 @@ export function AppleDeviceConfigurator({
         ? selectedConnectivity || selectedCaseSize || "Standard"
         : selectedStorage || "Standard";
     return resolveConfiguredPrice(activeProduct, {
-      storage: effectiveStorage,
+      storage: exactVariantMatch.variant?.storage || effectiveStorage,
       color: selectedColor,
       finish: selectedColor,
       chip: selectedChip || undefined,
       memory: selectedMemory || undefined,
       screenSize: category === "watch" ? selectedCaseSize || undefined : selectedScreenSize || undefined,
       connectivity: selectedConnectivity || undefined,
+      simConfiguration: selectedSimConfiguration || undefined,
+      regionOfSale: selectedRegionOfSale || undefined,
+      appleModelIdentifier: selectedAppleModelIdentifier || undefined,
       variantId: exactVariantMatch.variant?.id,
+      conditionLane: activeLane,
+      condition: exactVariantMatch.variant?.condition,
     });
   }, [
     activeProduct,
@@ -546,7 +579,11 @@ export function AppleDeviceConfigurator({
     selectedCaseSize,
     selectedScreenSize,
     selectedConnectivity,
+    selectedSimConfiguration,
+    selectedRegionOfSale,
+    selectedAppleModelIdentifier,
     exactVariantMatch.variant?.id,
+    activeLane,
   ]);
 
   const productCanBuy = Boolean(
@@ -581,7 +618,9 @@ export function AppleDeviceConfigurator({
     const override =
       shopExperience.ukUsedOverrides[activeProduct.id] ||
       shopExperience.ukUsedOverrides[activeProduct.slug];
-    return (override?.customImages ?? []).filter(isValidProductImage);
+    return (override?.customImages ?? []).filter((image) =>
+      isValidProductImage(image) && isImageAssignedToConditionLane(image, activeProduct, "uk-used")
+    );
   }, [activeProduct, activeIsUkUsed, shopExperience]);
 
   const fallbackImgs = useMemo(() => {
@@ -678,16 +717,8 @@ export function AppleDeviceConfigurator({
     [category, activeProduct, selectedColor]
   );
 
-  const displayPrice = !strictBrandNewCatalog
-    ? exactVariantMatch.combinationExists && configured && configured.price > 0
-      ? configured.formattedPrice
-      : activeProduct && activeProduct.price > 0 && !activeProduct.priceOnRequest
-      ? formatPrice(activeProduct.price)
-      : "Price confirmed on enquiry"
-    : exactVariantMatch.combinationExists && configured && configured.price > 0
+  const displayPrice = exactVariantMatch.combinationExists && configured && configured.price > 0
     ? configured.formattedPrice
-    : exactVariantMatch.combinationExists
-    ? "Price confirmed on enquiry"
     : "Configuration unavailable";
 
   const tradeInBreakdown = calculateTradeInBreakdown(
@@ -739,7 +770,8 @@ export function AppleDeviceConfigurator({
     if (!canAddToBag) return;
     const options: Record<string, string> = {
       model: activeProduct.name,
-      condition: activeCondition,
+      condition: displayedCondition,
+      conditionLane: activeLane,
       finish: selectedColor || "Standard",
       storage: storageForCart,
       tradeIn: tradeIn ? "Yes" : "No",
@@ -750,6 +782,13 @@ export function AppleDeviceConfigurator({
     if (selectedChip) options.chip = selectedChip;
     if (selectedMemory) options.memory = selectedMemory;
     if (selectedConnectivity) options.connectivity = selectedConnectivity;
+    const chosenVariant = exactVariantMatch.variant;
+    if (chosenVariant?.simConfiguration) options.simConfiguration = chosenVariant.simConfiguration;
+    if (chosenVariant?.simConfigurationDescription) {
+      options.simConfigurationDescription = chosenVariant.simConfigurationDescription;
+    }
+    if (chosenVariant?.regionOfSale) options.regionOfSale = chosenVariant.regionOfSale;
+    if (chosenVariant?.appleModelIdentifier) options.appleModelIdentifier = chosenVariant.appleModelIdentifier;
     if (category === "watch") {
       if (selectedCaseSize) options.caseSize = selectedCaseSize;
       options.bandStyle = selectedBandStyle;
@@ -780,28 +819,20 @@ export function AppleDeviceConfigurator({
   );
 
   // Price preview helper for Storage / Chip / Memory / Case Size cards (strictly from real variants!)
-  const findVariantPriceFor = (partial: Partial<Pick<ProductVariant, "storage" | "chip" | "memory" | "screenSize" | "connectivity">>) => {
-    const vars = activeProduct.variants ?? [];
-    if (!strictBrandNewCatalog) {
-      if (vars.length === 0) return activeProduct.price > 0 ? formatPrice(activeProduct.price) : undefined;
-      const matched = vars.find((variant) => {
-        if (partial.storage && variant.storage && normalizeSpecToken(variant.storage) !== normalizeSpecToken(partial.storage)) return false;
-        if (partial.chip && variant.chip && normalizeSpecToken(variant.chip) !== normalizeSpecToken(partial.chip)) return false;
-        if (partial.memory && variant.memory && normalizeSpecToken(variant.memory) !== normalizeSpecToken(partial.memory)) return false;
-        if (partial.screenSize && variant.screenSize && normalizeSpecToken(variant.screenSize) !== normalizeSpecToken(partial.screenSize)) return false;
-        if (partial.connectivity && variant.connectivity && normalizeSpecToken(variant.connectivity) !== normalizeSpecToken(partial.connectivity)) return false;
-        return true;
-      });
-      return matched && matched.price > 0 ? formatPrice(matched.price) : undefined;
-    }
+  const findVariantPriceFor = (partial: Partial<Record<"storage" | "chip" | "memory" | "screenSize" | "connectivity" | "simConfiguration" | "regionOfSale" | "appleModelIdentifier", string>>) => {
+    const vars = availableVariants;
+    if (vars.length === 0) return undefined;
     const requested = {
       storage: partial.storage ?? selectedStorage,
       chip: partial.chip ?? selectedChip,
       memory: partial.memory ?? selectedMemory,
       screenSize: partial.screenSize ?? (category === "watch" ? selectedCaseSize : selectedScreenSize),
       connectivity: partial.connectivity ?? selectedConnectivity,
+      simConfiguration: partial.simConfiguration ?? selectedSimConfiguration,
+      regionOfSale: partial.regionOfSale ?? selectedRegionOfSale,
+      appleModelIdentifier: partial.appleModelIdentifier ?? selectedAppleModelIdentifier,
     };
-    const dimensions = ["storage", "chip", "memory", "screenSize", "connectivity"] as const;
+    const dimensions = ["storage", "chip", "memory", "screenSize", "connectivity", "simConfiguration", "regionOfSale", "appleModelIdentifier"] as const;
     const matchesRequestedConfiguration = (variant: ProductVariant) => {
       const configMatches = dimensions.every((dimension) => {
         const requestedValue = requested[dimension];
@@ -819,18 +850,6 @@ export function AppleDeviceConfigurator({
       );
     };
 
-    if (vars.length === 0) {
-      const resolved = resolveConfiguredPrice(activeProduct, {
-        storage: requested.storage,
-        color: selectedColor,
-        chip: requested.chip,
-        memory: requested.memory,
-        screenSize: requested.screenSize,
-        connectivity: requested.connectivity,
-      });
-      return resolved.purchasable && resolved.price > 0 ? formatPrice(resolved.price) : undefined;
-    }
-
     const prices = vars
       .filter(matchesRequestedConfiguration)
       .map((variant) => resolveConfiguredPrice(activeProduct, {
@@ -842,6 +861,11 @@ export function AppleDeviceConfigurator({
         memory: variant.memory,
         screenSize: variant.screenSize,
         connectivity: variant.connectivity,
+        simConfiguration: variant.simConfiguration,
+        regionOfSale: variant.regionOfSale,
+        appleModelIdentifier: variant.appleModelIdentifier,
+        conditionLane: activeLane,
+        condition: variant.condition,
       }))
       .filter((resolved) => resolved.purchasable && resolved.price > 0)
       .map((resolved) => resolved.price);
@@ -873,7 +897,7 @@ export function AppleDeviceConfigurator({
   return (
     <div className="bsg-cfg-root" data-testid={`configurator-${category}`}>
       <SEO
-        title={`Configure ${activeProduct.name} (${activeCondition}) — Buy & Sell GH`}
+        title={`Configure ${activeProduct.name} (${displayedCondition}) — Buy & Sell GH`}
         description={`Configure ${activeProduct.name} with verified specs and live GH₵ pricing at Buy & Sell GH in Accra.`}
         image={galleryImages[activeThumb]?.src || galleryImages[0]?.src}
         type="product"
@@ -887,9 +911,9 @@ export function AppleDeviceConfigurator({
             <h2 className="bsg-cfg-topbar-name">{activeProduct.name}</h2>
             <span className="bsg-cfg-cond-pill" data-testid="cfg-condition-badge">
               {activeIsUkUsed
-                ? activeCondition.toLowerCase() === "uk used"
+                ? displayedCondition.toLowerCase() === "uk used"
                   ? "UK Used"
-                  : `UK Used · ${activeCondition}`
+                  : `UK Used · ${displayedCondition}`
                 : "Brand New"}
             </span>
           </div>
@@ -944,7 +968,7 @@ export function AppleDeviceConfigurator({
               onClick={() => {
                 const target =
                   otherLaneDevices.find((p) => isProductOrderable(p)) || otherLaneDevices[0];
-                if (target) switchToProduct(target);
+                if (target) switchToProduct(target, undefined, activeIsUkUsed ? "brand-new" : "uk-used");
               }}
             >
               {activeIsUkUsed ? "Switch to Brand New" : `Browse UK Used (${otherLaneDevices.length})`}
@@ -1050,7 +1074,7 @@ export function AppleDeviceConfigurator({
                 const isStaleBoilerplate = /catalogue listing\.\s*contact buy/i.test(rawDesc);
                 if (isStaleBoilerplate && canAddToBag) {
                   return activeIsUkUsed
-                    ? `Verified ${activeCondition} ${activeProduct.name} inspected in Accra with Dome Pillar 2 pickup or nationwide delivery.`
+                    ? `Verified ${displayedCondition} ${activeProduct.name} inspected in Accra with Dome Pillar 2 pickup or nationwide delivery.`
                     : `Genuine Brand New Apple ${activeProduct.name} in stock at Buy & Sell GH — inspect at Dome Pillar 2 or request delivery across Ghana.`;
                 }
                 const cleaned = rawDesc
@@ -1061,7 +1085,7 @@ export function AppleDeviceConfigurator({
                 return (
                   cleaned ||
                   (activeIsUkUsed
-                    ? `Verified ${activeCondition} ${activeProduct.name} inspected in Accra with Dome Pillar 2 pickup or nationwide delivery.`
+                    ? `Verified ${displayedCondition} ${activeProduct.name} inspected in Accra with Dome Pillar 2 pickup or nationwide delivery.`
                     : `Genuine Brand New Apple ${activeProduct.name} available at Buy & Sell GH — Dome Pillar 2 pickup or delivery across Ghana.`)
                 );
               })()}
@@ -1084,25 +1108,13 @@ export function AppleDeviceConfigurator({
               <div className="bsg-cfg-option-grid-2">
                 {familyScreenSizes.map((sz) => {
                   const isSel = normalizeSpecToken(selectedScreenSize) === normalizeSpecToken(sz);
-                  const sizeModels = familyModels.filter((m) => {
-                    if (strictBrandNewCatalog) {
-                      return extractRecordedScreenSizes(m).some(
-                        (recordedSize) => normalizeSpecToken(recordedSize) === normalizeSpecToken(sz),
-                      );
-                    }
-                    const ms = extractScreenSize(m, category);
-                    return (
-                      (ms && normalizeSpecToken(ms) === normalizeSpecToken(sz)) ||
-                      (m.variants ?? []).some(
-                        (v) => v.screenSize && normalizeSpecToken(v.screenSize) === normalizeSpecToken(sz)
-                      )
-                    );
-                  });
-                  const sizePrices = !strictBrandNewCatalog
-                    ? sizeModels.map((model) => model.price).filter((price) => Number.isFinite(price) && price > 0)
-                    : sizeModels
-                      .map(getProductStartingPrice)
-                      .filter((price): price is number => price !== null);
+                  const sizeModels = familyModels.filter((model) =>
+                    (model.variants ?? []).some((variant) =>
+                      variant.screenSize && normalizeSpecToken(variant.screenSize) === normalizeSpecToken(sz))
+                  );
+                  const sizePrices = sizeModels
+                    .map(getProductStartingPrice)
+                    .filter((price): price is number => price !== null);
                   const minSizePrice = sizePrices.length > 0 ? Math.min(...sizePrices) : null;
 
                   return (
@@ -1145,15 +1157,8 @@ export function AppleDeviceConfigurator({
               <div className="bsg-cfg-option-list">
                 {modelsMatchingSize.map((m) => {
                   const isSel = m.id === activeProduct.id;
-                  const modelStartingPrice = !strictBrandNewCatalog
-                    ? m.price > 0 ? m.price : null
-                    : getProductStartingPrice(m);
-                  const mScreen =
-                    !strictBrandNewCatalog
-                      ? category === "watch"
-                        ? extractWatchCaseSizes(m).join(" / ")
-                        : extractScreenSize(m, category)
-                      : extractRecordedScreenSizes(m).join(" / ");
+                  const modelStartingPrice = getProductStartingPrice(m);
+                  const mScreen = getVariantScreenSizes(m).join(" / ");
                   const mCanBuy = isProductOrderable(m) && getPublicPurchaseAction(m) === "buy";
                   return (
                     <button
@@ -1440,6 +1445,86 @@ export function AppleDeviceConfigurator({
                 })}
               </div>
             </section>
+          )}
+
+          {category === "iphone" && simConfigurationOptions.length > 0 && (
+            <section className="bsg-cfg-step" data-testid="cfg-step-sim-configuration">
+              <h2 className="bsg-cfg-step-head">
+                {nextStep()}. SIM hardware. <span>Choose a configuration recorded for this exact device.</span>
+              </h2>
+              <div className="bsg-cfg-option-grid-2">
+                {simConfigurationOptions.map((simConfiguration) => {
+                  const isSel = normalizeSpecToken(selectedSimConfiguration) === normalizeSpecToken(simConfiguration);
+                  const price = findVariantPriceFor({ simConfiguration });
+                  const matchingSimVariant = availableVariants.find((variant) => variant.simConfiguration === simConfiguration);
+                  return (
+                    <button
+                      key={simConfiguration}
+                      type="button"
+                      className={`bsg-cfg-card ${isSel ? "is-selected" : ""}`}
+                      data-testid={`cfg-sim-${normalizeSpecToken(simConfiguration)}`}
+                      onClick={() => setSelectedSimConfiguration(simConfiguration)}
+                    >
+                      <div>
+                        <h3 className="bsg-cfg-card-title">{formatSimConfiguration(simConfiguration, matchingSimVariant?.simConfigurationDescription)}</h3>
+                        <p className="bsg-cfg-card-sub">Recorded for the selected sellable variant</p>
+                      </div>
+                      <div className="bsg-cfg-card-right">
+                        {price && <span className="bsg-cfg-card-price">{price}</span>}
+                        {isSel && <span className="bsg-cfg-check-badge" aria-hidden="true"><Check size={12} /></span>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {category === "iphone" && regionOfSaleOptions.length > 1 && (
+            <section className="bsg-cfg-step" data-testid="cfg-step-region-of-sale">
+              <h2 className="bsg-cfg-step-head">
+                {nextStep()}. Region of sale. <span>Choose the recorded market for this hardware SKU.</span>
+              </h2>
+              <div className="bsg-cfg-option-grid-2">
+                {regionOfSaleOptions.map((region) => {
+                  const isSel = normalizeSpecToken(selectedRegionOfSale) === normalizeSpecToken(region);
+                  const price = findVariantPriceFor({ regionOfSale: region });
+                  return (
+                    <button key={region} type="button" className={`bsg-cfg-card ${isSel ? "is-selected" : ""}`} onClick={() => setSelectedRegionOfSale(region)}>
+                      <div><h3 className="bsg-cfg-card-title">{region}</h3><p className="bsg-cfg-card-sub">Recorded region of sale</p></div>
+                      <div className="bsg-cfg-card-right">{price && <span className="bsg-cfg-card-price">{price}</span>}{isSel && <span className="bsg-cfg-check-badge" aria-hidden="true"><Check size={12} /></span>}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {category === "iphone" && appleModelIdentifierOptions.length > 1 && (
+            <section className="bsg-cfg-step" data-testid="cfg-step-hardware-model">
+              <h2 className="bsg-cfg-step-head">
+                {nextStep()}. Hardware model. <span>Choose the recorded model identifier.</span>
+              </h2>
+              <div className="bsg-cfg-option-grid-2">
+                {appleModelIdentifierOptions.map((modelIdentifier) => {
+                  const isSel = normalizeSpecToken(selectedAppleModelIdentifier) === normalizeSpecToken(modelIdentifier);
+                  const price = findVariantPriceFor({ appleModelIdentifier: modelIdentifier });
+                  return (
+                    <button key={modelIdentifier} type="button" className={`bsg-cfg-card ${isSel ? "is-selected" : ""}`} onClick={() => setSelectedAppleModelIdentifier(modelIdentifier)}>
+                      <div><h3 className="bsg-cfg-card-title">{modelIdentifier}</h3><p className="bsg-cfg-card-sub">Apple hardware identifier</p></div>
+                      <div className="bsg-cfg-card-right">{price && <span className="bsg-cfg-card-price">{price}</span>}{isSel && <span className="bsg-cfg-check-badge" aria-hidden="true"><Check size={12} /></span>}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {category === "iphone" && (regionOfSaleOptions.length === 1 || appleModelIdentifierOptions.length === 1) && (
+            <p className="bsg-cfg-card-sub" data-testid="cfg-recorded-hardware-details">
+              {regionOfSaleOptions.length === 1 ? `Region: ${regionOfSaleOptions[0]}` : ""}
+              {appleModelIdentifierOptions.length === 1 ? `${regionOfSaleOptions.length === 1 ? " · " : ""}Model: ${appleModelIdentifierOptions[0]}` : ""}
+            </p>
           )}
 
           {/* STEP H (MAC, IPAD, IPHONE): STORAGE CAPACITY */}
@@ -1758,9 +1843,9 @@ export function AppleDeviceConfigurator({
                 <span>Condition</span>
                 <strong>
                   {activeIsUkUsed
-                    ? activeCondition.toLowerCase() === "uk used"
+                    ? displayedCondition.toLowerCase() === "uk used"
                       ? "UK Used"
-                      : `UK Used (${activeCondition})`
+                      : `UK Used (${displayedCondition})`
                     : "Brand New"}
                 </strong>
               </li>

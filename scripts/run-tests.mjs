@@ -20,6 +20,10 @@ import { testOthersMarketplace } from "./test-others-marketplace.mjs";
 import { testImageBackgroundMatching } from "./test-image-background-matching.mjs";
 import { testLearnMoreAndColourSystem } from "./test-learn-more-and-colour-system.mjs";
 import { testOrderTradeInSystem } from "./test-order-trade-in-system.mjs";
+import { testOrderInventoryReservation } from "./test-order-inventory-reservation.mjs";
+import { testShopModelSelection } from "./test-shop-model-selection.mjs";
+import { testBuyGalleryPublishing } from "./test-buy-gallery-publishing.mjs";
+import { testServiceRequestLifecycle } from "./test-service-request-lifecycle.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -148,6 +152,15 @@ try {
   assert.match(purchaseActions.getBuyConfigurationError({ ...duoBuy, variants: [invalidVariant, ...duoVariants.slice(1)] }), /Variant.*needs a price/, "Active unpriced variants name the missing field");
   const unstockedVariant = { ...duoVariants[0], stockQuantity: 0, stockStatus: "Out of Stock" };
   assert.match(purchaseActions.getBuyConfigurationError({ ...duoBuy, variants: [unstockedVariant] }), /Variant.*Stock Quantity/, "An existing unstocked variant names the field blocking Buy");
+  const unavailableVariantSelection = productPricing.resolveConfiguredPrice(
+    { ...duoBuy, stockQuantity: 5, variants: [unstockedVariant, ...duoVariants.slice(1)] },
+    { storage: unstockedVariant.storage, variantId: unstockedVariant.id }
+  );
+  assert.equal(unavailableVariantSelection.purchasable, false, "A zero-stock selected variant cannot be purchased while its parent has stock");
+  assert.equal(unavailableVariantSelection.effectiveStock, 0, "A zero-stock selected variant keeps an authoritative zero quantity");
+  const productDetailsSource = await readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8");
+  assert.match(productDetailsSource, /const stockQuantity = Math\.max\(0, configured\.effectiveStock\);/, "Product detail availability uses the selected configuration's stock");
+  assert.doesNotMatch(productDetailsSource, /configured\.effectiveStock\s*\|\|\s*product\??\.stockQuantity/, "Parent stock never replaces an explicit zero for a selected variant");
   const duoPricing = { ...duoBuy, tags: purchaseActions.withProductPurchaseAction(duoBuy.tags, "view-pricing") };
   assert.equal(purchaseActions.getPublicPurchaseAction(duoPricing), "view-pricing", "Published View Pricing resolves to the canonical page");
   const duoWhatsApp = { ...duoPricing, priceOnRequest: true, tags: purchaseActions.withProductPurchaseAction(duoPricing.tags, "enquire") };
@@ -224,6 +237,7 @@ try {
     }
   }
   const repository = await bundle(path.join(projectRoot, "src/catalog/supabaseProductRepository.ts"), path.join(outdir, "repository.mjs"));
+  await testBuyGalleryPublishing(projectRoot, outdir, productEditor, repository);
   const pricedRoundTrip = repository.rowToProduct({
     ...repository.productToRow(distinctPrices),
     product_variants: duoVariants.map(repository.variantToRow),
@@ -309,8 +323,9 @@ try {
   assert.equal(cart.addCartItem(items, archived).length, items.length, "Archived products cannot be added");
   const zeroStock = { ...product, id: "zero-stock", stockQuantity: 0, stockStatus: "In Stock" };
   assert.equal(cart.addCartItem(items, zeroStock).length, items.length, "Zero-quantity products cannot be added");
-  const overstockedVariant = { id: "variant-stock-10", price: product.price, stockQuantity: 10, available: true };
-  const cappedItems = cart.addCartItem([], product, "256GB", "Natural Titanium", 5, overstockedVariant);
+  const overstockedVariant = { id: "variant-stock-10", productId: product.id, price: product.price, stockQuantity: 10, stockStatus: "In Stock", available: true };
+  const productWithOverstockedVariant = { ...product, variants: [overstockedVariant] };
+  const cappedItems = cart.addCartItem([], productWithOverstockedVariant, "256GB", "Natural Titanium", 5, overstockedVariant);
   assert.equal(cappedItems[0].quantity, 2, "Product stock caps a variant with a higher recorded quantity");
   assert.equal(cart.updateCartQuantity(cappedItems, product.id, "256GB", "Natural Titanium", 9, overstockedVariant.id)[0].quantity, 2,
     "Bag quantity updates respect the lower product stock limit");
@@ -1873,6 +1888,9 @@ try {
   await testImageBackgroundMatching(projectRoot, bundle, outdir);
   await testLearnMoreAndColourSystem(projectRoot, bundle, outdir);
   await testOrderTradeInSystem(projectRoot, bundle, outdir);
+  await testOrderInventoryReservation(projectRoot);
+  await testShopModelSelection(projectRoot, bundle, outdir, productEditor);
+  await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE);
 
   console.log("All tests passed");
 } finally {

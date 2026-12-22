@@ -35,6 +35,7 @@ import {
   isUkUsedProduct,
   resolveShopProductGallery,
 } from "../../catalog/shopClassification";
+import { buildConditionLaneProduct, getVariantsForConditionLane } from "../../catalog/variantConditionLane";
 import { uploadUkUsedProductImage } from "../../catalog/supabaseProductRepository";
 import { defaultHomeViewShopConfig, defaultShopExperienceConfig } from "../../cms/shopExperienceDefaults";
 import type {
@@ -149,6 +150,7 @@ export function AdminShopExperienceEditor({
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [imageTargetVariantByProduct, setImageTargetVariantByProduct] = useState<Record<string, string>>({});
   const [savingProductId, setSavingProductId] = useState<string | null>(null);
   const [syncingIphones, setSyncingIphones] = useState(false);
 
@@ -169,8 +171,6 @@ export function AdminShopExperienceEditor({
     batteryHealth: "90%+",
     gradeNote: "Clean UK Used unit — inspected at Dome Pillar 2",
     available: true,
-    photoFile: null as File | null,
-    photoPreviewUrl: "",
   });
 
   const catConfig: ShopCategoryExperienceConfig =
@@ -182,7 +182,9 @@ export function AdminShopExperienceEditor({
   // All non-archived products in this category that belong to UK Used
   const categoryUkUsedProducts = useMemo(() => {
     const matched = products.filter(
-      (p) => !p.archived && isShopDeviceForCategory(p, selectedCategory) && isUkUsedProduct(p)
+      (p) => !p.archived && isShopDeviceForCategory(p, selectedCategory) && (
+        isUkUsedProduct(p) || getVariantsForConditionLane(p, "uk-used").length > 0
+      )
     );
     return matched.sort((a, b) => {
       const ovA = ukUsedOverrides[a.id] || ukUsedOverrides[a.slug];
@@ -205,13 +207,15 @@ export function AdminShopExperienceEditor({
     );
   }, [categoryUkUsedProducts, searchTerm]);
 
-  // Detect iPhone 15 Pro & older models whose raw DB condition isn't yet UK Used
+  // Detect unconfirmed older iPhone rows that still need their condition reviewed.
+  // An explicit Brand New condition is valid regardless of model age.
   const iphonesNeedingDbSync = useMemo(
     () =>
       products.filter(
         (p) =>
           !p.archived &&
           isIphoneUkUsedGeneration(p) &&
+          p.condition !== "Brand New" &&
           !["UK Used", "Excellent", "Very Good"].includes(p.condition)
       ),
     [products]
@@ -319,12 +323,28 @@ export function AdminShopExperienceEditor({
     }));
   };
 
+  const getUkUsedImageTargetIds = (product: Product) => {
+    const variants = getVariantsForConditionLane(product, "uk-used");
+    const selected = imageTargetVariantByProduct[product.id] ?? "all";
+    return selected === "all" ? variants.map((variant) => variant.id) : variants.filter((variant) => variant.id === selected).map((variant) => variant.id);
+  };
+
+  const isClassifiedUkUsedImage = (product: Product, image: UkUsedProductOverride["customImages"][number]) => {
+    const allowed = new Set(getVariantsForConditionLane(product, "uk-used").map((variant) => variant.id));
+    return image.conditionLane === "uk-used" && Boolean(image.variantIds?.length) && image.variantIds!.every((id) => allowed.has(id));
+  };
+
   // Independent UK Used image upload (NEVER overwrites Brand New image paths!)
   const handleUkUsedPhotoUpload = async (
     product: Product,
     file: File,
     replacePrimary = false
   ) => {
+    const variantIds = getUkUsedImageTargetIds(product);
+    if (variantIds.length === 0) {
+      setErrorMessage("Select at least one recorded UK Used variant before uploading or assigning a photo.");
+      return;
+    }
     setUploadingKey(`${product.id}-${replacePrimary ? "replace" : "add"}`);
     setErrorMessage("");
     setStatusMessage("");
@@ -332,9 +352,16 @@ export function AdminShopExperienceEditor({
       const uploaded = await uploadUkUsedProductImage(file, product.slug || product.id);
       setOverrideFor(product, (prev) => {
         const list = [...(prev.customImages || [])];
-        const newEntry = { src: uploaded.src, alt: `${product.name} — UK Used real photo` };
-        if (replacePrimary && list.length > 0) {
-          list[0] = newEntry;
+        const newEntry = {
+          id: `uk-used-${crypto.randomUUID()}`,
+          src: uploaded.src,
+          alt: `${product.name} — UK Used real photo`,
+          conditionLane: "uk-used" as const,
+          variantIds,
+        };
+        const primaryIndex = list.findIndex((image) => isClassifiedUkUsedImage(product, image));
+        if (replacePrimary && primaryIndex >= 0) {
+          list[primaryIndex] = newEntry;
         } else {
           list.push(newEntry);
         }
@@ -350,23 +377,45 @@ export function AdminShopExperienceEditor({
     }
   };
 
-  const handleMoveUkUsedImage = (product: Product, index: number, delta: -1 | 1) => {
+  const handleMoveUkUsedImage = (product: Product, imageId: string, delta: -1 | 1) => {
     setOverrideFor(product, (prev) => {
       const list = [...(prev.customImages || [])];
-      const target = index + delta;
-      if (target < 0 || target >= list.length) return prev;
-      const [moved] = list.splice(index, 1);
-      list.splice(target, 0, moved);
+      const index = list.findIndex((image) => image.id === imageId && isClassifiedUkUsedImage(product, image));
+      if (index < 0) return prev;
+      const classifiedIndices = list.flatMap((image, imageIndex) => isClassifiedUkUsedImage(product, image) ? [imageIndex] : []);
+      const classifiedIndex = classifiedIndices.indexOf(index);
+      const target = classifiedIndices[classifiedIndex + delta];
+      if (target === undefined) return prev;
+      [list[index], list[target]] = [list[target], list[index]];
       return { ...prev, customImages: list };
     });
   };
 
-  const handleRemoveUkUsedImage = (product: Product, index: number) => {
+  const handleRemoveUkUsedImage = (product: Product, imageId: string) => {
     setOverrideFor(product, (prev) => {
       const list = [...(prev.customImages || [])];
+      const index = list.findIndex((image) => image.id === imageId && isClassifiedUkUsedImage(product, image));
+      if (index < 0) return prev;
       list.splice(index, 1);
       return { ...prev, customImages: list };
     });
+  };
+
+  const handleClassifyLegacyUkUsedImage = (product: Product, image: UkUsedProductOverride["customImages"][number]) => {
+    const variantIds = getUkUsedImageTargetIds(product);
+    if (variantIds.length === 0) {
+      setErrorMessage("Select a recorded UK Used variant before reviewing this legacy image assignment.");
+      return;
+    }
+    const index = getOverrideFor(product).customImages.indexOf(image);
+    if (index < 0) return;
+    setOverrideFor(product, (prev) => ({
+      ...prev,
+      customImages: prev.customImages.map((candidate, candidateIndex) => candidateIndex === index
+        ? { ...candidate, id: candidate.id || `uk-used-reviewed-${crypto.randomUUID()}`, conditionLane: "uk-used", variantIds }
+        : candidate),
+    }));
+    setStatusMessage(`Reviewed and assigned a UK Used image for ${product.name}. It will appear only for the selected UK Used variant(s) after publishing.`);
   };
 
   const handleSaveUkUsedProduct = async (product: Product) => {
@@ -454,12 +503,6 @@ export function AdminShopExperienceEditor({
     setErrorMessage("");
     setStatusMessage("");
     try {
-      let uploadedPhoto: { src: string; alt: string } | null = null;
-      if (newDevice.photoFile) {
-        const res = await uploadUkUsedProductImage(newDevice.photoFile, slug);
-        uploadedPhoto = { src: res.src, alt: `${trimmedName} — UK Used real photo` };
-      }
-
       const specList = [
         `Condition: ${newDevice.condition}`,
         ...(newDevice.batteryHealth.trim()
@@ -498,7 +541,7 @@ export function AdminShopExperienceEditor({
         box: boxList,
         includedItems: boxList,
         deliveryInfo: "Free pickup at Dome Pillar 2 or doorstep delivery across Ghana.",
-        images: uploadedPhoto ? [{ src: uploadedPhoto.src, alt: uploadedPhoto.alt }] : [],
+        images: [],
         primaryImageIndex: 0,
         available: newDevice.available,
         archived: false,
@@ -506,14 +549,14 @@ export function AdminShopExperienceEditor({
 
       const created = await saveProduct(payload);
 
-      if (uploadedPhoto || newDevice.gradeNote.trim()) {
+      if (newDevice.gradeNote.trim()) {
         onChange((prev) => ({
           ...prev,
           ukUsedOverrides: {
             ...(prev.ukUsedOverrides || {}),
             [created.slug]: {
               productIdOrSlug: created.slug,
-              customImages: uploadedPhoto ? [uploadedPhoto] : [],
+              customImages: [],
               visible: true,
               gradeNote: newDevice.gradeNote.trim() || undefined,
               batteryHealthNote: newDevice.batteryHealth.trim() || undefined,
@@ -536,13 +579,9 @@ export function AdminShopExperienceEditor({
         batteryHealth: "90%+",
         gradeNote: "Clean UK Used unit — inspected at Dome Pillar 2",
         available: true,
-        photoFile: null,
-        photoPreviewUrl: "",
       });
       setStatusMessage(
-        `Created UK Used listing "${created.name}" in Supabase${
-          uploadedPhoto ? ' with independent UK Used photo. Click "Publish Shop & UK Used" to publish photo overrides.' : "."
-        }`
+        `Created UK Used listing "${created.name}" in Supabase. Add a recorded UK Used variant before assigning product photos.`
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to create UK Used device.");
@@ -967,23 +1006,9 @@ export function AdminShopExperienceEditor({
                   <label className="block font-bold text-slate-700 mb-1">
                     Independent UK Used Photo
                   </label>
-                  <label className="w-full py-2 px-3 rounded-lg border border-dashed border-amber-400 bg-white hover:bg-amber-50 text-amber-950 font-bold flex items-center justify-center gap-1.5 cursor-pointer">
-                    <Upload size={13} />
-                    <span>{newDevice.photoFile ? newDevice.photoFile.name.slice(0, 18) : "Choose Real Photo"}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0] || null;
-                        setNewDevice((prev) => ({
-                          ...prev,
-                          photoFile: file,
-                          photoPreviewUrl: file ? URL.createObjectURL(file) : "",
-                        }));
-                      }}
-                    />
-                  </label>
+                  <p className="rounded-lg border border-dashed border-amber-300 bg-white px-3 py-2 text-xs text-slate-600">
+                    Create the listing first, then add a recorded UK Used variant in the product editor. Photos can be assigned to that variant afterward.
+                  </p>
                 </div>
               </div>
 
@@ -996,7 +1021,7 @@ export function AdminShopExperienceEditor({
                       setNewDevice((prev) => ({ ...prev, available: e.target.checked }))
                     }
                   />
-                  <span>Publish immediately on Shop UK Used</span>
+                  <span>Available after recorded variants are added</span>
                 </label>
 
                 <button
@@ -1022,7 +1047,11 @@ export function AdminShopExperienceEditor({
               {filteredUkUsed.map((product) => {
                 const override = getOverrideFor(product);
                 const customImages = override.customImages || [];
-                const effectiveGallery = resolveShopProductGallery(product, config);
+                const classifiedCustomImages = customImages.filter((image) => isClassifiedUkUsedImage(product, image));
+                const legacyCustomImages = customImages.filter((image) => !isClassifiedUkUsedImage(product, image));
+                const ukUsedImageProduct = buildConditionLaneProduct(product, "uk-used") || product;
+                const effectiveGallery = resolveShopProductGallery(ukUsedImageProduct, config);
+                const ukUsedVariants = getVariantsForConditionLane(product, "uk-used");
                 const buffer = getRowBuffer(product);
                 const isDirty = Boolean(rowEdits[product.id]);
                 const isVisibleInUkUsed = override.visible !== false;
@@ -1044,13 +1073,13 @@ export function AdminShopExperienceEditor({
                           <span className="px-2 py-0.5 rounded-full text-[0.65rem] font-extrabold bg-amber-100 text-amber-900">
                             UK Used · {getEffectiveCondition(product)}
                           </span>
-                          {customImages.length > 0 ? (
+                          {classifiedCustomImages.length > 0 ? (
                             <span className="px-2 py-0.5 rounded-full text-[0.65rem] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {customImages.length} Independent UK Used Photo{customImages.length === 1 ? "" : "s"}
+                              {classifiedCustomImages.length} Assigned UK Used Photo{classifiedCustomImages.length === 1 ? "" : "s"}
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-full text-[0.65rem] font-medium bg-slate-100 text-slate-600">
-                              Catalog Photo (Protected)
+                              {ukUsedVariants.length > 0 ? "No UK Used photos assigned" : "Add a recorded UK Used variant first"}
                             </span>
                           )}
                           {!buffer.available && (
@@ -1089,9 +1118,48 @@ export function AdminShopExperienceEditor({
 
                     {/* Independent UK Used Photo Gallery Stage */}
                     <div className="space-y-2">
+                      <label className="flex flex-wrap items-center gap-2 text-[0.68rem] font-semibold text-slate-700">
+                        <span>Assign UK Used photo to</span>
+                        <select
+                          data-testid={`uk-used-image-target-${product.slug}`}
+                          value={imageTargetVariantByProduct[product.id] ?? "all"}
+                          onChange={(event) => setImageTargetVariantByProduct((current) => ({ ...current, [product.id]: event.target.value }))}
+                          disabled={ukUsedVariants.length === 0}
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                        >
+                          <option value="all">All recorded UK Used variants</option>
+                          {ukUsedVariants.map((variant) => (
+                            <option key={variant.id} value={variant.id}>
+                              {variant.title}{variant.storage ? ` · ${variant.storage}` : ""}{variant.finish ? ` · ${variant.finish}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {legacyCustomImages.length > 0 && (
+                        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+                          <p className="text-[0.68rem] font-semibold text-amber-950">
+                            {legacyCustomImages.length} legacy image assignment{legacyCustomImages.length === 1 ? "" : "s"} hidden from customers pending manual review.
+                          </p>
+                          {legacyCustomImages.map((image) => (
+                            <div key={image.id || `${image.src}-${image.alt}`} className="flex items-center gap-2">
+                              <img src={image.src} alt={image.alt || `${product.name} legacy image`} className="h-10 w-10 rounded border border-amber-200 bg-white object-contain" />
+                              <span className="min-w-0 flex-1 truncate text-[0.65rem] text-amber-900">{image.alt || image.src}</span>
+                              <button
+                                type="button"
+                                disabled={ukUsedVariants.length === 0}
+                                onClick={() => handleClassifyLegacyUkUsedImage(product, image)}
+                                className="rounded-lg border border-amber-400 bg-white px-2 py-1 text-[0.65rem] font-bold text-amber-950 disabled:opacity-50"
+                              >
+                                Review &amp; assign
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex items-center gap-2 overflow-x-auto pb-1">
                         {effectiveGallery.map((img, idx) => {
-                          const isCustomImg = customImages.length > 0;
+                          const matchedCustomImage = classifiedCustomImages.find((image) => image.id === img.id);
+                          const isCustomImg = Boolean(matchedCustomImage);
                           return (
                             <div
                               key={`${img.src}-${idx}`}
@@ -1112,7 +1180,7 @@ export function AdminShopExperienceEditor({
                                   <button
                                     type="button"
                                     disabled={idx === 0}
-                                    onClick={() => handleMoveUkUsedImage(product, idx, -1)}
+                                    onClick={() => matchedCustomImage?.id && handleMoveUkUsedImage(product, matchedCustomImage.id, -1)}
                                     className="text-white disabled:opacity-30"
                                     title="Move left"
                                   >
@@ -1120,7 +1188,7 @@ export function AdminShopExperienceEditor({
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleRemoveUkUsedImage(product, idx)}
+                                    onClick={() => matchedCustomImage?.id && handleRemoveUkUsedImage(product, matchedCustomImage.id)}
                                     className="text-rose-300 hover:text-rose-200"
                                     title="Remove UK Used photo"
                                   >
@@ -1128,8 +1196,8 @@ export function AdminShopExperienceEditor({
                                   </button>
                                   <button
                                     type="button"
-                                    disabled={idx === customImages.length - 1}
-                                    onClick={() => handleMoveUkUsedImage(product, idx, 1)}
+                                    disabled={idx === classifiedCustomImages.length - 1}
+                                    onClick={() => matchedCustomImage?.id && handleMoveUkUsedImage(product, matchedCustomImage.id, 1)}
                                     className="text-white disabled:opacity-30"
                                     title="Move right"
                                   >
@@ -1158,7 +1226,7 @@ export function AdminShopExperienceEditor({
                           <input
                             type="file"
                             accept="image/jpeg,image/png,image/webp,image/avif"
-                            disabled={uploadingKey !== null}
+                            disabled={uploadingKey !== null || ukUsedVariants.length === 0}
                             className="hidden"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
@@ -1168,7 +1236,7 @@ export function AdminShopExperienceEditor({
                           />
                         </label>
 
-                        {customImages.length > 0 && (
+                        {classifiedCustomImages.length > 0 && (
                           <label className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[0.7rem] flex items-center gap-1 cursor-pointer">
                             <RefreshCw size={12} />
                             <span>
@@ -1179,7 +1247,7 @@ export function AdminShopExperienceEditor({
                             <input
                               type="file"
                               accept="image/jpeg,image/png,image/webp,image/avif"
-                              disabled={uploadingKey !== null}
+                              disabled={uploadingKey !== null || ukUsedVariants.length === 0}
                               className="hidden"
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
@@ -1192,17 +1260,30 @@ export function AdminShopExperienceEditor({
 
                         <button
                           type="button"
+                          disabled={ukUsedVariants.length === 0}
                           onClick={() =>
                             onOpenMediaPicker((item) => {
+                              const pathIsUkUsed = (item.storagePath || "").replace(/^\/+/, "").startsWith("uk-used/");
+                              const variantIds = getUkUsedImageTargetIds(product);
+                              if (!pathIsUkUsed || variantIds.length === 0) {
+                                setErrorMessage("Choose an asset in the UK Used Storage folder and select a recorded UK Used variant.");
+                                return;
+                              }
                               setOverrideFor(product, (prev) => ({
                                 ...prev,
                                 customImages: [
                                   ...(prev.customImages || []),
-                                  { src: item.url, alt: item.alt || `${product.name} — UK Used` },
+                                  {
+                                    id: `uk-used-${crypto.randomUUID()}`,
+                                    src: item.url,
+                                    alt: item.alt || `${product.name} — UK Used`,
+                                    conditionLane: "uk-used",
+                                    variantIds,
+                                  },
                                 ],
                               }));
                               setStatusMessage(
-                                `Assigned "${item.title}" as an independent UK Used photo for ${product.name}.`
+                                `Assigned "${item.title}" to the selected UK Used variant(s) for ${product.name}.`
                               );
                             })
                           }
@@ -1212,11 +1293,14 @@ export function AdminShopExperienceEditor({
                           <span>Media Library</span>
                         </button>
 
-                        {customImages.length > 0 && (
+                        {classifiedCustomImages.length > 0 && (
                           <button
                             type="button"
                             onClick={() =>
-                              setOverrideFor(product, (prev) => ({ ...prev, customImages: [] }))
+                              setOverrideFor(product, (prev) => ({
+                                ...prev,
+                                customImages: prev.customImages.filter((image) => !isClassifiedUkUsedImage(product, image)),
+                              }))
                             }
                             className="px-2 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold text-[0.68rem] flex items-center gap-1"
                           >

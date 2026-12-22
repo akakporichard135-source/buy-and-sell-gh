@@ -32,6 +32,8 @@ export function testMarketplace({ product, productEditor, repository, catalogueD
 
   assert.deepEqual(ids(query()), ["qa-apple", "qa-samsung", "qa-tablet", "enquiry", "unavailable"], "Only published inventory appears, with newest first");
   assert.deepEqual(ids(query({ q: "Samsung S25 256GB", availability: "in-stock" })), ["qa-samsung"], "Search matches separate model and storage terms");
+  const usedWithoutPhoto = { ...samsung, id: "qa-samsung-no-photo", slug: "qa-samsung-no-photo", images: [] };
+  assert.deepEqual(ids(query({ availability: "in-stock" }, [usedWithoutPhoto])), ["qa-samsung-no-photo"], "A UK Used listing remains purchasable when its gallery is empty");
   assert.deepEqual(ids(query({ q: "iphone 16 pro" })), ["qa-apple"], "Search finds an Apple phone published through the same manager");
   assert.deepEqual(ids(query({ q: "Galaxy Tab" })), ["qa-tablet"], "Search finds tablets");
   assert.deepEqual(ids(query({ brand: " apple " })), ["qa-apple"], "Brand filtering tolerates case and surrounding whitespace");
@@ -43,8 +45,15 @@ export function testMarketplace({ product, productEditor, repository, catalogueD
   assert.deepEqual(ids(query({ availability: "enquiry" })), ["enquiry", "unavailable"], "Published unavailable inventory follows existing enquiry behavior");
   assert.deepEqual(ids(query({ sort: "price-low" })), ["qa-tablet", "qa-samsung", "unavailable", "qa-apple", "enquiry"], "Low-price sorting places unconfirmed prices last");
   assert.deepEqual(ids(query({ sort: "price-high" })), ["qa-apple", "qa-samsung", "unavailable", "qa-tablet", "enquiry"], "High-price sorting also places unconfirmed prices last");
-  assert.deepEqual(productImages.resolveProductGallery(samsung), [secondary, primary], "Primary owner image leads the full gallery after save/load");
-  assert.equal(productImages.resolveProductImage(samsung).src, secondary.src, "Marketplace uses the chosen owner-uploaded image");
+  assert.deepEqual(productImages.resolveProductGallery(samsung), [], "Unclassified legacy photo assignments are hidden on UK Used catalogue pages");
+  assert.equal(productImages.resolveProductImage(samsung), undefined, "A UK Used listing with no classified photo uses its empty-gallery state");
+  const brandNewPhotoListing = { ...samsung, condition: "Brand New" };
+  assert.deepEqual(
+    productImages.resolveProductGallery(brandNewPhotoListing).map(({ src, alt }) => ({ src, alt })),
+    [secondary, primary],
+    "Brand New retains its existing primary owner image order after save/load"
+  );
+  assert.equal(productImages.resolveProductImage(brandNewPhotoListing).src, secondary.src, "Brand New product cards use their chosen owner-uploaded image");
   assert.deepEqual(samsung.storage, ["128GB", "256GB"], "Admin storage variants survive persistence");
   assert.deepEqual(samsung.colors, ["Black", "Silver"], "Admin colour variants survive persistence");
   assert.equal(discovery.getProductRam(samsung), "12GB", "RAM round-trips through specifications without duplicate fields");

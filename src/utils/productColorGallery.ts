@@ -1,4 +1,10 @@
 import type { Product } from "../types/product";
+import {
+  getProductImagesForConditionLane,
+  getUnambiguousProductConditionLane,
+  getVariantConditionLane,
+  hasMixedProductVariantConditionLanes,
+} from "../catalog/variantConditionLane";
 import type { ImagePresentationConfig } from "../cms/types";
 import type { BuyGalleryItem, ProductBuyGallery } from "../cms/buyGalleryRepository";
 import { localCatalogueImageBySlug } from "./catalogueProductImages";
@@ -1567,9 +1573,44 @@ export function resolveColorGallery({
   const colorKey = normalizeColorKey(primaryColor);
   const colorVariantId = buildColorVariantId(slug || product?.id, primaryColor);
   const productName = product?.name || "Product";
+  const hasAmbiguousLane = hasMixedProductVariantConditionLanes(product) && !product?.conditionLane;
+  const conditionLane = getUnambiguousProductConditionLane(product);
+  const laneProductImages = product && conditionLane
+    ? getProductImagesForConditionLane(product, conditionLane)
+    : hasAmbiguousLane ? [] : product?.images ?? [];
+  const filterAssignedItems = (items: BuyGalleryItem[]) => items.filter((item) => {
+    if (hasAmbiguousLane) return false;
+    if (!conditionLane) return true;
+    if (conditionLane === "uk-used" && item.conditionLane !== "uk-used") return false;
+    if (conditionLane === "brand-new" && item.conditionLane === "uk-used") return false;
+    if (item.variantIds?.length) {
+      return Boolean(item.variantIds.every((id) =>
+        product?.variants?.some((variant) => variant.id === id && getVariantConditionLane(variant.condition) === conditionLane)));
+    }
+    return conditionLane === "brand-new";
+  });
+  const galleryForLane = hasAmbiguousLane
+    ? null
+    : !conditionLane
+    ? publishedGallery
+    : publishedGallery && (
+        publishedGallery.conditionLane === conditionLane ||
+        (conditionLane === "brand-new" && !publishedGallery.conditionLane)
+      )
+      ? {
+          ...publishedGallery,
+          items: filterAssignedItems(publishedGallery.items || []),
+          finishItems: publishedGallery.finishItems
+            ? Object.fromEntries(Object.entries(publishedGallery.finishItems).map(([key, items]) => [key, filterAssignedItems(items)]))
+            : undefined,
+          colorVariantGalleries: publishedGallery.colorVariantGalleries
+            ? Object.fromEntries(Object.entries(publishedGallery.colorVariantGalleries).map(([key, items]) => [key, filterAssignedItems(items)]))
+            : undefined,
+        }
+      : null;
 
   const bandImage =
-    watchBandStyle && watchBandColor
+    !hasAmbiguousLane && conditionLane !== "uk-used" && watchBandStyle && watchBandColor
       ? resolveWatchBandImage(watchBandStyle, watchBandColor) || undefined
       : undefined;
 
@@ -1586,9 +1627,9 @@ export function resolveColorGallery({
   // -------------------------------------------------------------------------
   // TIER 1: Admin-published / draft per-colour-variant gallery (highest authority)
   // -------------------------------------------------------------------------
-  if (publishedGallery && primaryColor) {
+  if (galleryForLane && primaryColor) {
     // 1a. Stable colorVariantGalleries map ("<slug>::<colorKey>")
-    const cvMap = publishedGallery.colorVariantGalleries;
+    const cvMap = galleryForLane.colorVariantGalleries;
     if (cvMap) {
       let matched = cvMap[colorVariantId];
       if (!matched && !requireManagedImages) {
@@ -1623,8 +1664,8 @@ export function resolveColorGallery({
     }
 
     // 1b. Legacy finishItems map matched via canonical normalized colorKey
-    if (publishedGallery.finishItems) {
-      for (const [fKey, list] of Object.entries(publishedGallery.finishItems)) {
+    if (galleryForLane.finishItems) {
+      for (const [fKey, list] of Object.entries(galleryForLane.finishItems)) {
         if (normalizeColorKey(fKey) === colorKey && list && list.length > 0) {
           const sorted = sortGalleryItems(list)
             .filter((it) => !itemBelongsToDifferentColor(it, colorVariantId, colorKey))
@@ -1652,9 +1693,9 @@ export function resolveColorGallery({
       }
     }
 
-    // 1c. Explicitly colour-tagged items inside publishedGallery.items
+    // 1c. Explicitly colour-tagged items inside galleryForLane.items
     const taggedMatches = sortGalleryItems(
-      (publishedGallery.items || []).filter((it) => itemMatchesColor(it, colorVariantId, colorKey))
+      (galleryForLane.items || []).filter((it) => itemMatchesColor(it, colorVariantId, colorKey))
     );
     if (taggedMatches.length > 0) {
       const images = dedupeImages(
@@ -1685,7 +1726,7 @@ export function resolveColorGallery({
   if (product && primaryColor) {
     const colorMatched: ColorGalleryImage[] = [];
 
-    if (product.colorImages) {
+    if (!hasAmbiguousLane && conditionLane !== "uk-used" && product.colorImages) {
       for (const [k, url] of Object.entries(product.colorImages)) {
         if (url && normalizeColorKey(k) === colorKey) {
           colorMatched.push({
@@ -1701,7 +1742,7 @@ export function resolveColorGallery({
     const siblingColors = (product.colors || []).filter(
       (c) => normalizeColorKey(c) !== colorKey
     );
-    for (const img of product.images || []) {
+    for (const img of laneProductImages) {
       const alt = img.alt || "";
       if (
         textMentionsColor(alt, primaryColor) &&
@@ -1741,7 +1782,9 @@ export function resolveColorGallery({
       if (!hasExplicitColorMap && slug) {
         const familyKey = resolveVerifiedStaticColorFamily(slug, screenSize);
         const staticMatches = familyKey ? VERIFIED_COLOR_GALLERIES[familyKey]?.[colorKey] : undefined;
-        const safeStaticMatches = requireManagedImages
+        const safeStaticMatches = hasAmbiguousLane || conditionLane === "uk-used"
+          ? []
+          : requireManagedImages
           ? (staticMatches || []).filter((image) =>
               isVerifiedBrandNewStaticImageForSelection(
                 image,
@@ -1782,7 +1825,7 @@ export function resolveColorGallery({
   // -------------------------------------------------------------------------
   // TIER 3: Verified authentic single-colour studio imagery (strictly THIS colour only!)
   // -------------------------------------------------------------------------
-  if (slug && primaryColor) {
+  if (!hasAmbiguousLane && conditionLane !== "uk-used" && slug && primaryColor) {
     const normalizedSlug = slug.toLowerCase().replace(/-inch-/g, "-");
     const familyKey = requireManagedImages
       ? normalizedSlug === "iphone-16-pro-max"
@@ -1849,8 +1892,8 @@ export function resolveColorGallery({
     normalizeColorKey(extractPrimaryColorLabel(productColors[0])) === colorKey
   ) {
     const singleFinishCandidates: ColorGalleryImage[] = [];
-    if (publishedGallery?.items?.length) {
-      for (const it of sortGalleryItems(publishedGallery.items)) {
+    if (galleryForLane?.items?.length) {
+      for (const it of sortGalleryItems(galleryForLane.items)) {
         singleFinishCandidates.push({
           src: it.src,
           alt: it.alt || `${productName} in ${primaryColor}`,
@@ -1861,11 +1904,11 @@ export function resolveColorGallery({
         });
       }
     }
-    if (singleFinishCandidates.length === 0 && product.images?.length) {
-      const mainIdx = Math.max(0, Math.min(product.primaryImageIndex ?? 0, product.images.length - 1));
+    if (singleFinishCandidates.length === 0 && laneProductImages.length) {
+      const mainIdx = Math.max(0, Math.min(product.primaryImageIndex ?? 0, laneProductImages.length - 1));
       const ordered = [
-        product.images[mainIdx],
-        ...product.images.filter((_, idx) => idx !== mainIdx),
+        laneProductImages[mainIdx],
+        ...laneProductImages.filter((_, idx) => idx !== mainIdx),
       ].filter(Boolean);
       for (const img of ordered) {
         singleFinishCandidates.push({
@@ -1877,7 +1920,7 @@ export function resolveColorGallery({
         });
       }
     }
-    if (!requireManagedImages && singleFinishCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
+    if (!hasAmbiguousLane && conditionLane !== "uk-used" && !requireManagedImages && singleFinishCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
       singleFinishCandidates.push({
         src: localCatalogueImageBySlug[slug],
         alt: `${productName} in ${primaryColor}`,
@@ -1907,8 +1950,8 @@ export function resolveColorGallery({
   );
   const neutralCandidates: ColorGalleryImage[] = [];
 
-  if (publishedGallery?.items?.length) {
-    for (const it of sortGalleryItems(publishedGallery.items)) {
+  if (galleryForLane?.items?.length) {
+    for (const it of sortGalleryItems(galleryForLane.items)) {
       if (itemBelongsToDifferentColor(it, colorVariantId, colorKey)) continue;
       if (siblingColors.some((sib) => textMentionsColor(it.alt || "", sib))) continue;
       neutralCandidates.push({
@@ -1920,11 +1963,11 @@ export function resolveColorGallery({
     }
   }
 
-  if (neutralCandidates.length === 0 && product?.images?.length) {
-    const mainIdx = Math.max(0, Math.min(product.primaryImageIndex ?? 0, product.images.length - 1));
+  if (neutralCandidates.length === 0 && laneProductImages.length) {
+    const mainIdx = Math.max(0, Math.min(product?.primaryImageIndex ?? 0, laneProductImages.length - 1));
     const ordered = [
-      product.images[mainIdx],
-      ...product.images.filter((_, idx) => idx !== mainIdx),
+      laneProductImages[mainIdx],
+      ...laneProductImages.filter((_, idx) => idx !== mainIdx),
     ].filter(Boolean);
 
     for (const img of ordered) {
@@ -1937,14 +1980,14 @@ export function resolveColorGallery({
     }
   }
 
-  if (!requireManagedImages && neutralCandidates.length === 0 && fallbackImages.length > 0) {
+  if (!hasAmbiguousLane && conditionLane !== "uk-used" && !requireManagedImages && neutralCandidates.length === 0 && fallbackImages.length > 0) {
     for (const img of fallbackImages) {
       if (siblingColors.some((sib) => textMentionsColor(img.alt || "", sib))) continue;
       neutralCandidates.push(img);
     }
   }
 
-  if (!requireManagedImages && neutralCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
+  if (!hasAmbiguousLane && conditionLane !== "uk-used" && !requireManagedImages && neutralCandidates.length === 0 && slug && localCatalogueImageBySlug[slug]) {
     neutralCandidates.push({
       src: localCatalogueImageBySlug[slug],
       alt: `${productName}${primaryColor ? ` — ${primaryColor}` : ""}`,

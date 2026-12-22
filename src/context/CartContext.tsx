@@ -109,6 +109,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     variant?: ProductVariant,
     options?: Record<string, string>,
   ) => {
+    const conditionLane = options?.conditionLane === "brand-new" || options?.conditionLane === "uk-used"
+      ? options.conditionLane
+      : undefined;
+    const selectedCondition = options?.condition;
     if (loading || (import.meta.env.PROD && backendStatus !== "supabase")) {
       setToast("Please wait for current product availability to load.");
       return null;
@@ -127,6 +131,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         memory: options?.memory,
         screenSize: options?.screenSize ?? options?.caseSize,
         connectivity: options?.connectivity,
+        appleModelIdentifier: options?.appleModelIdentifier,
+        regionOfSale: options?.regionOfSale,
+        simConfiguration: options?.simConfiguration,
+        condition: selectedCondition,
+        conditionLane,
         variantId: variant?.id,
       });
       if (!fallbackResolution.purchasable) {
@@ -140,7 +149,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         resolvedStorage: fallbackResolution.resolvedStorage,
       };
     }
-    if (liveProduct.archived || liveProduct.available === false || isSoldOut(liveProduct)) {
+    if (liveProduct.archived || liveProduct.available === false || (!conditionLane && isSoldOut(liveProduct))) {
       setToast(`${liveProduct.name} is currently out of stock.`);
       return null;
     }
@@ -157,6 +166,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       memory: options?.memory,
       screenSize: options?.screenSize ?? options?.caseSize,
       connectivity: options?.connectivity,
+      appleModelIdentifier: options?.appleModelIdentifier,
+      regionOfSale: options?.regionOfSale,
+      simConfiguration: options?.simConfiguration,
+      condition: selectedCondition,
+      conditionLane,
       variantId: variant?.id,
     });
 
@@ -179,6 +193,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       variant: resolvedVariant,
       effectiveStock: resolution.effectiveStock,
       resolvedStorage: resolution.resolvedStorage,
+      conditionLane,
     };
   };
 
@@ -188,9 +203,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     let adjustedNotice = "";
     setItems((currentItems) => {
       let changed = false;
-      const nextItems = currentItems.map((item) => {
+      const nextItems = currentItems.flatMap((item) => {
         const catalogProd = getProductBySlug(item.product.slug);
-        if (!catalogProd) return item;
+        if (!catalogProd) {
+          if (item.conditionLane || item.variantId) {
+            changed = true;
+            adjustedNotice = `${item.product.name} was removed because its saved configuration is no longer in the catalogue.`;
+            return [];
+          }
+          return [item];
+        }
+
+        const conditionLane = item.conditionLane ?? (
+          item.options?.conditionLane === "brand-new" || item.options?.conditionLane === "uk-used"
+            ? item.options.conditionLane
+            : undefined
+        );
 
         const resolution = resolveProductSelection(catalogProd, {
           storage: item.storage,
@@ -200,8 +228,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           memory: item.options?.memory,
           screenSize: item.options?.screenSize ?? item.options?.caseSize,
           connectivity: item.options?.connectivity,
+          appleModelIdentifier: item.options?.appleModelIdentifier,
+          regionOfSale: item.options?.regionOfSale,
+          simConfiguration: item.options?.simConfiguration,
+          condition: item.selectedCondition ?? item.options?.condition,
+          conditionLane,
           variantId: item.variantId,
         });
+
+        if ((conditionLane || item.variantId) && (!resolution.purchasable || !resolution.variant)) {
+          changed = true;
+          adjustedNotice = `${item.product.name} was removed because its selected variant is no longer available in that condition.`;
+          return [];
+        }
 
         const livePrice = resolution.variant?.price ?? catalogProd.price;
         const liveStock = resolution.effectiveStock;
@@ -216,7 +255,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             (item.variantStockQuantity ?? item.product.stockQuantity) ||
           clampedQty !== item.quantity;
 
-        if (idChanged || priceChanged || stockChanged) {
+        if (idChanged || priceChanged || stockChanged || item.conditionLane !== conditionLane) {
           changed = true;
           if (clampedQty !== item.quantity) {
             adjustedNotice = `Updated ${catalogProd.name} quantity to match live available stock (${liveStock}).`;
@@ -230,11 +269,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             variantTitle: resolution.variant?.title ?? item.variantTitle,
             variantStockQuantity:
               resolution.variant?.stockQuantity ?? catalogProd.stockQuantity,
+            conditionLane,
+            selectedCondition: resolution.variant?.condition ?? item.selectedCondition,
             configuredPrice: livePrice > 0 ? livePrice : item.configuredPrice,
             quantity: clampedQty,
           };
         }
-        return item;
+        return [item];
       });
       return changed ? nextItems : currentItems;
     });
@@ -264,7 +305,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .filter((item) => item.product.id === currentProduct.id)
       .reduce((sum, item) => sum + item.quantity, 0);
     if (currentVariant?.available === false || existingQuantity + quantity > effectiveStock ||
-      (currentProduct.stockQuantity > 0 && productQuantity + quantity > currentProduct.stockQuantity)) {
+      (!selection.conditionLane && currentProduct.stockQuantity > 0 && productQuantity + quantity > currentProduct.stockQuantity)) {
       setToast(`Only ${effectiveStock} ${currentProduct.name} available right now.`);
       return false;
     }
@@ -276,11 +317,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const replaceItem: CartContextValue["replaceItem"] = (
     originalKey, product, storage, color, quantity, variant, colorImageSrc, options,
   ) => {
+    const requestedLane = options?.conditionLane === "brand-new" || options?.conditionLane === "uk-used"
+      ? options.conditionLane
+      : undefined;
     // Find the existing item by direct cartItemKey or by matching slug/variant
     const existing = items.find((item) =>
       cartItemKey(item) === originalKey ||
-      JSON.stringify([item.product.slug, item.storage, item.color, item.variantId ?? ""]) === originalKey ||
-      (item.product.slug === product.slug && item.storage === storage && item.color === color)
+      (JSON.stringify([item.product.slug, item.storage, item.color, item.variantId ?? ""]) === originalKey && (item.conditionLane ?? undefined) === requestedLane) ||
+      (item.product.slug === product.slug && item.storage === storage && item.color === color && (item.conditionLane ?? undefined) === requestedLane)
     );
     const targetKey = existing ? cartItemKey(existing) : originalKey;
     if (!existing && !items.some((item) => cartItemKey(item) === originalKey)) {
@@ -299,7 +343,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .filter((item) => cartItemKey(item) !== targetKey && item.product.id === currentProduct.id)
       .reduce((sum, item) => sum + item.quantity, 0);
     if (currentVariant?.available === false || existingQuantity + quantity > effectiveStock ||
-      productQuantity + quantity > currentProduct.stockQuantity) {
+      (!selection.conditionLane && productQuantity + quantity > currentProduct.stockQuantity)) {
       setToast(`${currentProduct.name} is not available in the selected quantity.`);
       return false;
     }

@@ -78,6 +78,7 @@ import macbookPro14M5Premium from "../assets/products/macbook-pro-14-inch-m5-pre
 import macbookPro14M5ProMaxPremium from "../assets/products/macbook-pro-14-inch-m5-pro-max-premium.webp";
 import macbookPro16M5Premium from "../assets/products/macbook-pro-16-inch-m5-pro-max-premium.webp";
 import { remediateContaminatedImageUrl, sanitizeProductAltText } from "../cms/mediaHygiene";
+import { getProductImagesForConditionLane, getUnambiguousProductConditionLane, hasMixedProductVariantConditionLanes } from "../catalog/variantConditionLane";
 import type { Product, ProductImage } from "../types/product";
 import { localCatalogueImageBySlug, missingCleanAccessoryImageSlugs } from "./catalogueProductImages";
 
@@ -236,8 +237,13 @@ export function resolveProductGallery(
   product: Product,
   options?: { allowRepresentativeForUsed?: boolean }
 ): ProductImage[] {
-  const images = product.images ?? [];
-  const primaryIndex = Math.max(0, product.primaryImageIndex ?? 0);
+  const conditionLane = getUnambiguousProductConditionLane(product);
+  if (hasMixedProductVariantConditionLanes(product) && !product.conditionLane) return [];
+  const images = conditionLane ? getProductImagesForConditionLane(product, conditionLane) : product.images ?? [];
+  const originalPrimary = product.images?.[product.primaryImageIndex ?? 0];
+  const primaryIndex = conditionLane && originalPrimary
+    ? Math.max(0, images.findIndex((image) => image.id && image.id === originalPrimary.id))
+    : Math.max(0, product.primaryImageIndex ?? 0);
   const primaryImage = images[primaryIndex];
   const validImages = images.filter(isValidProductImage);
   const ownerImages = images.filter(isOwnerUploadedProductImage);

@@ -1,10 +1,10 @@
 import type { Product } from "../types/product";
 import { Link } from "react-router-dom";
-import { isProductImageEligible } from "../catalog/productCatalog";
+import { isProductImageEligible, isProductImageOptional } from "../catalog/productCatalog";
 import { ProductCard } from "./ProductCard";
 
 export function ProductGrid({ products, variant = "default", className = "", imageVariant = "default" }: { products: Product[]; variant?: "default" | "compact"; className?: string; imageVariant?: "default" | "catalogue" }) {
-  const eligibleProducts = products.filter(isProductImageEligible);
+  const eligibleProducts = products.filter((product) => isProductImageEligible(product) || isProductImageOptional(product));
   if (!eligibleProducts.length) {
     return (
       <div className="rounded-lg border border-black/7 bg-white p-8 text-center text-ink/70">

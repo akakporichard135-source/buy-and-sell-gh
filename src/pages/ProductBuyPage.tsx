@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
+import { getPurchasableVariantsForConditionLane } from "../catalog/variantConditionLane";
 import {
   familyMatchesProduct,
   type ProductFamilyKey,
@@ -39,7 +40,11 @@ export function ProductBuyPage({ family }: { family: ProductFamilyKey }) {
   }
 
   // Keep the legacy enquiry page only while iPhone Duo is explicitly enquiry-only.
-  if (slug === "iphone-duo" && (!primaryProduct || primaryProduct.priceOnRequest || primaryProduct.price <= 0)) {
+  const hasPricedLaneVariant = Boolean(primaryProduct && (
+    getPurchasableVariantsForConditionLane(primaryProduct, "brand-new").length > 0 ||
+    getPurchasableVariantsForConditionLane(primaryProduct, "uk-used").length > 0
+  ));
+  if (slug === "iphone-duo" && !hasPricedLaneVariant && (!primaryProduct || primaryProduct.priceOnRequest || primaryProduct.price <= 0)) {
     return <IphoneDuoPricingExperience />;
   }
 

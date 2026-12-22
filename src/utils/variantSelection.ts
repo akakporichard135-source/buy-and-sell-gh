@@ -1,4 +1,5 @@
 import type { Product, ProductVariant } from "../types/product";
+import { getVariantConditionLane, type VariantConditionLane } from "../catalog/variantConditionLane";
 import { normalizeDisplayColorName } from "./productColors";
 
 export interface VariantSelectionInput {
@@ -9,7 +10,11 @@ export interface VariantSelectionInput {
   memory?: string;
   screenSize?: string;
   connectivity?: string;
+  appleModelIdentifier?: string;
+  regionOfSale?: string;
+  simConfiguration?: string;
   condition?: string;
+  conditionLane?: VariantConditionLane;
   model?: string;
   variantId?: string;
 }
@@ -20,6 +25,7 @@ export type VariantRejectionReason =
   | "enquiry_only"
   | "invalid_storage"
   | "variant_unavailable"
+  | "variant_mismatch"
   | "unpriced";
 
 export interface ResolvedVariantSelection {
@@ -96,7 +102,7 @@ export function buildColorVariantId(productSlugOrId?: string | null, color?: str
 export function isVariantPurchasable(variant?: ProductVariant | null): boolean {
   if (!variant) return false;
   return (
-    variant.available !== false &&
+    variant.available === true &&
     variant.stockStatus !== "Out of Stock" &&
     variant.stockStatus !== "Sold" &&
     Number.isFinite(variant.stockQuantity) &&
@@ -169,6 +175,15 @@ function scoreSecondaryAttributes(variant: ProductVariant, selection: VariantSel
   if (selection.connectivity && variant.connectivity) {
     score += normalizeSpecToken(selection.connectivity) === normalizeSpecToken(variant.connectivity) ? 4 : -2;
   }
+  if (selection.appleModelIdentifier && variant.appleModelIdentifier) {
+    score += normalizeSpecToken(selection.appleModelIdentifier) === normalizeSpecToken(variant.appleModelIdentifier) ? 4 : -2;
+  }
+  if (selection.regionOfSale && variant.regionOfSale) {
+    score += normalizeSpecToken(selection.regionOfSale) === normalizeSpecToken(variant.regionOfSale) ? 4 : -2;
+  }
+  if (selection.simConfiguration && variant.simConfiguration) {
+    score += normalizeSpecToken(selection.simConfiguration) === normalizeSpecToken(variant.simConfiguration) ? 5 : -3;
+  }
   if (finishInput && variant.finish) {
     score += normalizeSpecToken(finishInput) === normalizeSpecToken(variant.finish) ? 4 : -2;
   }
@@ -190,6 +205,37 @@ function buildVariantSaleInfo(price: number, previousPrice?: number | null, expl
   const prev = previousPrice && previousPrice > 0 ? previousPrice : null;
   const isSale = Boolean(explicitSale || (prev !== null && prev > price));
   return { previousPrice: prev, isSale };
+}
+
+function exactVariantMatchesSelection(variant: ProductVariant, selection: VariantSelectionInput): boolean {
+  const strictRecordedDimensions: Array<[string | undefined, string | undefined]> = [
+    [selection.appleModelIdentifier, variant.appleModelIdentifier],
+    [selection.regionOfSale, variant.regionOfSale],
+    [selection.simConfiguration, variant.simConfiguration],
+  ];
+  if (strictRecordedDimensions.some(([requested, recorded]) => {
+    const token = normalizeSpecToken(requested);
+    return token.length > 0 && (!recorded || normalizeSpecToken(recorded) !== token);
+  })) return false;
+
+  const requested: Array<[string | undefined, string | undefined]> = [
+    [selection.storage, variant.storage],
+    [selection.chip, variant.chip],
+    [selection.memory, variant.memory],
+    [selection.screenSize, variant.screenSize],
+    [selection.connectivity, variant.connectivity],
+    [selection.appleModelIdentifier, variant.appleModelIdentifier],
+    [selection.regionOfSale, variant.regionOfSale],
+    [selection.simConfiguration, variant.simConfiguration],
+    [selection.finish || extractPrimaryColorLabel(selection.color), variant.finish],
+  ];
+  if (selection.condition && normalizeSpecToken(selection.condition) !== normalizeSpecToken(variant.condition)) return false;
+  return requested.every(([requestedValue, recordedValue]) => {
+    const token = normalizeSpecToken(requestedValue);
+    if (!token || token === "standard") return true;
+    if (!recordedValue) return !selection.conditionLane;
+    return normalizeSpecToken(recordedValue) === token;
+  });
 }
 
 /**
@@ -231,19 +277,26 @@ export function resolveProductSelection(
     };
   }
 
-  const selectableStorages = getSelectableStorageOptions(product);
+  const allVariants = product.variants ?? [];
+  const variants = selection.conditionLane
+    ? allVariants.filter((variant) => variant.productId === product.id && getVariantConditionLane(variant.condition) === selection.conditionLane)
+    : allVariants;
+  const selectableStorages = selection.conditionLane
+    ? [...new Set(variants.map((variant) => variant.storage?.trim()).filter(Boolean) as string[])]
+    : getSelectableStorageOptions(product);
   const resolvedStorage = rawStorage || selectableStorages[0] || "Standard";
   const targetStorageToken = normalizeSpecToken(rawStorage);
-  const variants = product.variants ?? [];
 
   const hasBuyTag = Boolean(product.tags?.includes("purchase-action:buy"));
   const isPriceOnRequest = Boolean(product.priceOnRequest && !hasBuyTag);
 
   const activePricedVariants = variants.filter(isVariantPurchasable);
-  const basePrice = product.price > 0 ? product.price : (activePricedVariants[0]?.price ?? 0);
+  const basePrice = selection.conditionLane
+    ? (variants.filter((variant) => Number.isFinite(variant.price) && variant.price > 0).map((variant) => variant.price).sort((a, b) => a - b)[0] ?? 0)
+    : product.price > 0 ? product.price : (activePricedVariants[0]?.price ?? 0);
 
   // 1. Product-level enquiry-only check
-  if (isPriceOnRequest) {
+  if (isPriceOnRequest && !selection.conditionLane) {
     return {
       product,
       variant: undefined,
@@ -262,7 +315,8 @@ export function resolveProductSelection(
   }
 
   // 2. Authoritative parent product availability & stock check (mirrors Supabase create_order_request_validated)
-  if (!isParentProductInStock(product)) {
+  const parentIsLaneVisible = product.archived !== true && product.available !== false;
+  if (selection.conditionLane ? !parentIsLaneVisible : !isParentProductInStock(product)) {
     return {
       product,
       variant: undefined,
@@ -281,53 +335,78 @@ export function resolveProductSelection(
   }
 
   // 3. Explicit variantId match (when already bound to a real variant in liveProduct.variants)
-  if (selection.variantId && variants.length > 0) {
-    const exactById = variants.find((v) => v.id === selection.variantId);
-    if (exactById) {
-      const variantHasConflictingStorage = Boolean(
-        exactById.storage &&
-          targetStorageToken &&
-          targetStorageToken !== "standard" &&
-          normalizeSpecToken(exactById.storage) !== targetStorageToken
-      );
-
-      if (!variantHasConflictingStorage) {
-        if (!isVariantPurchasable(exactById)) {
-          return {
-            product,
-            variant: exactById,
-            matchType: "unavailable",
-            purchasable: false,
-            reason: "variant_unavailable",
-            errorMessage: `The selected ${exactById.storage || exactById.title || "configuration"} variant is currently unavailable.`,
-            price: exactById.price > 0 ? exactById.price : basePrice,
-            previousPrice: exactById.previousPrice ?? null,
-            isSale: Boolean(exactById.isSale),
-            effectiveStock: 0,
-            resolvedStorage: exactById.storage || resolvedStorage,
-            resolvedColor,
-            colorVariantId,
-          };
-        }
-
-        const saleInfo = buildVariantSaleInfo(exactById.price, exactById.previousPrice, exactById.isSale);
-        return {
-          product,
-          variant: exactById,
-          matchType: exactById.storage ? "exact_variant" : "non_storage_variant",
-          purchasable: true,
-          price: exactById.price,
-          previousPrice: saleInfo.previousPrice,
-          isSale: saleInfo.isSale,
-          effectiveStock: buildEffectiveStock(product, exactById),
-          resolvedStorage: rawStorage || exactById.storage || resolvedStorage,
-          resolvedColor,
-          colorVariantId,
-        };
-      }
-      // If exactById had a conflicting storage (e.g. a stale fallback variant attached to a different storage),
-      // fall through to re-resolve accurately for the user's chosen storage below.
+  if (selection.variantId) {
+    const exactById = allVariants.find((variant) => variant.id === selection.variantId);
+    const exactBelongsToProduct = Boolean(exactById && exactById.productId === product.id);
+    const exactIsInLane = Boolean(exactById && (!selection.conditionLane || getVariantConditionLane(exactById.condition) === selection.conditionLane));
+    if (!exactById || !exactBelongsToProduct || !exactIsInLane || !exactVariantMatchesSelection(exactById, selection)) {
+      return {
+        product,
+        variant: exactById,
+        matchType: "unavailable",
+        purchasable: false,
+        reason: "variant_mismatch",
+        errorMessage: "The selected product configuration is no longer available. Please choose a valid option again.",
+        price: 0,
+        previousPrice: null,
+        isSale: false,
+        effectiveStock: 0,
+        resolvedStorage,
+        resolvedColor,
+        colorVariantId,
+      };
     }
+    if (!isVariantPurchasable(exactById)) {
+      return {
+        product,
+        variant: exactById,
+        matchType: "unavailable",
+        purchasable: false,
+        reason: exactById.price > 0 ? "variant_unavailable" : "unpriced",
+        errorMessage: exactById.price > 0
+          ? `The selected ${exactById.storage || exactById.title || "configuration"} variant is currently unavailable.`
+          : "This configuration does not have a confirmed price yet.",
+        price: exactById.price > 0 ? exactById.price : 0,
+        previousPrice: exactById.previousPrice ?? null,
+        isSale: Boolean(exactById.isSale),
+        effectiveStock: 0,
+        resolvedStorage: exactById.storage || resolvedStorage,
+        resolvedColor,
+        colorVariantId,
+      };
+    }
+    const saleInfo = buildVariantSaleInfo(exactById.price, exactById.previousPrice, exactById.isSale);
+    return {
+      product,
+      variant: exactById,
+      matchType: exactById.storage ? "exact_variant" : "non_storage_variant",
+      purchasable: true,
+      price: exactById.price,
+      previousPrice: saleInfo.previousPrice,
+      isSale: saleInfo.isSale,
+      effectiveStock: selection.conditionLane ? exactById.stockQuantity : buildEffectiveStock(product, exactById),
+      resolvedStorage: rawStorage || exactById.storage || resolvedStorage,
+      resolvedColor,
+      colorVariantId,
+    };
+  }
+
+  if (selection.conditionLane && variants.length === 0) {
+    return {
+      product,
+      variant: undefined,
+      matchType: "unavailable",
+      purchasable: false,
+      reason: "variant_mismatch",
+      errorMessage: `No ${selection.conditionLane === "brand-new" ? "Brand New" : "UK Used"} configuration is available for ${product.name}.`,
+      price: 0,
+      previousPrice: null,
+      isSale: false,
+      effectiveStock: 0,
+      resolvedStorage,
+      resolvedColor,
+      colorVariantId,
+    };
   }
 
   // 4. Match against product_variants by storage & secondary configuration options
@@ -405,7 +484,7 @@ export function resolveProductSelection(
         price: bestPurchasable.price,
         previousPrice: saleInfo.previousPrice,
         isSale: saleInfo.isSale,
-        effectiveStock: buildEffectiveStock(product, bestPurchasable),
+      effectiveStock: selection.conditionLane ? bestPurchasable.stockQuantity : buildEffectiveStock(product, bestPurchasable),
         resolvedStorage: bestPurchasable.storage || resolvedStorage,
         resolvedColor,
         colorVariantId,
@@ -415,7 +494,7 @@ export function resolveProductSelection(
     // No product_variants row exists for this specific storage (e.g., iPhone Duo has storage_options ["256GB", "512GB", "1TB"]
     // while product_variants only defines a "512GB" row, and parent product itself is In Stock at GH₵28,000).
     // Allow ordering against verified parent product inventory ONLY if the chosen storage is an advertised option on product.storage!
-    if (rawStorage && isListedProductStorage(product, rawStorage)) {
+    if (!selection.conditionLane && rawStorage && isListedProductStorage(product, rawStorage)) {
       if (Number.isFinite(product.price) && product.price > 0) {
         const saleInfo = buildVariantSaleInfo(product.price, product.previousPrice ?? product.oldPrice);
         return {
@@ -519,7 +598,7 @@ export function resolveProductSelection(
       price: bestPurchasable.price,
       previousPrice: saleInfo.previousPrice,
       isSale: saleInfo.isSale,
-      effectiveStock: buildEffectiveStock(product, bestPurchasable),
+        effectiveStock: selection.conditionLane ? bestPurchasable.stockQuantity : buildEffectiveStock(product, bestPurchasable),
       resolvedStorage,
       resolvedColor,
       colorVariantId,
@@ -527,6 +606,24 @@ export function resolveProductSelection(
   }
 
   // 6. Products without rows in product_variants (validated directly against authoritative parent product record)
+  if (selection.conditionLane) {
+    return {
+      product,
+      variant: undefined,
+      matchType: "unavailable",
+      purchasable: false,
+      reason: "variant_mismatch",
+      errorMessage: `Choose a recorded ${selection.conditionLane === "brand-new" ? "Brand New" : "UK Used"} configuration for ${product.name}.`,
+      price: 0,
+      previousPrice: null,
+      isSale: false,
+      effectiveStock: 0,
+      resolvedStorage,
+      resolvedColor,
+      colorVariantId,
+    };
+  }
+
   if (rawStorage && product.storage.length > 0 && !isListedProductStorage(product, rawStorage)) {
     return {
       product,

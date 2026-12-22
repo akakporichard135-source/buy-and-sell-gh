@@ -4,6 +4,7 @@ import type { MainWebsiteSection, Product, ProductCondition, ProductImage, Produ
 import { normalizeProduct } from "./productCatalog";
 import { getEffectiveCondition } from "./shopClassification";
 import { normalizeColorList, normalizeDisplayColorName } from "../utils/productColors";
+import { normalizeVariantSimMetadata, validateVariantHardwareMetadata } from "./variantHardwareMetadata";
 
 export interface VariantRow {
   id: string;
@@ -18,6 +19,10 @@ export interface VariantRow {
   connectivity: string | null;
   finish: string | null;
   glass: string | null;
+  apple_model_identifier?: string | null;
+  region_of_sale?: string | null;
+  sim_configuration?: string | null;
+  sim_configuration_description?: string | null;
   price: number;
   previous_price: number | null;
   is_sale: boolean;
@@ -29,52 +34,73 @@ export interface VariantRow {
   updated_at?: string;
 }
 
-export const rowToVariant = (row: VariantRow): ProductVariant => ({
-  id: row.id,
-  productId: row.product_id,
-  title: row.title,
-  sku: row.sku ?? undefined,
-  storage: row.storage ?? undefined,
-  condition: row.condition,
-  screenSize: row.screen_size ?? undefined,
-  chip: row.chip ?? undefined,
-  memory: row.memory ?? undefined,
-  connectivity: row.connectivity ?? undefined,
-  finish: row.finish ?? undefined,
-  glass: row.glass ?? undefined,
-  price: Number(row.price),
-  previousPrice: row.previous_price === null || row.previous_price === undefined ? null : Number(row.previous_price),
-  isSale: Boolean(row.is_sale),
-  stockStatus: row.stock_status,
-  stockQuantity: Number(row.stock_quantity ?? 0),
-  available: Boolean(row.available),
-  position: Number(row.position ?? 0),
-  createdAt: row.created_at,
-  updatedAt: row.updated_at,
-});
+export const rowToVariant = (row: VariantRow): ProductVariant => {
+  const simMetadata = normalizeVariantSimMetadata(row.sim_configuration, row.sim_configuration_description);
+  return {
+    id: row.id,
+    productId: row.product_id,
+    title: row.title,
+    sku: row.sku ?? undefined,
+    storage: row.storage ?? undefined,
+    condition: row.condition,
+    screenSize: row.screen_size ?? undefined,
+    chip: row.chip ?? undefined,
+    memory: row.memory ?? undefined,
+    connectivity: row.connectivity ?? undefined,
+    finish: row.finish ?? undefined,
+    glass: row.glass ?? undefined,
+    appleModelIdentifier: row.apple_model_identifier ?? undefined,
+    regionOfSale: row.region_of_sale ?? undefined,
+    simConfiguration: simMetadata.simConfiguration,
+    simConfigurationDescription: simMetadata.simConfigurationDescription,
+    price: Number(row.price),
+    previousPrice: row.previous_price === null || row.previous_price === undefined ? null : Number(row.previous_price),
+    isSale: Boolean(row.is_sale),
+    stockStatus: row.stock_status,
+    stockQuantity: Number(row.stock_quantity ?? 0),
+    available: Boolean(row.available),
+    position: Number(row.position ?? 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
 
-export const variantToRow = (variant: ProductVariant): Partial<VariantRow> => ({
-  id: variant.id,
-  product_id: variant.productId,
-  title: variant.title,
-  sku: variant.sku ?? null,
-  storage: variant.storage ?? null,
-  condition: variant.condition,
-  screen_size: variant.screenSize ?? null,
-  chip: variant.chip ?? null,
-  memory: variant.memory ?? null,
-  connectivity: variant.connectivity ?? null,
-  finish: variant.finish ?? null,
-  glass: variant.glass ?? null,
-  price: variant.price,
-  previous_price: variant.previousPrice ?? null,
-  is_sale: Boolean(variant.isSale),
-  stock_status: variant.stockStatus,
-  stock_quantity: variant.stockQuantity,
-  available: variant.available,
-  position: variant.position,
-  updated_at: new Date().toISOString(),
-});
+export const variantToRow = (variant: ProductVariant): Partial<VariantRow> => {
+  const simMetadata = normalizeVariantSimMetadata(variant.simConfiguration, variant.simConfigurationDescription);
+  const metadataError = validateVariantHardwareMetadata({
+    regionOfSale: variant.regionOfSale,
+    simConfiguration: simMetadata.simConfiguration,
+    simConfigurationDescription: simMetadata.simConfigurationDescription,
+  });
+  if (metadataError) throw new Error(metadataError);
+
+  return {
+    id: variant.id,
+    product_id: variant.productId,
+    title: variant.title,
+    sku: variant.sku ?? null,
+    storage: variant.storage ?? null,
+    condition: variant.condition,
+    screen_size: variant.screenSize ?? null,
+    chip: variant.chip ?? null,
+    memory: variant.memory ?? null,
+    connectivity: variant.connectivity ?? null,
+    finish: variant.finish ?? null,
+    glass: variant.glass ?? null,
+    apple_model_identifier: variant.appleModelIdentifier || null,
+    region_of_sale: variant.regionOfSale || null,
+    sim_configuration: simMetadata.simConfiguration || null,
+    sim_configuration_description: simMetadata.simConfigurationDescription || null,
+    price: variant.price,
+    previous_price: variant.previousPrice ?? null,
+    is_sale: Boolean(variant.isSale),
+    stock_status: variant.stockStatus,
+    stock_quantity: variant.stockQuantity,
+    available: variant.available,
+    position: variant.position,
+    updated_at: new Date().toISOString(),
+  };
+};
 
 interface ProductRow {
   id: string;
@@ -489,7 +515,7 @@ export const uploadProductImage = async (file: File, productId: string, onProgre
       reader.readAsDataURL(file);
     });
     onProgress?.(100);
-    return { src: dataUrl, alt };
+    return { id: `local-product-image:${Date.now()}`, src: dataUrl, alt };
   }
   const extension = imageExtensions[file.type as keyof typeof imageExtensions];
   const safeBaseName = file.name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "product-image";
@@ -505,7 +531,7 @@ export const uploadProductImage = async (file: File, productId: string, onProgre
   onProgress?.(90);
   const { data } = client.storage.from(productImagesBucket).getPublicUrl(path);
   onProgress?.(100);
-  return { src: data.publicUrl, alt };
+  return { id: path, src: data.publicUrl, alt };
 };
 
 /**
@@ -536,7 +562,7 @@ export const uploadUkUsedProductImage = async (
       reader.readAsDataURL(file);
     });
     onProgress?.(100);
-    return { src: dataUrl, alt };
+    return { id: `local-uk-used-image:${Date.now()}`, src: dataUrl, alt };
   }
   const extension = imageExtensions[file.type as keyof typeof imageExtensions];
   const safeBaseName = file.name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "uk-used-photo";
@@ -551,7 +577,7 @@ export const uploadUkUsedProductImage = async (
   onProgress?.(90);
   const { data } = client.storage.from(productImagesBucket).getPublicUrl(path);
   onProgress?.(100);
-  return { src: data.publicUrl, alt };
+  return { id: path, src: data.publicUrl, alt };
 };
 
 const imageExtensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" } as const;

@@ -96,6 +96,9 @@ export const buildOrderSubmissionInput = (
   })),
 });
 
+const orderConfigurationFingerprint = (configuration?: Record<string, string>) =>
+  JSON.stringify(Object.entries(configuration ?? {}).sort(([left], [right]) => left.localeCompare(right)));
+
 export const submitOrderRequest = async (
   order: OrderRequestPayload,
   input: OrderSubmissionInput,
@@ -107,14 +110,25 @@ export const submitOrderRequest = async (
 
     const usedPayloadIndices = new Set<number>();
     const enrichedItems = saved.items.map((savedItem, index) => {
-      let matchedIndex = order.items.findIndex(
-        (candidate, candidateIndex) =>
-          !usedPayloadIndices.has(candidateIndex) &&
-          (candidate.productId === savedItem.productId || candidate.productSlug === savedItem.productSlug) &&
-          candidate.storage === savedItem.storage &&
-          candidate.colour === savedItem.colour &&
-          Boolean(candidate.isFreeGift) === Boolean(savedItem.isFreeGift),
-      );
+      let matchedIndex = savedItem.variantId
+        ? order.items.findIndex(
+            (candidate, candidateIndex) =>
+              !usedPayloadIndices.has(candidateIndex) &&
+              candidate.variantId === savedItem.variantId &&
+              Boolean(candidate.isFreeGift) === Boolean(savedItem.isFreeGift),
+          )
+        : -1;
+      if (matchedIndex === -1) {
+        matchedIndex = order.items.findIndex(
+          (candidate, candidateIndex) =>
+            !usedPayloadIndices.has(candidateIndex) &&
+            (candidate.productId === savedItem.productId || candidate.productSlug === savedItem.productSlug) &&
+            candidate.storage === savedItem.storage &&
+            candidate.colour === savedItem.colour &&
+            orderConfigurationFingerprint(candidate.specifications) === orderConfigurationFingerprint(savedItem.specifications) &&
+            Boolean(candidate.isFreeGift) === Boolean(savedItem.isFreeGift),
+        );
+      }
       if (matchedIndex === -1 && index < order.items.length && !usedPayloadIndices.has(index)) {
         matchedIndex = index;
       }
@@ -134,11 +148,12 @@ export const submitOrderRequest = async (
       const unitPrice = isFreeGift ? 0 : savedItem.unitPrice;
       return {
         ...savedItem,
+        variantId: savedItem.variantId ?? matchingPayloadItem?.variantId,
         productSlug: matchingPayloadItem?.productSlug || savedItem.productSlug,
         productName: matchingPayloadItem?.productName || savedItem.productName,
         productImage: matchingPayloadItem?.productImage || savedItem.productImage || "",
         condition: matchingPayloadItem?.condition || savedItem.condition,
-        specifications: matchingPayloadItem?.specifications,
+        specifications: savedItem.specifications ?? matchingPayloadItem?.specifications,
         includedItems: matchingPayloadItem?.includedItems ?? savedItem.includedItems,
         isFreeGift,
         promotionalDiscount: savedItem.promotionalDiscount ?? matchingPayloadItem?.promotionalDiscount,

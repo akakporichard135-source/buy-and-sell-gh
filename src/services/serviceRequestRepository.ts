@@ -80,12 +80,6 @@ function parseLifecycleFromNotes(notes: string): {
   }
 }
 
-function embedLifecycleInNotes(cleanNotes: string, lifecycle: Record<string, unknown>): string {
-  const clean = cleanNotes.replace(/<!--LIFECYCLE:{.*?}-->/g, "").trim();
-  const marker = `<!--LIFECYCLE:${JSON.stringify(lifecycle)}-->`;
-  return clean ? `${clean}\n\n${marker}` : marker;
-}
-
 export async function submitServiceRequest(input: {
   type: ServiceType;
   name: string;
@@ -125,12 +119,12 @@ export async function listServiceRequests(): Promise<ServiceRequest[]> {
   let data: any[] | null = null;
   const directSelect = await client()
     .from("service_requests")
-    .select("id,reference,service_type,customer_name,phone,details,status,admin_notes,source,created_at")
+    .select("id,reference,service_type,customer_name,phone,details,status,admin_notes,source,created_at,archived_at,archived_by,deleted_at,deleted_by")
     .order("created_at", { ascending: false });
 
   if (directSelect.error) {
-    const rpcRes = await client().rpc("admin_list_service_requests");
-    if (rpcRes.error) throw directSelect.error;
+    const rpcRes = await client().rpc("admin_list_service_requests_v2");
+    if (rpcRes.error) throw rpcRes.error;
     data = rpcRes.data;
   } else {
     data = directSelect.data;
@@ -207,14 +201,28 @@ export async function listServiceRequests(): Promise<ServiceRequest[]> {
     const localDeleted = lifecycle.deleted[raw.id];
     const localArchived = lifecycle.archived[raw.id];
 
-    const deleted_at = raw.deleted_at ?? noteInfo.deleted_at ?? localDeleted?.deleted_at ?? null;
-    const deleted_by = raw.deleted_by ?? noteInfo.deleted_by ?? localDeleted?.deleted_by ?? null;
+    const hasDatabaseLifecycle = [
+      "archived_at", "archived_by", "deleted_at", "deleted_by",
+    ].every((field) => Object.prototype.hasOwnProperty.call(raw, field));
+
+    // When lifecycle columns are present, their NULL values are authoritative.
+    // Notes and local cache are only compatibility fallbacks for legacy records.
+    const deleted_at = hasDatabaseLifecycle
+      ? raw.deleted_at
+      : noteInfo.deleted_at ?? localDeleted?.deleted_at ?? null;
+    const deleted_by = hasDatabaseLifecycle
+      ? raw.deleted_by
+      : noteInfo.deleted_by ?? localDeleted?.deleted_by ?? null;
 
     // Permanently deleted items are omitted completely
     if (deleted_at) continue;
 
-    const archived_at = raw.archived_at ?? noteInfo.archived_at ?? localArchived?.archived_at ?? null;
-    const archived_by = raw.archived_by ?? noteInfo.archived_by ?? localArchived?.archived_by ?? null;
+    const archived_at = hasDatabaseLifecycle
+      ? raw.archived_at
+      : noteInfo.archived_at ?? localArchived?.archived_at ?? null;
+    const archived_by = hasDatabaseLifecycle
+      ? raw.archived_by
+      : noteInfo.archived_by ?? localArchived?.archived_by ?? null;
 
     processed.push({
       id: raw.id,
@@ -229,8 +237,8 @@ export async function listServiceRequests(): Promise<ServiceRequest[]> {
       created_at: raw.created_at,
       archived_at,
       archived_by,
-      deleted_at: null,
-      deleted_by: null,
+      deleted_at: deleted_at ?? null,
+      deleted_by: deleted_by ?? null,
       legacy_table: raw.legacy_table,
     });
   }
@@ -284,14 +292,8 @@ export async function updateServiceRequest(
     return { ...request, ...changes };
   }
 
-  // Preserve any lifecycle marker currently attached to this request
-  let notesToSave = changes.admin_notes ?? request.admin_notes;
-  if (request.archived_at) {
-    notesToSave = embedLifecycleInNotes(notesToSave, {
-      archived_at: request.archived_at,
-      archived_by: request.archived_by,
-    });
-  }
+  // Database lifecycle columns are authoritative; do not write lifecycle markers into notes.
+  const notesToSave = changes.admin_notes ?? request.admin_notes;
 
   const { data, error } = await client()
     .from("service_requests")
@@ -301,7 +303,7 @@ export async function updateServiceRequest(
       updated_at: new Date().toISOString(),
     })
     .eq("id", request.id)
-    .select("id,reference,service_type,customer_name,phone,details,status,admin_notes,source,created_at")
+    .select("id,reference,service_type,customer_name,phone,details,status,admin_notes,source,created_at,archived_at,archived_by,deleted_at,deleted_by")
     .single();
 
   if (error || !data) {
@@ -320,95 +322,42 @@ export async function updateServiceRequest(
 
 export async function archiveServiceRequest(request: ServiceRequest): Promise<ServiceRequest> {
   await assertAdminAal2();
-  const now = new Date().toISOString();
-  const actor = "admin";
 
-  // 1. Try atomic Migration 025 RPC if present
-  try {
-    const rpcRes = await client().rpc("admin_archive_service_request", {
-      p_id: request.id,
-      p_actor_id: actor,
-    });
-    if (rpcRes.data?.success) {
-      // Succeeded via DB function
-    }
-  } catch {
-    // Falls back gracefully
-  }
-
-  // 2. Persist in notes & table
-  const newNotes = embedLifecycleInNotes(request.admin_notes, {
-    archived_at: now,
-    archived_by: actor,
+  const { data, error } = await client().rpc("admin_archive_service_request", {
+    p_id: request.id,
   });
-
-  try {
-    await client()
-      .from("service_requests")
-      .update({
-        archived_at: now,
-        archived_by: actor,
-        admin_notes: newNotes,
-        updated_at: now,
-      })
-      .eq("id", request.id);
-  } catch {
-    // If archived_at column doesn't exist yet, update admin_notes
-    await client().rpc("admin_update_service_request", {
-      p_id: request.id,
-      p_status: "Closed",
-      p_admin_notes: newNotes,
-    });
+  if (error) throw error;
+  if (data?.success !== true || typeof data.archived_at !== "string") {
+    throw new Error(data?.error || "The request could not be archived.");
   }
 
-  // 3. Update local lifecycle cache
+  const archivedAt = data.archived_at;
+  const archivedBy = typeof data.archived_by === "string" ? data.archived_by : null;
   const local = getLocalLifecycle();
-  local.archived[request.id] = { archived_at: now, archived_by: actor };
+  local.archived[request.id] = { archived_at: archivedAt, archived_by: archivedBy ?? undefined };
   delete local.deleted[request.id];
   saveLocalLifecycle(local);
 
   return {
     ...request,
-    archived_at: now,
-    archived_by: actor,
+    archived_at: archivedAt,
+    archived_by: archivedBy,
+    deleted_at: null,
+    deleted_by: null,
   };
 }
 
 export async function restoreServiceRequest(request: ServiceRequest): Promise<ServiceRequest> {
   await assertAdminAal2();
-  const now = new Date().toISOString();
-  const cleanNotes = request.admin_notes.replace(/<!--LIFECYCLE:{.*?}-->/g, "").trim();
 
-  // 1. Try atomic Migration 025 RPC if present
-  try {
-    await client().rpc("admin_restore_service_request", {
-      p_id: request.id,
-      p_actor_id: "admin",
-    });
-  } catch {
-    // Falls back gracefully
+  const { data, error } = await client().rpc("admin_restore_service_request", {
+    p_id: request.id,
+  });
+  if (error) throw error;
+  if (data?.success !== true) {
+    throw new Error(data?.error || "The request could not be restored.");
   }
 
-  // 2. Update table
-  try {
-    await client()
-      .from("service_requests")
-      .update({
-        archived_at: null,
-        archived_by: null,
-        admin_notes: cleanNotes,
-        updated_at: now,
-      })
-      .eq("id", request.id);
-  } catch {
-    await client().rpc("admin_update_service_request", {
-      p_id: request.id,
-      p_status: "In Review",
-      p_admin_notes: cleanNotes,
-    });
-  }
-
-  // 3. Update local cache
   const local = getLocalLifecycle();
   delete local.archived[request.id];
   delete local.deleted[request.id];
@@ -418,7 +367,9 @@ export async function restoreServiceRequest(request: ServiceRequest): Promise<Se
     ...request,
     archived_at: null,
     archived_by: null,
-    admin_notes: cleanNotes,
+    deleted_at: null,
+    deleted_by: null,
+    admin_notes: parseLifecycleFromNotes(request.admin_notes).cleanNotes,
   };
 }
 
@@ -427,69 +378,20 @@ export async function deleteServiceRequest(
   options: { reason?: string } = {}
 ): Promise<void> {
   await assertAdminAal2();
-  const now = new Date().toISOString();
-  const actor = "admin";
-  let dbPurged = false;
 
-  // 1. Try atomic Migration 025 hard delete RPC
-  try {
-    const rpcRes = await client().rpc("admin_hard_delete_service_request", {
-      p_id: request.id,
-      p_reason: options.reason || "Manual deletion by admin",
-      p_actor_id: actor,
-    });
-    if (rpcRes.data?.success) {
-      dbPurged = true;
-    }
-  } catch {
-    dbPurged = false;
+  const { data, error } = await client().rpc("admin_hard_delete_service_request", {
+    p_id: request.id,
+    p_reason: options.reason || "Manual deletion by admin",
+  });
+  if (error) throw error;
+  if (data?.success !== true) {
+    throw new Error(data?.error || "The request could not be deleted.");
   }
 
-  // 2. If RPC not available, try direct DELETE on table
-  if (!dbPurged) {
-    try {
-      const { error } = await client().from("service_requests").delete().eq("id", request.id);
-      if (!error) {
-        dbPurged = true;
-      }
-    } catch {
-      dbPurged = false;
-    }
-  }
-
-  // 3. If direct DELETE is restricted by RLS, write soft tombstone to DB
-  if (!dbPurged) {
-    const tombstoneNotes = embedLifecycleInNotes(request.admin_notes, {
-      deleted_at: now,
-      deleted_by: actor,
-      reason: options.reason || "Manual permanent deletion by admin",
-    });
-    try {
-      await client()
-        .from("service_requests")
-        .update({
-          deleted_at: now,
-          deleted_by: actor,
-          status: "Closed",
-          admin_notes: tombstoneNotes,
-          updated_at: now,
-        })
-        .eq("id", request.id);
-    } catch {
-      await client().rpc("admin_update_service_request", {
-        p_id: request.id,
-        p_status: "Closed",
-        p_admin_notes: tombstoneNotes,
-      });
-    }
-  }
-
-  // 4. Record in local lifecycle cache to ensure immediate permanent removal
   const local = getLocalLifecycle();
   delete local.archived[request.id];
   local.deleted[request.id] = {
-    deleted_at: now,
-    deleted_by: actor,
+    deleted_at: new Date().toISOString(),
     reason: options.reason,
   };
   saveLocalLifecycle(local);
@@ -515,7 +417,7 @@ export async function logDirectServiceRequest(input: {
       details: { model: input.model.trim(), details: input.details.trim() },
       source: "In-Store / Direct",
     })
-    .select("id,reference,service_type,customer_name,phone,details,status,admin_notes,source,created_at")
+    .select("id,reference,service_type,customer_name,phone,details,status,admin_notes,source,created_at,archived_at,archived_by,deleted_at,deleted_by")
     .single();
 
   if (error || !data) {

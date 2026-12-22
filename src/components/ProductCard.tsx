@@ -1,7 +1,7 @@
 import { Eye, MessageCircle, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { familyMatchesProduct, productBuyPath, type ProductFamilyKey } from "../catalog/productExperience";
-import { isProductUnavailable, isProductImageEligible } from "../catalog/productCatalog";
+import { isProductImageOptional, isProductUnavailable, isProductImageEligible } from "../catalog/productCatalog";
 import { isOthersProduct } from "../catalog/catalogueDiscovery";
 import type { Product } from "../types/product";
 import { formatGhs } from "../utils/format";
@@ -11,7 +11,7 @@ import { productWhatsAppUrl } from "../utils/whatsapp";
 import { ProductVisual } from "./ProductVisual";
 
 export function ProductCard({ product, variant = "default", imageVariant = "default" }: { product: Product; variant?: "default" | "compact"; imageVariant?: "default" | "catalogue" }) {
-  if (!isProductImageEligible(product)) {
+  if (!isProductImageEligible(product) && !isProductImageOptional(product)) {
     return null;
   }
   const priceDisplay = getCardPriceDisplay(product);

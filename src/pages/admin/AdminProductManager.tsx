@@ -50,24 +50,28 @@ import {
 } from "../../catalog/productCatalog";
 import { getBrandOptions } from "../../catalog/storefrontTaxonomy";
 import { getBuyConfigurationError, getProductPurchaseAction, withProductPurchaseAction, type ProductPurchaseAction } from "../../catalog/productPurchaseAction";
-import { deleteProductVariant, getProductSectionFallback, uploadProductImage, upsertProductVariants } from "../../catalog/supabaseProductRepository";
+import { deleteProductVariant, getProductSectionFallback, uploadProductImage, uploadUkUsedProductImage, upsertProductVariants } from "../../catalog/supabaseProductRepository";
 import { getPublishedBuyGallerySync } from "../../cms/buyGalleryRepository";
 import { resolveColorGallery } from "../../utils/productColorGallery";
 import {
-  buildIsolatedCounterpartDraft,
   findConditionCounterpart,
+  getCounterpartLaneForConditionChange,
   getConditionGradingNote,
+  getInventoryLaneForCondition,
   getProductConditionLane,
+  saveIsolatedCounterpartDraft,
   withConditionGradingNote,
   withInventoryLaneTag,
   type InventoryConditionLane,
 } from "../../catalog/conditionIsolation";
 import { getProductFamilyMembership, withProductFamilyMembership } from "../../catalog/productFamilyMembership";
-import { isIphoneUkUsedGeneration } from "../../catalog/shopClassification";
-import type { MainWebsiteSection, Product, ProductImage, ProductVariant } from "../../types/product";
+import { APPLE_MODEL_TEMPLATES, findExistingAppleModel, type AppleModelTemplate } from "../../catalog/appleModelTemplates";
+import { withStableProductImageIds } from "../../catalog/productImageIdentity";
+import { getVariantConditionLane } from "../../catalog/variantConditionLane";
+import { normalizeVariantSimMetadata, validateVariantHardwareMetadata } from "../../catalog/variantHardwareMetadata";
+import type { MainWebsiteSection, Product, ProductCondition, ProductImage, ProductVariant } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import {
-  hasOwnerUploadedProductImages,
   isUsedProductCondition,
   resolveAdminProductImage,
 } from "../../utils/productImages";
@@ -123,6 +127,12 @@ interface ProductFormState {
   createdAt?: string;
 }
 
+interface CounterpartCreationRequest {
+  sourceId: string;
+  targetLane: InventoryConditionLane;
+  targetCondition?: Product["condition"];
+}
+
 export const productToForm = (product: Product): ProductFormState => ({
   id: product.id,
   slug: product.slug,
@@ -161,7 +171,7 @@ export const productToForm = (product: Product): ProductFormState => ({
   specifications: listToText(product.specifications ?? product.specs),
   includedItems: listToText(product.includedItems ?? product.box),
   deliveryInfo: product.deliveryInfo ?? product.deliveryNote ?? "",
-  images: product.images,
+  images: withStableProductImageIds(product.id, product.images),
   primaryImageIndex: product.primaryImageIndex ?? 0,
   featured: product.featured ?? product.isFeatured ?? false,
   newArrival: product.newArrival ?? product.isNewArrival ?? false,
@@ -247,6 +257,9 @@ export function AdminProductManager() {
   const [actionError, setActionError] = useState("");
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishingLive, setPublishingLive] = useState(false);
+  const [pendingCounterpartRequest, setPendingCounterpartRequest] = useState<CounterpartCreationRequest | null>(null);
+  const [creatingCounterpart, setCreatingCounterpart] = useState(false);
+  const creatingCounterpartRef = useRef(false);
   const [publishedSuccessInfo, setPublishedSuccessInfo] = useState<{ name: string; slug: string } | null>(null);
 
   // Confirmation dialog modal state
@@ -398,6 +411,7 @@ export function AdminProductManager() {
   const startAdd = (presetLane: InventoryConditionLane = "brand-new") => {
     setMessage("");
     setActionError("");
+    setPendingCounterpartRequest(null);
     setPublishedSuccessInfo(null);
     setEditorTab("details");
     const empty = createDraftProduct();
@@ -410,7 +424,7 @@ export function AdminProductManager() {
         ? "3-Month Buy & Sell GH Inspection Warranty"
         : "1-Year Apple Limited Warranty",
       tags: withInventoryLaneTag(empty.tags, presetLane),
-      available: true,
+      available: false,
     });
     draft.inventoryLane = presetLane;
     draft.purchaseAction = "buy";
@@ -418,26 +432,93 @@ export function AdminProductManager() {
     setPendingEditorTarget(draft.id);
   };
 
-  const startCreateCounterpart = (sourceProduct: Product, targetLane: InventoryConditionLane) => {
+  const requestCounterpartCreation = (
+    sourceProduct: Product,
+    targetLane: InventoryConditionLane,
+    targetCondition?: Product["condition"]
+  ) => {
+    const savedSource = products.find((product) => product.id === sourceProduct.id);
+    if (!savedSource) return;
+    setPendingCounterpartRequest({ sourceId: savedSource.id, targetLane, targetCondition });
     setMessage("");
     setActionError("");
     setPublishedSuccessInfo(null);
-    setEditorTab("details");
-    const draftProduct = buildIsolatedCounterpartDraft(sourceProduct, targetLane, products);
-    const formState = productToForm(draftProduct);
-    formState.inventoryLane = targetLane;
-    setEditing(formState);
-    setMessage(
-      `Created isolated ${targetLane === "uk-used" ? "UK Used" : "Brand New"} draft listing (${draftProduct.slug}). Set its independent price, stock, and gallery below — the original ${
-        targetLane === "uk-used" ? "Brand New" : "UK Used"
-      } listing remains untouched.`
-    );
-    setPendingEditorTarget(draftProduct.id);
+  };
+
+  const createCounterpartDraft = async () => {
+    const request = pendingCounterpartRequest;
+    if (!request || creatingCounterpartRef.current) return;
+    const savedSource = products.find((product) => product.id === request.sourceId);
+    if (!savedSource) {
+      setActionError("The original listing is no longer available. Refresh the catalogue and try again.");
+      return;
+    }
+    if (getProductConditionLane(savedSource) === request.targetLane) {
+      setPendingCounterpartRequest(null);
+      setActionError("The requested condition is in the existing listing's lane. No counterpart was created.");
+      return;
+    }
+
+    const currentSource = editing?.id === savedSource.id ? formToProduct(editing, products) : savedSource;
+    const existingCounterpart = findConditionCounterpart(currentSource, products);
+    if (existingCounterpart) {
+      setPendingCounterpartRequest(null);
+      setEditing(productToForm(existingCounterpart));
+      setPendingEditorTarget(existingCounterpart.id);
+      setMessage(`An independent ${request.targetLane === "uk-used" ? "UK Used" : "Brand New"} listing already exists (${existingCounterpart.slug}); it is now open for editing.`);
+      return;
+    }
+
+    creatingCounterpartRef.current = true;
+    setCreatingCounterpart(true);
+    setActionError("");
+    setMessage("");
+    try {
+      const result = await saveIsolatedCounterpartDraft(
+        currentSource,
+        request.targetLane,
+        products,
+        saveProduct,
+        request.targetCondition
+      );
+      const saved = result.product;
+      if (!result.created) {
+        setPendingCounterpartRequest(null);
+        setEditing(productToForm(saved));
+        setPendingEditorTarget(saved.id);
+        setMessage(`An independent ${request.targetLane === "uk-used" ? "UK Used" : "Brand New"} listing already exists (${saved.slug}); it is now open for editing.`);
+        return;
+      }
+      setEditorTab("details");
+      setEditing(productToForm(saved));
+      setPendingEditorTarget(saved.id);
+      setPendingCounterpartRequest(null);
+      setStatusTab("drafts");
+      setConditionLaneFilter(request.targetLane);
+      setMessage(`Saved a separate ${request.targetLane === "uk-used" ? saved.condition : "Brand New"} counterpart draft (${saved.slug}). It is open for editing; the original listing and its assets, price, stock, and variants were left unchanged.`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "The save did not complete.";
+      setActionError(`Could not create the counterpart draft: ${reason}`);
+    } finally {
+      creatingCounterpartRef.current = false;
+      setCreatingCounterpart(false);
+    }
+  };
+
+  const blockSavedCrossLaneChange = (form: ProductFormState): boolean => {
+    const existing = products.find((product) => product.id === form.id);
+    if (!existing) return false;
+    const targetLane = getCounterpartLaneForConditionChange(existing, form.condition, form.inventoryLane);
+    if (!targetLane) return false;
+    requestCounterpartCreation(existing, targetLane, form.condition);
+    setActionError("A saved listing cannot change condition lanes. Create a separate counterpart draft to continue.");
+    return true;
   };
 
   const startEdit = (product: Product) => {
     setMessage("");
     setActionError("");
+    setPendingCounterpartRequest(null);
     setPublishedSuccessInfo(null);
     setEditorTab("details");
     setEditing(productToForm(product));
@@ -447,6 +528,7 @@ export function AdminProductManager() {
   const startBuyGallery = (product: Product) => {
     setMessage("");
     setActionError("");
+    setPendingCounterpartRequest(null);
     setPublishedSuccessInfo(null);
     setEditorTab("buy-gallery");
     setEditing(productToForm(product));
@@ -469,6 +551,7 @@ export function AdminProductManager() {
 
   const handleSaveDraft = async () => {
     if (!editing || savingDraft || publishingLive) return;
+    if (blockSavedCrossLaneChange(editing)) return;
     setActionError("");
     setMessage("");
     setPublishedSuccessInfo(null);
@@ -511,6 +594,7 @@ export function AdminProductManager() {
 
   const handlePublishLive = async () => {
     if (!editing || savingDraft || publishingLive) return;
+    if (blockSavedCrossLaneChange(editing)) return;
     setActionError("");
     setMessage("");
     setPublishedSuccessInfo(null);
@@ -566,13 +650,9 @@ export function AdminProductManager() {
       return;
     }
 
-    // Image validation
-    if (isUsedProductCondition(normalized.condition)) {
-      if (!hasOwnerUploadedProductImages(normalized)) {
-        setActionError("Used devices require genuine photographs of the actual unit uploaded before they can be published live to the storefront. Click 'Save Draft' to save your work while uploading photos.");
-        return;
-      }
-    } else {
+    // UK Used products remain browseable without photography. Brand New still
+    // requires its approved catalogue image before live publication.
+    if (!isUsedProductCondition(normalized.condition)) {
       if (!isProductImageEligible(normalized)) {
         setActionError("This product requires an approved, clean product image before it can be published live to the storefront. Attach an image or click 'Save Draft' to save your work.");
         return;
@@ -612,11 +692,6 @@ export function AdminProductManager() {
     if (action === "buy" && (product.price <= 0 || product.stockQuantity <= 0)) {
       startEdit(product);
       setActionError("Publishing with 'Buy' action requires a price > 0 and stock > 0. Please update pricing and stock to publish live.");
-      return;
-    }
-    if (isUsedProductCondition(product.condition) && !hasOwnerUploadedProductImages(product)) {
-      startEdit(product);
-      setActionError("Used devices require genuine photographs uploaded before publishing live.");
       return;
     }
     if (!isUsedProductCondition(product.condition) && !isProductImageEligible(product)) {
@@ -1662,7 +1737,7 @@ export function AdminProductManager() {
                         <button
                           type="button"
                           data-testid="admin-create-counterpart-btn"
-                          onClick={() => startCreateCounterpart(currentDraftProduct, oppositeLane)}
+                          onClick={() => requestCounterpartCreation(currentDraftProduct, oppositeLane)}
                           className="px-3 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-[11px] font-bold shadow-2xs transition"
                         >
                           + Create Separate {oppositeLane === "uk-used" ? "UK Used" : "Brand New"} Listing
@@ -1673,6 +1748,49 @@ export function AdminProductManager() {
                 </div>
               );
             })()}
+
+            {pendingCounterpartRequest?.sourceId === editing.id && (
+              <div
+                className="px-6 py-4 border-b border-amber-200 bg-amber-50 text-amber-950"
+                role="alertdialog"
+                aria-label="Confirm separate condition counterpart"
+                data-testid="admin-counterpart-confirmation"
+              >
+                <p className="text-sm font-bold">
+                  Create a separate {pendingCounterpartRequest.targetLane === "uk-used" ? "UK Used" : "Brand New"} draft?
+                </p>
+                <p className="mt-1 text-xs leading-relaxed">
+                  This saved listing cannot be reclassified in place. A separate unpublished draft will be saved with its own price, stock, variants, and empty image galleries. The current listing and its Storage assets will remain unchanged.
+                </p>
+                {findConditionCounterpart(formToProduct(editing, products), products) && (
+                  <p className="mt-2 text-xs font-semibold text-amber-900">
+                    An independent listing for this model already exists. It will be opened instead of creating another one.
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary admin-btn-sm"
+                    disabled={creatingCounterpart}
+                    onClick={() => {
+                      setPendingCounterpartRequest(null);
+                      setActionError("");
+                    }}
+                  >
+                    Keep Existing Listing
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-primary admin-btn-sm"
+                    data-testid="admin-confirm-create-counterpart-btn"
+                    disabled={creatingCounterpart}
+                    onClick={() => void createCounterpartDraft()}
+                  >
+                    {creatingCounterpart ? "Saving Counterpart Draft…" : `Create ${pendingCounterpartRequest.targetLane === "uk-used" ? "UK Used" : "Brand New"} Draft`}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Tabs Selector */}
             <div className="flex border-b border-slate-200 bg-slate-50/80 px-6 pt-1 gap-2 shrink-0">
@@ -1727,6 +1845,10 @@ export function AdminProductManager() {
                   message={message}
                   setActionError={setActionError}
                   setMessage={setMessage}
+                  onRequestCounterpart={(targetLane, targetCondition) => {
+                    const source = products.find((product) => product.id === editing.id);
+                    if (source) requestCounterpartCreation(source, targetLane, targetCondition);
+                  }}
                   productNameRef={productNameRef}
                   onCancel={() => setEditing(null)}
                   onOpenBuyGallery={() => setEditorTab("buy-gallery")}
@@ -1793,6 +1915,7 @@ function ProductForm({
   message,
   setActionError,
   setMessage,
+  onRequestCounterpart,
   productNameRef,
   onCancel,
   onOpenBuyGallery,
@@ -1810,6 +1933,7 @@ function ProductForm({
   message: string;
   setActionError: (message: string) => void;
   setMessage: (message: string) => void;
+  onRequestCounterpart: (targetLane: InventoryConditionLane, targetCondition?: Product["condition"]) => void;
   productNameRef: React.RefObject<HTMLInputElement | null>;
   onCancel: () => void;
   onOpenBuyGallery?: () => void;
@@ -1817,11 +1941,14 @@ function ProductForm({
   const { refreshProducts } = useProductCatalog();
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [imageAssignmentLane, setImageAssignmentLane] = useState<InventoryConditionLane>(form.inventoryLane);
+  const [imageAssignmentVariantId, setImageAssignmentVariantId] = useState("all");
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
   const [showMediaLibraryPicker, setShowMediaLibraryPicker] = useState(false);
   const [pickingColorFinish, setPickingColorFinish] = useState<string | null>(null);
   const [newVariantStorage, setNewVariantStorage] = useState("");
   const [newVariantPrice, setNewVariantPrice] = useState("");
+  const [newVariantPreviousPrice, setNewVariantPreviousPrice] = useState("");
   const [newVariantQuantity, setNewVariantQuantity] = useState("");
   const [newVariantChip, setNewVariantChip] = useState("");
   const [newVariantMemory, setNewVariantMemory] = useState("");
@@ -1829,9 +1956,116 @@ function ProductForm({
   const [newVariantConnectivity, setNewVariantConnectivity] = useState("");
   const [newVariantFinish, setNewVariantFinish] = useState("");
   const [newVariantSku, setNewVariantSku] = useState("");
+  const [newVariantAppleModelIdentifier, setNewVariantAppleModelIdentifier] = useState("");
+  const [newVariantRegionOfSale, setNewVariantRegionOfSale] = useState("");
+  const [newVariantSimConfiguration, setNewVariantSimConfiguration] = useState("");
+  const [newVariantOtherSimConfiguration, setNewVariantOtherSimConfiguration] = useState("");
+  const [newVariantCondition, setNewVariantCondition] = useState<ProductCondition>(form.condition);
+  const [selectedAppleModelTemplate, setSelectedAppleModelTemplate] = useState("");
   const [addingVariant, setAddingVariant] = useState(false);
   const [variantError, setVariantError] = useState("");
   const existingProduct = products.find((p) => p.id === form.id);
+  const imageAssignmentVariants = (existingProduct?.variants || []).filter((variant) =>
+    getVariantConditionLane(variant.condition) === imageAssignmentLane
+  );
+  const imageAssignmentLanes = (["brand-new", "uk-used"] as const).filter((lane) =>
+    (existingProduct?.variants || []).some((variant) => getVariantConditionLane(variant.condition) === lane)
+  );
+  const getImageAssignmentVariantIds = () => {
+    const candidates = imageAssignmentVariantId === "all"
+      ? imageAssignmentVariants
+      : imageAssignmentVariants.filter((variant) => variant.id === imageAssignmentVariantId);
+    return candidates.map((variant) => variant.id);
+  };
+  const imageLaneOf = (image: ProductImage): InventoryConditionLane => image.conditionLane ?? "brand-new";
+  const laneImageEntries = form.images.map((img, index) => ({ img, index }))
+    .filter(({ img }) => imageLaneOf(img) === imageAssignmentLane);
+  const appleModelTemplateStatuses = useMemo(() => APPLE_MODEL_TEMPLATES.map((template) => ({
+    template,
+    existing: findExistingAppleModel(template, products),
+  })), [products]);
+
+  const applyAppleModelTemplate = (template: AppleModelTemplate) => {
+    const existing = findExistingAppleModel(template, products);
+    if (existing) {
+      setActionError(`${template.name} already exists as "${existing.name}". Open that record to manage its variants.`);
+      setSelectedAppleModelTemplate("");
+      return;
+    }
+    setActionError("");
+    setMessage("");
+    setForm({
+      ...form,
+      name: template.name,
+      slug: createProductSlug(template.name, products),
+      category: template.category,
+      subcategory: "",
+      mainWebsiteSection: template.section,
+      brand: "Apple",
+      model: template.name,
+      generation: "",
+      condition: "Brand New",
+      inventoryLane: "brand-new",
+      price: "0",
+      previousPrice: "",
+      priceOnRequest: false,
+      purchaseAction: "buy",
+      stockQuantity: "0",
+      stockStatus: "Out of Stock",
+      storage: "",
+      ram: "",
+      colors: "",
+      defaultColor: "",
+      colorImages: {},
+      images: [],
+      primaryImageIndex: 0,
+      batteryHealth: "",
+      warranty: "",
+      shortDescription: "",
+      description: "",
+      specifications: "",
+      includedItems: "",
+      deliveryInfo: "",
+      available: false,
+      archived: false,
+    });
+  };
+
+  useEffect(() => {
+    setImageAssignmentLane(form.inventoryLane);
+    setImageAssignmentVariantId("all");
+  }, [form.id, form.inventoryLane]);
+
+  const changeLane = (targetLane: InventoryConditionLane) => {
+    if (existingProduct && targetLane !== getProductConditionLane(existingProduct)) {
+      onRequestCounterpart(targetLane);
+      return;
+    }
+    if (existingProduct) return;
+
+    const nextCondition = targetLane === "brand-new"
+      ? (isUsedProductCondition(form.condition) ? "Brand New" : form.condition)
+      : (form.condition === "Brand New" || form.condition === "To Confirm" ? "UK Used" : form.condition);
+    setForm({
+      ...form,
+      inventoryLane: targetLane,
+      condition: nextCondition,
+      ...(targetLane === "uk-used"
+        ? { batteryHealth: form.batteryHealth || "90%+ Verified in Accra", warranty: form.warranty || "3-Month Buy & Sell GH Inspection Warranty" }
+        : { warranty: form.warranty || "1-Year Apple Limited Warranty" }),
+    });
+  };
+  const changeCondition = (nextCondition: Product["condition"]) => {
+    const nextLane = getInventoryLaneForCondition(nextCondition, form.inventoryLane);
+    const crossLane = existingProduct
+      ? getCounterpartLaneForConditionChange(existingProduct, nextCondition, form.inventoryLane)
+      : null;
+    if (crossLane) {
+      onRequestCounterpart(crossLane, nextCondition);
+      return;
+    }
+    setForm({ ...form, condition: nextCondition, inventoryLane: nextLane });
+  };
   const existingVariants = existingProduct?.variants ?? [];
   const familyOptions = useMemo(() => {
     const options = new Map<string, string>();
@@ -1846,14 +2080,7 @@ function ProductForm({
   const canChooseProductFamily =
     form.condition === "Brand New" &&
     form.inventoryLane === "brand-new" &&
-    ["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection) &&
-    !isIphoneUkUsedGeneration({
-      slug: form.slug,
-      name: form.name,
-      model: form.model,
-      category: form.category,
-      mainWebsiteSection: form.mainWebsiteSection,
-    });
+    ["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
 
   const addStorageVariant = async () => {
     const storage = newVariantStorage.trim();
@@ -1863,30 +2090,58 @@ function ProductForm({
     const connectivity = newVariantConnectivity.trim() || undefined;
     const finish = newVariantFinish.trim() || undefined;
     const sku = newVariantSku.trim() || undefined;
-    const price = Number(newVariantPrice);
-    const quantity = Number(newVariantQuantity);
+    const appleModelIdentifier = newVariantAppleModelIdentifier.trim() || undefined;
+    const regionOfSale = newVariantRegionOfSale.trim().toUpperCase() || undefined;
+    const simConfiguration = newVariantSimConfiguration.trim();
+    const simConfigurationDescription = simConfiguration === "other-verified"
+      ? newVariantOtherSimConfiguration.trim()
+      : "";
+    const condition = newVariantCondition;
+    const price = newVariantPrice.trim() ? Number(newVariantPrice) : 0;
+    const previousPrice = newVariantPreviousPrice.trim() ? Number(newVariantPreviousPrice) : null;
+    const quantity = newVariantQuantity.trim() ? Number(newVariantQuantity) : 0;
     if (!existingProduct) return setVariantError("Save this product before adding variants.");
     if (!storage && !chip && !memory && !screenSize && !connectivity && !finish) {
       return setVariantError("Select a storage tier or specify at least one configuration option.");
     }
-    const specKey = [storage, chip, memory, screenSize, connectivity, finish]
+    const specKey = [storage, chip, memory, screenSize, connectivity, finish, appleModelIdentifier, regionOfSale, simConfiguration, simConfigurationDescription]
       .map((s) => (s || "").toLowerCase())
       .join("|");
     if (
       existingVariants.some(
         (variant) =>
-          [variant.storage, variant.chip, variant.memory, variant.screenSize, variant.connectivity, variant.finish]
+          variant.condition === condition &&
+          [variant.storage, variant.chip, variant.memory, variant.screenSize, variant.connectivity, variant.finish, variant.appleModelIdentifier, variant.regionOfSale, variant.simConfiguration, variant.simConfigurationDescription]
             .map((s) => (s || "").toLowerCase())
             .join("|") === specKey
       )
     ) {
       return setVariantError("A variant with this exact specification already exists.");
     }
-    if (!Number.isFinite(price) || price <= 0 || !Number.isInteger(quantity) || quantity < 0) return setVariantError("Enter a confirmed price and a whole-number stock quantity.");
+    if (!Number.isFinite(price) || price < 0 || (previousPrice !== null && (!Number.isFinite(previousPrice) || previousPrice < 0)) || !Number.isInteger(quantity) || quantity < 0) return setVariantError("Enter non-negative prices and a whole-number stock quantity. Unconfirmed price or zero stock will remain unavailable.");
+    const metadataError = validateVariantHardwareMetadata({
+      regionOfSale,
+      simConfiguration,
+      simConfigurationDescription: simConfiguration === "other-verified" ? simConfigurationDescription : undefined,
+    });
+    if (metadataError) return setVariantError(metadataError);
     setAddingVariant(true);
     setVariantError("");
     try {
-      const labelParts = [screenSize, chip, memory, storage, connectivity, finish].filter(Boolean);
+      const simLabel = simConfiguration === "other-verified"
+        ? `Other verified ${simConfigurationDescription}`
+        : simConfiguration ? simConfiguration.replace(/-/g, " ") : undefined;
+      const labelParts = [
+        screenSize,
+        chip,
+        memory,
+        storage,
+        connectivity,
+        finish,
+        appleModelIdentifier ? `Model ${appleModelIdentifier}` : undefined,
+        regionOfSale ? `Region ${regionOfSale}` : undefined,
+        simLabel,
+      ].filter(Boolean);
       await upsertProductVariants([{
         id: crypto.randomUUID(),
         productId: existingProduct.id,
@@ -1898,18 +2153,23 @@ function ProductForm({
         screenSize,
         connectivity,
         finish,
-        condition: form.condition,
+        appleModelIdentifier,
+        regionOfSale,
+        simConfiguration: simConfiguration ? simConfiguration as NonNullable<ProductVariant["simConfiguration"]> : undefined,
+        simConfigurationDescription: simConfiguration === "other-verified" ? simConfigurationDescription : undefined,
+        condition,
         price,
-        previousPrice: null,
-        isSale: false,
-        stockStatus: quantity > 0 ? "In Stock" : "Out of Stock",
+        previousPrice,
+        isSale: previousPrice !== null && previousPrice > price,
+        stockStatus: quantity > 0 && price > 0 ? "In Stock" : "Out of Stock",
         stockQuantity: quantity,
-        available: quantity > 0,
+        available: quantity > 0 && price > 0,
         position: existingVariants.length + 1,
       }]);
       await refreshProducts();
       setNewVariantStorage("");
       setNewVariantPrice("");
+      setNewVariantPreviousPrice("");
       setNewVariantQuantity("");
       setNewVariantChip("");
       setNewVariantMemory("");
@@ -1917,6 +2177,11 @@ function ProductForm({
       setNewVariantConnectivity("");
       setNewVariantFinish("");
       setNewVariantSku("");
+      setNewVariantAppleModelIdentifier("");
+      setNewVariantRegionOfSale("");
+      setNewVariantSimConfiguration("");
+      setNewVariantOtherSimConfiguration("");
+      setNewVariantCondition(form.condition);
     } catch (error) {
       setVariantError(error instanceof Error ? error.message : "Variant could not be saved.");
     } finally {
@@ -1925,7 +2190,21 @@ function ProductForm({
   };
 
   const handleMediaPickerSelect = (item: MediaItem) => {
+    const isUkPath = (item.storagePath || "").replace(/^\/+/, "").startsWith("uk-used/");
+    if ((imageAssignmentLane === "uk-used" && !isUkPath) || (imageAssignmentLane === "brand-new" && isUkPath)) {
+      setActionError("The selected Media Library asset does not match the chosen image condition.");
+      return;
+    }
+    const variantIds = getImageAssignmentVariantIds();
+    if (variantIds.length === 0) {
+      setActionError(`Add a recorded ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before assigning images.`);
+      return;
+    }
     if (pickingColorFinish) {
+      if (imageAssignmentLane === "uk-used") {
+        setActionError("UK Used colour photos must be assigned through the condition-aware Buy Gallery, not the legacy Brand New colour map.");
+        return;
+      }
       update("colorImages", {
         ...form.colorImages,
         [pickingColorFinish]: item.url,
@@ -1934,10 +2213,15 @@ function ProductForm({
       setShowMediaLibraryPicker(false);
       return;
     }
-    const nextImages = [
+    const nextImages = withStableProductImageIds(form.id || form.slug, [
       ...form.images,
-      { src: item.url, alt: item.alt || item.title || `${form.name || "Product"} image` },
-    ];
+      {
+        src: item.url,
+        alt: item.alt || item.title || `${form.name || "Product"} image`,
+        conditionLane: imageAssignmentLane,
+        variantIds: variantIds.length > 0 ? variantIds : undefined,
+      },
+    ]);
     update("images", nextImages);
     setShowMediaLibraryPicker(false);
   };
@@ -1948,16 +2232,18 @@ function ProductForm({
     setForm({ ...form, [key]: value });
   };
 
-  const updateImage = (index: number, field: keyof ProductImage, value: string) =>
+  const updateImage = (imageId: string, field: keyof ProductImage, value: string) =>
     update(
       "images",
-      form.images.map((image, itemIndex) =>
-        itemIndex === index ? { ...image, [field]: value } : image
+      form.images.map((image) =>
+        image.id === imageId ? { ...image, [field]: value } : image
       )
     );
 
-  const removeImage = (index: number) => {
-    const images = form.images.filter((_, itemIndex) => itemIndex !== index);
+  const removeImage = (imageId: string) => {
+    const index = form.images.findIndex((image) => image.id === imageId);
+    if (index < 0) return;
+    const images = form.images.filter((image) => image.id !== imageId);
     const primaryImageIndex =
       index < form.primaryImageIndex
         ? form.primaryImageIndex - 1
@@ -1967,9 +2253,13 @@ function ProductForm({
     setForm({ ...form, images, primaryImageIndex });
   };
 
-  const moveImage = (index: number, direction: -1 | 1) => {
-    const nextIndex = index + direction;
-    if (nextIndex < 0 || nextIndex >= form.images.length) return;
+  const moveImage = (imageId: string, direction: -1 | 1) => {
+    const index = form.images.findIndex((image) => image.id === imageId);
+    if (index < 0 || imageLaneOf(form.images[index]) !== imageAssignmentLane) return;
+    const laneIndices = form.images.flatMap((image, itemIndex) => imageLaneOf(image) === imageAssignmentLane ? [itemIndex] : []);
+    const laneIndex = laneIndices.indexOf(index);
+    const nextIndex = laneIndices[laneIndex + direction];
+    if (nextIndex === undefined) return;
     const next = [...form.images];
     [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
     const primaryImageIndex =
@@ -1999,6 +2289,11 @@ function ProductForm({
         return;
       }
     }
+    const variantIds = getImageAssignmentVariantIds();
+    if (variantIds.length === 0) {
+      setActionError(`Add a recorded ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before uploading images.`);
+      return;
+    }
     setUploading(true);
     setUploadProgress(0);
     setActionError("");
@@ -2007,7 +2302,9 @@ function ProductForm({
       let latestMatchSummary = "";
       for (const file of fileArray) {
         if (nextImages.some((image) => image.alt === file.name.replace(/\.[^.]+$/, ""))) continue;
-        const image = await uploadProductImage(file, form.id, setUploadProgress);
+        const image = imageAssignmentLane === "uk-used"
+          ? await uploadUkUsedProductImage(file, form.slug || form.id, setUploadProgress)
+          : await uploadProductImage(file, form.id || form.slug, setUploadProgress);
         let matchedPresentation = image.imagePresentation;
         try {
           const autoMatch = await autoMatchUploadedImageInBrowser({
@@ -2025,9 +2322,11 @@ function ProductForm({
           ...image,
           alt: `${form.name || "Product"} image`,
           imagePresentation: matchedPresentation,
+          conditionLane: imageAssignmentLane,
+          variantIds: variantIds.length > 0 ? variantIds : undefined,
         });
       }
-      update("images", nextImages);
+      update("images", withStableProductImageIds(form.id || form.slug, nextImages));
       if (latestMatchSummary) {
         setMessage(`Uploaded image(s). Auto Background Match: ${latestMatchSummary}`);
       }
@@ -2120,6 +2419,35 @@ function ProductForm({
         </div>
       </div>
 
+      {!existingProduct && form.inventoryLane === "brand-new" && !form.name.trim() && (
+        <section data-testid="admin-apple-model-template-picker" className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-2">
+          <label className="block text-xs font-bold text-slate-800" htmlFor="apple-model-template">
+            Verified Apple model starter
+          </label>
+          <select
+            id="apple-model-template"
+            aria-label="Verified Apple model starter"
+            value={selectedAppleModelTemplate}
+            onChange={(event) => {
+              const template = APPLE_MODEL_TEMPLATES.find((item) => item.id === event.target.value);
+              setSelectedAppleModelTemplate(event.target.value);
+              if (template) applyAppleModelTemplate(template);
+            }}
+            className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+          >
+            <option value="">Choose an officially listed Apple model…</option>
+            {appleModelTemplateStatuses.map(({ template, existing }) => (
+              <option key={template.id} value={template.id} disabled={Boolean(existing)}>
+                {template.name}{existing ? " — already in catalogue" : " — creates unavailable draft"}
+              </option>
+            ))}
+          </select>
+          <p className="text-[11px] text-slate-600">
+            Existing records are disabled to prevent duplicates. New model starters contain no guessed configuration, price, stock or images and remain unpublished until you add verified details.
+          </p>
+        </section>
+      )}
+
       {/* Independent Brand New vs UK Used Condition & Grading Card */}
       <div
         data-testid="admin-condition-grading-card"
@@ -2149,16 +2477,7 @@ function ProductForm({
           <button
             type="button"
             data-testid="admin-form-lane-brand-new"
-            onClick={() =>
-              setForm({
-                ...form,
-                inventoryLane: "brand-new",
-                condition: form.condition === "UK Used" || form.condition === "Very Good" || form.condition === "Excellent"
-                  ? "Brand New"
-                  : form.condition,
-                warranty: form.warranty || "1-Year Apple Limited Warranty",
-              })
-            }
+            onClick={() => changeLane("brand-new")}
             className={`p-3 rounded-xl border text-left transition ${
               form.inventoryLane === "brand-new"
                 ? "border-emerald-600 bg-white ring-2 ring-emerald-500/20"
@@ -2174,15 +2493,7 @@ function ProductForm({
           <button
             type="button"
             data-testid="admin-form-lane-uk-used"
-            onClick={() =>
-              setForm({
-                ...form,
-                inventoryLane: "uk-used",
-                condition: form.condition === "Brand New" || form.condition === "To Confirm" ? "UK Used" : form.condition,
-                batteryHealth: form.batteryHealth || "90%+ Verified in Accra",
-                warranty: form.warranty || "3-Month Buy & Sell GH Inspection Warranty",
-              })
-            }
+            onClick={() => changeLane("uk-used")}
             className={`p-3 rounded-xl border text-left transition ${
               form.inventoryLane === "uk-used"
                 ? "border-amber-600 bg-white ring-2 ring-amber-500/20"
@@ -2204,14 +2515,7 @@ function ProductForm({
             <select
               data-testid="admin-form-condition-select"
               value={form.condition}
-              onChange={(e) => {
-                const nextCond = e.target.value as Product["condition"];
-                const nextLane: InventoryConditionLane =
-                  nextCond === "UK Used" || nextCond === "Very Good" || nextCond === "Excellent"
-                    ? "uk-used"
-                    : form.inventoryLane;
-                setForm({ ...form, condition: nextCond, inventoryLane: nextLane });
-              }}
+              onChange={(e) => changeCondition(e.target.value as Product["condition"])}
               className="w-full p-2 rounded-lg border border-slate-200 bg-white"
             >
               {productConditions.map((c) => (
@@ -2505,7 +2809,7 @@ function ProductForm({
             <label className="block font-bold text-slate-700 mb-1">Physical Condition *</label>
             <select
               value={form.condition}
-              onChange={(e) => update("condition", e.target.value as Product["condition"])}
+              onChange={(e) => changeCondition(e.target.value as Product["condition"])}
               className="w-full p-2.5 rounded-lg border border-slate-200 bg-white"
             >
               {productConditions.map((c) => (
@@ -2610,23 +2914,38 @@ function ProductForm({
                 ))}
               </div>
               <div className="mt-3 space-y-2">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <select aria-label="Condition for new variant" value={newVariantCondition} onChange={(event) => setNewVariantCondition(event.target.value as ProductCondition)} className="rounded border border-slate-200 bg-white p-2 text-xs">
+                    {productConditions.map((condition) => <option key={condition} value={condition}>{condition}</option>)}
+                  </select>
                   <select aria-label="Storage for new variant" value={newVariantStorage} onChange={(event) => setNewVariantStorage(event.target.value)} className="rounded border border-slate-200 bg-white p-2 text-xs">
                     <option value="">Storage (optional)</option>
                     {textToList(form.storage).map((storage) => <option key={storage} value={storage}>{storage}</option>)}
                   </select>
-                  <input aria-label="New variant price in Ghana cedis" type="number" min="0.01" step="0.01" value={newVariantPrice} onChange={(event) => setNewVariantPrice(event.target.value)} placeholder="Price (GH₵)" className="rounded border border-slate-200 bg-white p-2 text-xs" />
+                  <input aria-label="New variant price in Ghana cedis" type="number" min="0" step="0.01" value={newVariantPrice} onChange={(event) => setNewVariantPrice(event.target.value)} placeholder="Price (GH₵)" className="rounded border border-slate-200 bg-white p-2 text-xs" />
+                  <input aria-label="New variant previous price in Ghana cedis" type="number" min="0" step="0.01" value={newVariantPreviousPrice} onChange={(event) => setNewVariantPreviousPrice(event.target.value)} placeholder="Previous price" className="rounded border border-slate-200 bg-white p-2 text-xs" />
                   <input aria-label="New variant stock quantity" type="number" min="0" step="1" value={newVariantQuantity} onChange={(event) => setNewVariantQuantity(event.target.value)} placeholder="Stock quantity" className="rounded border border-slate-200 bg-white p-2 text-xs" />
                   <button type="button" disabled={addingVariant} onClick={() => void addStorageVariant()} className="admin-btn admin-btn-secondary admin-btn-sm">{addingVariant ? "Saving..." : "Add variant"}</button>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                  <input aria-label="New variant chip" value={newVariantChip} onChange={(e) => setNewVariantChip(e.target.value)} placeholder="Chip (e.g. M4)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
-                  <input aria-label="New variant memory" value={newVariantMemory} onChange={(e) => setNewVariantMemory(e.target.value)} placeholder="RAM (e.g. 16GB)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
-                  <input aria-label="New variant screen or case size" value={newVariantScreenSize} onChange={(e) => setNewVariantScreenSize(e.target.value)} placeholder="Size (13-inch / 46mm)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
-                  <input aria-label="New variant connectivity" value={newVariantConnectivity} onChange={(e) => setNewVariantConnectivity(e.target.value)} placeholder="Wi-Fi / GPS+Cell" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
-                  <input aria-label="New variant finish" value={newVariantFinish} onChange={(e) => setNewVariantFinish(e.target.value)} placeholder="Finish / Colour" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant chip" value={newVariantChip} onChange={(e) => setNewVariantChip(e.target.value)} placeholder="Chip" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant memory" value={newVariantMemory} onChange={(e) => setNewVariantMemory(e.target.value)} placeholder="Memory (RAM)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant screen or case size" value={newVariantScreenSize} onChange={(e) => setNewVariantScreenSize(e.target.value)} placeholder="Screen / case size" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant connectivity" value={newVariantConnectivity} onChange={(e) => setNewVariantConnectivity(e.target.value)} placeholder="Connectivity" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant finish" value={newVariantFinish} onChange={(e) => setNewVariantFinish(e.target.value)} placeholder="Finish / colour" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
                   <input aria-label="New variant SKU" value={newVariantSku} onChange={(e) => setNewVariantSku(e.target.value)} placeholder="SKU (optional)" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant Apple model identifier" value={newVariantAppleModelIdentifier} onChange={(e) => setNewVariantAppleModelIdentifier(e.target.value)} placeholder="Verified model number" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <input aria-label="New variant region of sale" value={newVariantRegionOfSale} onChange={(e) => setNewVariantRegionOfSale(e.target.value)} placeholder="Verified region" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
+                  <select aria-label="New variant SIM configuration" value={newVariantSimConfiguration} onChange={(e) => setNewVariantSimConfiguration(e.target.value)} className="rounded border border-slate-200 bg-white p-1.5 text-[11px]">
+                    <option value="">SIM configuration (not recorded)</option>
+                    <option value="nano-sim-esim">Nano-SIM + eSIM</option>
+                    <option value="dual-physical-sim">Dual physical SIM</option>
+                    <option value="esim-only">eSIM only</option>
+                    <option value="other-verified">Other verified hardware</option>
+                  </select>
+                  {newVariantSimConfiguration === "other-verified" && <input aria-label="New variant verified SIM hardware" value={newVariantOtherSimConfiguration} onChange={(e) => setNewVariantOtherSimConfiguration(e.target.value)} placeholder="Verified SIM description" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />}
                 </div>
+                <p className="text-[11px] text-slate-600">SIM, model and region details are optional until verified. A variant with an unconfirmed price or zero stock is saved unavailable.</p>
               </div>
               {variantError && <p role="alert" className="mt-2 text-xs text-red-700">{variantError}</p>}
             </div>
@@ -3049,7 +3368,44 @@ function ProductForm({
       <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-slate-900 text-sm">4. Product Media &amp; Photos</h3>
-          <span className="text-xs text-slate-500">{form.images.length} custom images loaded</span>
+          <span className="text-xs text-slate-500">{laneImageEntries.length} {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} image assignments</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          <label className="text-xs font-semibold text-slate-700 space-y-1">
+            <span>Image condition</span>
+            <select
+              data-testid="product-image-condition-lane"
+              value={imageAssignmentLane}
+              onChange={(event) => {
+                setImageAssignmentLane(event.target.value as InventoryConditionLane);
+                setImageAssignmentVariantId("all");
+              }}
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+            >
+              {imageAssignmentLanes.includes("brand-new") && <option value="brand-new">Brand New</option>}
+              {imageAssignmentLanes.includes("uk-used") && <option value="uk-used">UK Used</option>}
+              {imageAssignmentLanes.length === 0 && <option value={form.inventoryLane}>{form.inventoryLane === "uk-used" ? "UK Used" : "Brand New"}</option>}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-slate-700 space-y-1">
+            <span>Assign to recorded variant</span>
+            <select
+              data-testid="product-image-variant-assignment"
+              value={imageAssignmentVariantId}
+              onChange={(event) => setImageAssignmentVariantId(event.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+              disabled={imageAssignmentVariants.length === 0}
+            >
+              <option value="all">All {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variants</option>
+              {imageAssignmentVariants.map((variant) => (
+                <option key={variant.id} value={variant.id}>{variant.title} · {variant.condition}</option>
+              ))}
+            </select>
+            {imageAssignmentVariants.length === 0 && (
+              <span className="block text-rose-700">Add a recorded {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before assigning {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} images.</span>
+            )}
+          </label>
         </div>
 
         {onOpenBuyGallery && (
@@ -3075,30 +3431,40 @@ function ProductForm({
         )}
 
         {/* If no custom images exist, show the active storefront baseline presentation */}
-        {form.images.length === 0 ? (
+        {laneImageEntries.length === 0 ? (
           <div className="p-4 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row items-center gap-4">
             <div className="w-24 h-24 rounded-lg bg-white border border-slate-100 flex items-center justify-center p-2 shrink-0">
-              <img
-                src={resolveAdminProductImage(formToProduct(form, products))?.src}
-                alt={form.name}
-                className="max-h-full max-w-full object-contain"
-              />
+              {imageAssignmentLane === "brand-new" && resolveAdminProductImage(formToProduct(form, products))?.src ? (
+                <img
+                  src={resolveAdminProductImage(formToProduct(form, products))?.src}
+                  alt={form.name}
+                  className="max-h-full max-w-full object-contain"
+                />
+              ) : (
+                <span className="px-2 text-center text-[10px] text-slate-400">No UK Used photo assigned</span>
+              )}
             </div>
             <div className="space-y-1 text-xs">
               <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-900">Active Storefront Baseline</span>
-                <span className="text-[0.65rem] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-                  Clean Pure White (#FFFFFF)
+                <span className="font-bold text-slate-900">
+                  {imageAssignmentLane === "uk-used" ? "UK Used gallery is empty" : "Active Storefront Baseline"}
                 </span>
+                {imageAssignmentLane === "brand-new" && (
+                  <span className="text-[0.65rem] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                    Clean Pure White (#FFFFFF)
+                  </span>
+                )}
               </div>
               <p className="text-slate-500">
-                Customers currently see this verified high-resolution presentation render on buyandsellgh.com. Uploading custom photos below will take precedence over this baseline.
+                {imageAssignmentLane === "uk-used"
+                  ? "UK Used browsing and purchasing continue without photos. Upload a real image and assign it to a recorded UK Used variant when available."
+                  : "Customers currently see this verified high-resolution presentation render on buyandsellgh.com. Uploading custom photos below will take precedence over this baseline."}
               </p>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {form.images.map((img, idx) => {
+            {laneImageEntries.map(({ img, index: idx }) => {
               const previewFrameStyle = resolveImageFrameStyle(img.imagePresentation, { isMobile: false });
               const previewImgStyle = resolveImagePresentationStyle(img.imagePresentation, {
                 isMobile: false,
@@ -3108,7 +3474,7 @@ function ProductForm({
               const resolvedSrc = resolveEffectiveImageUrl(img.src, img.imagePresentation);
               return (
                 <div
-                  key={idx}
+                  key={img.id || `${form.id}-image-${idx}`}
                   className={`p-3 rounded-xl bg-white border relative space-y-2.5 ${
                     form.primaryImageIndex === idx ? "border-[#d4af37] ring-2 ring-[#d4af37]/20" : "border-slate-200"
                   }`}
@@ -3127,7 +3493,9 @@ function ProductForm({
                   <div className="flex items-center justify-between text-[0.7rem]">
                     <button
                       type="button"
-                      onClick={() => update("primaryImageIndex", idx)}
+                      onClick={() => imageAssignmentLane === "brand-new" && update("primaryImageIndex", idx)}
+                      disabled={imageAssignmentLane === "uk-used"}
+                      title={imageAssignmentLane === "uk-used" ? "UK Used gallery primary is managed in the condition-specific Buy Gallery." : undefined}
                       className={`font-semibold ${
                         form.primaryImageIndex === idx ? "text-[#d4af37]" : "text-slate-400 hover:text-slate-700"
                       }`}
@@ -3138,7 +3506,7 @@ function ProductForm({
                       {idx > 0 && (
                         <button
                           type="button"
-                          onClick={() => moveImage(idx, -1)}
+                          onClick={() => moveImage(img.id!, -1)}
                           className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
                           title="Move Left"
                         >
@@ -3148,7 +3516,7 @@ function ProductForm({
                       {idx < form.images.length - 1 && (
                         <button
                           type="button"
-                          onClick={() => moveImage(idx, 1)}
+                          onClick={() => moveImage(img.id!, 1)}
                           className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
                           title="Move Right"
                         >
@@ -3157,7 +3525,7 @@ function ProductForm({
                       )}
                       <button
                         type="button"
-                        onClick={() => removeImage(idx)}
+                        onClick={() => removeImage(img.id!)}
                         className="text-rose-500 hover:text-rose-700 font-semibold ml-1"
                       >
                         Remove
@@ -3165,7 +3533,7 @@ function ProductForm({
                     </div>
                   </div>
                   <AdminImagePresentationControls
-                    slotId={`product-mgr-${form.id || form.slug || "new"}-img-${idx}`}
+                    slotId={`product-mgr-${form.id || form.slug || "new"}-img-${img.id || idx}`}
                     imageUrl={img.src}
                     value={img.imagePresentation}
                     preset="product"
@@ -3173,14 +3541,17 @@ function ProductForm({
                     sectionBackground="#fbfbfd"
                     label="Image Scale, Framing & Background"
                     onUploadProcessedImage={async (file) => {
-                      const uploaded = await uploadProductImage(file, form.id || form.slug || "product");
+                      const itemLane = img.conditionLane ?? "brand-new";
+                      const uploaded = itemLane === "uk-used"
+                        ? await uploadUkUsedProductImage(file, form.slug || form.id || "product")
+                        : await uploadProductImage(file, form.id || form.slug || "product");
                       return uploaded.src;
                     }}
                     onChange={(nextPres) => {
                       update(
                         "images",
-                        form.images.map((item, i) =>
-                          i === idx ? { ...item, imagePresentation: nextPres } : item
+                        form.images.map((item) =>
+                          item.id === img.id ? { ...item, imagePresentation: nextPres } : item
                         )
                       );
                     }}
@@ -3195,12 +3566,18 @@ function ProductForm({
         <div className="pt-2 flex flex-wrap items-center gap-2">
           <label className="admin-btn admin-btn-secondary text-xs cursor-pointer inline-flex items-center gap-2">
             <ImagePlus size={15} />
-            <span>{uploading ? `Uploading (${uploadProgress}%)...` : "Upload Photos to Supabase"}</span>
+            <span>
+              {uploading
+                ? `Uploading (${uploadProgress}%)...`
+                : imageAssignmentLane === "uk-used"
+                  ? "Upload UK Used Product Photos"
+                  : "Upload Brand New Product Photos"}
+            </span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp,image/avif"
               multiple
-              disabled={backendStatus !== "supabase" || uploading}
+              disabled={backendStatus !== "supabase" || uploading || imageAssignmentVariants.length === 0}
               onChange={(e) => void handleFileUpload(e.target.files)}
               className="hidden"
             />
@@ -3208,6 +3585,7 @@ function ProductForm({
           <button
             type="button"
             onClick={() => setShowMediaLibraryPicker(true)}
+            disabled={imageAssignmentVariants.length === 0}
             className="admin-btn admin-btn-secondary text-xs inline-flex items-center gap-2"
           >
             <ImageIcon size={15} />
@@ -3321,12 +3699,19 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
   const [quantity, setQuantity] = useState(String(variant.stockQuantity));
   const [stockStatus, setStockStatus] = useState(variant.stockStatus);
   const [available, setAvailable] = useState(variant.available);
+  const [condition, setCondition] = useState<ProductCondition>(variant.condition);
+  const [storage, setStorage] = useState(variant.storage ?? "");
   const [sku, setSku] = useState(variant.sku ?? "");
   const [chip, setChip] = useState(variant.chip ?? "");
   const [memory, setMemory] = useState(variant.memory ?? "");
   const [screenSize, setScreenSize] = useState(variant.screenSize ?? "");
   const [connectivity, setConnectivity] = useState(variant.connectivity ?? "");
   const [finish, setFinish] = useState(variant.finish ?? "");
+  const [appleModelIdentifier, setAppleModelIdentifier] = useState(variant.appleModelIdentifier ?? "");
+  const [regionOfSale, setRegionOfSale] = useState(variant.regionOfSale ?? "");
+  const initialSimMetadata = normalizeVariantSimMetadata(variant.simConfiguration, variant.simConfigurationDescription);
+  const [simConfiguration, setSimConfiguration] = useState(initialSimMetadata.simConfiguration ?? "");
+  const [otherSimConfiguration, setOtherSimConfiguration] = useState(initialSimMetadata.simConfigurationDescription ?? "");
   const [showSpecs, setShowSpecs] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -3338,12 +3723,19 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
     setQuantity(String(variant.stockQuantity));
     setStockStatus(variant.stockStatus);
     setAvailable(variant.available);
+    setCondition(variant.condition);
+    setStorage(variant.storage ?? "");
     setSku(variant.sku ?? "");
     setChip(variant.chip ?? "");
     setMemory(variant.memory ?? "");
     setScreenSize(variant.screenSize ?? "");
     setConnectivity(variant.connectivity ?? "");
     setFinish(variant.finish ?? "");
+    setAppleModelIdentifier(variant.appleModelIdentifier ?? "");
+    setRegionOfSale(variant.regionOfSale ?? "");
+    const simMetadata = normalizeVariantSimMetadata(variant.simConfiguration, variant.simConfigurationDescription);
+    setSimConfiguration(simMetadata.simConfiguration ?? "");
+    setOtherSimConfiguration(simMetadata.simConfigurationDescription ?? "");
   }, [variant]);
 
   const save = async () => {
@@ -3354,42 +3746,70 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
     const nextPrice = Number(price);
     const nextPrevious = previousPrice.trim() === "" ? null : Number(previousPrice);
     const nextQuantity = Number(quantity);
+    const nextRegionOfSale = regionOfSale.trim().toUpperCase();
+    const nextSimConfiguration = simConfiguration.trim();
+    const nextSimConfigurationDescription = nextSimConfiguration === "other-verified"
+      ? otherSimConfiguration.trim()
+      : "";
     if (!Number.isFinite(nextPrice) || nextPrice < 0 ||
         (nextPrevious !== null && (!Number.isFinite(nextPrevious) || nextPrevious < 0)) ||
         !Number.isInteger(nextQuantity) || nextQuantity < 0) {
       setMessage("Enter valid non-negative prices and a whole-number quantity.");
       return;
     }
+    const metadataError = validateVariantHardwareMetadata({
+      regionOfSale: nextRegionOfSale,
+      simConfiguration: nextSimConfiguration,
+      simConfigurationDescription: nextSimConfigurationDescription || undefined,
+    });
+    if (metadataError) {
+      setMessage(metadataError);
+      return;
+    }
     const specsChanged =
+      (storage.trim() || "") !== (variant.storage || "") ||
       (sku.trim() || "") !== (variant.sku || "") ||
       (chip.trim() || "") !== (variant.chip || "") ||
       (memory.trim() || "") !== (variant.memory || "") ||
       (screenSize.trim() || "") !== (variant.screenSize || "") ||
       (connectivity.trim() || "") !== (variant.connectivity || "") ||
-      (finish.trim() || "") !== (variant.finish || "");
+      (finish.trim() || "") !== (variant.finish || "") ||
+      (appleModelIdentifier.trim() || "") !== (variant.appleModelIdentifier || "") ||
+      (nextRegionOfSale || "") !== (variant.regionOfSale || "") ||
+      (nextSimConfiguration || "") !== (variant.simConfiguration || "") ||
+      (nextSimConfigurationDescription || "") !== (variant.simConfigurationDescription || "");
+    const conditionChanged = condition !== variant.condition;
 
+    const nextStockStatus = nextPrice > 0 && nextQuantity > 0 ? stockStatus : "Out of Stock";
+    const nextAvailable = available && nextPrice > 0 && nextQuantity > 0 && nextStockStatus !== "Sold" && nextStockStatus !== "Out of Stock";
     const fields = {
       price: nextPrice,
       previousPrice: nextPrevious,
       isSale: nextPrevious !== null && nextPrevious > nextPrice,
-      stockStatus,
+      stockStatus: nextStockStatus,
       stockQuantity: nextQuantity,
-      available,
+      available: nextAvailable,
     };
     setSaving(true);
     setMessage("");
     try {
-      if (specsChanged) {
+      if (specsChanged || conditionChanged) {
         await upsertProductVariants([
           {
             ...variant,
             ...fields,
+            condition,
+            storage: storage.trim() || undefined,
             sku: sku.trim() || undefined,
             chip: chip.trim() || undefined,
             memory: memory.trim() || undefined,
             screenSize: screenSize.trim() || undefined,
             connectivity: connectivity.trim() || undefined,
             finish: finish.trim() || undefined,
+            appleModelIdentifier: appleModelIdentifier.trim() || undefined,
+            regionOfSale: nextRegionOfSale || undefined,
+            simConfiguration: nextSimConfiguration ? nextSimConfiguration as NonNullable<ProductVariant["simConfiguration"]> : undefined,
+            simConfigurationDescription: nextSimConfigurationDescription || undefined,
           },
         ]);
         await refreshProducts();
@@ -3429,6 +3849,7 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="font-semibold text-slate-800">
           {variant.title}
+          <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">{variant.condition}</span>
           {variant.sku ? <span className="ml-2 text-[10px] font-normal text-slate-400">SKU: {variant.sku}</span> : null}
         </div>
         <div className="flex items-center gap-2">
@@ -3474,6 +3895,14 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
       </div>
       {showSpecs && (
         <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <label className="font-medium text-slate-600">Condition
+            <select aria-label={`${variant.title} condition`} value={condition} onChange={(event) => setCondition(event.target.value as ProductCondition)} className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]">
+              {productConditions.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label className="font-medium text-slate-600">Storage
+            <input aria-label={`${variant.title} storage`} value={storage} onChange={(e) => setStorage(e.target.value)} placeholder="Verified capacity" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
           <label className="font-medium text-slate-600">SKU
             <input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="SKU" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
           </label>
@@ -3492,6 +3921,24 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
           <label className="font-medium text-slate-600">Finish / Colour
             <input value={finish} onChange={(e) => setFinish(e.target.value)} placeholder="e.g. Space Black" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
           </label>
+          <label className="font-medium text-slate-600">Apple Model Identifier
+            <input value={appleModelIdentifier} onChange={(e) => setAppleModelIdentifier(e.target.value)} placeholder="Recorded model number" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+          <label className="font-medium text-slate-600">Region of Sale
+            <input value={regionOfSale} onChange={(e) => setRegionOfSale(e.target.value)} placeholder="Verified region code" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+          </label>
+          <label className="font-medium text-slate-600">SIM Configuration
+            <select value={simConfiguration} onChange={(e) => setSimConfiguration(e.target.value)} className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]">
+              <option value="">Not recorded</option>
+              <option value="nano-sim-esim">Nano-SIM + eSIM</option>
+              <option value="dual-physical-sim">Dual physical SIM</option>
+              <option value="esim-only">eSIM only</option>
+              <option value="other-verified">Other verified configuration</option>
+            </select>
+            {simConfiguration === "other-verified" && (
+              <input value={otherSimConfiguration} onChange={(e) => setOtherSimConfiguration(e.target.value)} placeholder="Verified hardware description" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />
+            )}
+          </label>
         </div>
       )}
       {message && <p role="status" className="mt-2 text-slate-700">{message}</p>}
@@ -3501,6 +3948,12 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
 
 export function formToProduct(form: ProductFormState, products: Product[]): Product {
   const existing = products.find((product) => product.id === form.id);
+  const inventoryLane: InventoryConditionLane =
+    form.condition === "Brand New"
+      ? "brand-new"
+      : isUsedProductCondition(form.condition)
+        ? "uk-used"
+        : form.inventoryLane;
   const storage = textToList(form.storage);
   const colors = normalizeColorList(textToList(form.colors));
   const normalizedColorImages: Record<string, string> = {};
@@ -3516,12 +3969,13 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
     form.conditionGradingNote
   );
   const includedItems = textToList(form.includedItems);
-  const validImages = form.images.filter((image) => image.src.trim());
-  const selectedPrimaryImage = form.images[form.primaryImageIndex];
-  const primaryImageIndex = Math.max(
-    0,
-    selectedPrimaryImage ? validImages.indexOf(selectedPrimaryImage) : 0
-  );
+  const identifiedImages = withStableProductImageIds(form.id || form.slug, form.images);
+  const validImages = identifiedImages.filter((image) => image.src.trim());
+  const selectedPrimaryImage = identifiedImages[form.primaryImageIndex];
+  const selectedPrimaryIndex = selectedPrimaryImage
+    ? validImages.findIndex((image) => image.id === selectedPrimaryImage.id)
+    : 0;
+  const primaryImageIndex = Math.max(0, selectedPrimaryIndex);
 
   const generatedTokens = textToList(`${form.name},${form.model},${form.category},${form.storage},${colors.join(",")}`);
   const existingTags = (existing?.tags ?? []).filter(
@@ -3535,20 +3989,13 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
         ...(form.homeViewShopFeatured ? ["home-view-shop"] : []),
       ])
     ),
-    form.inventoryLane
+    inventoryLane
   );
   const tags = withProductPurchaseAction(combinedTags, form.purchaseAction);
   const canAssignFamily =
     form.condition === "Brand New" &&
-    form.inventoryLane === "brand-new" &&
-    ["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection) &&
-    !isIphoneUkUsedGeneration({
-      slug: form.slug,
-      name: form.name,
-      model: form.model,
-      category: form.category,
-      mainWebsiteSection: form.mainWebsiteSection,
-    });
+    inventoryLane === "brand-new" &&
+    ["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
   const familyTags = withProductFamilyMembership(tags, canAssignFamily ? form.productFamily : "");
 
   return normalizeProduct({

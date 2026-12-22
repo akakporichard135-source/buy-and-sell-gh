@@ -22,14 +22,16 @@ import {
 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
-import { isUkUsedProduct } from "../../catalog/shopClassification";
-import { uploadProductImage } from "../../catalog/supabaseProductRepository";
+import { buildProductImageLaneView, getVariantsForConditionLane, type VariantConditionLane } from "../../catalog/variantConditionLane";
+import { uploadProductImage, uploadUkUsedProductImage } from "../../catalog/supabaseProductRepository";
 import { useCms } from "../../cms/CmsContext";
 import {
   buildDefaultBuyGallery,
+  clearUkUsedGalleryAssignmentsForDraft,
   discardDraftBuyGallery,
   fetchAllPublishedBuyGalleries,
   getAllPublishedBuyGalleriesSync,
+  getConditionBuyGalleryKey,
   getDraftBuyGallerySync,
   getPublishedBuyGallerySync,
   hydrateProductBuyGallery,
@@ -135,28 +137,45 @@ export function AdminBuyPageGallery({
     settings,
   } = useCms();
   const slug = product.slug;
-  const isUkUsed = isUkUsedProduct(product);
-
-  // Local colour list synced with product.colors (normalized to full canonical finish names)
-  const [managedColors, setManagedColors] = useState<string[]>(() =>
-    normalizeColorList(product.colors)
+  const availableConditionLanes = (["brand-new", "uk-used"] as const).filter((lane) =>
+    getVariantsForConditionLane(product, lane).length > 0
   );
+  const initialLane: VariantConditionLane = product.conditionLane && availableConditionLanes.includes(product.conditionLane)
+    ? product.conditionLane
+    : availableConditionLanes.includes("brand-new") ? "brand-new" : "uk-used";
+  const [activeLane, setActiveLane] = useState<VariantConditionLane>(initialLane);
+  const laneVariants = useMemo(() => getVariantsForConditionLane(product, activeLane), [product, activeLane]);
+  const laneProduct = useMemo(() => buildProductImageLaneView(product, activeLane), [product, activeLane]);
+  // Keep the complete parent image array for persistence. The editor preview is
+  // lane-filtered, while publish must preserve assignments belonging to the other lane.
+  const lanePersistenceProduct = useMemo(() => ({ ...product, conditionLane: activeLane }), [product, activeLane]);
+  const hasMixedConditionLanes = availableConditionLanes.length > 1;
+  const isUkUsed = activeLane === "uk-used";
+  const [targetVariantId, setTargetVariantId] = useState("all");
+
+  // In mixed-condition parent records, only finishes recorded on variants in this lane are offered.
+  const getLaneFinishNames = () => {
+    const fromVariants = Array.from(new Set(laneVariants.map((variant) => variant.finish?.trim()).filter(Boolean) as string[]));
+    if (fromVariants.length > 0) return normalizeColorList(fromVariants);
+    return hasMixedConditionLanes || isUkUsed ? [] : normalizeColorList(product.colors);
+  };
+  const [managedColors, setManagedColors] = useState<string[]>(() => getLaneFinishNames());
   const [newColorInput, setNewColorInput] = useState("");
   const [renamingColor, setRenamingColor] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [savingColors, setSavingColors] = useState(false);
 
   useEffect(() => {
-    setManagedColors(normalizeColorList(product.colors));
-  }, [product.id, product.colors]);
+    setManagedColors(getLaneFinishNames());
+  }, [product.id, activeLane, product.colors, product.variants]);
 
   // Initialize draft or published or default gallery, hydrated with all verified public colour photos
   const [gallery, setGallery] = useState<ProductBuyGallery>(() => {
-    const draft = getDraftBuyGallerySync(slug);
-    if (draft) return hydrateProductBuyGallery(product, draft);
-    const published = getPublishedBuyGallerySync(slug);
-    if (published) return hydrateProductBuyGallery(product, published);
-    return hydrateProductBuyGallery(product, buildDefaultBuyGallery(product));
+    const draft = getDraftBuyGallerySync(slug, activeLane);
+    if (draft) return hydrateProductBuyGallery(laneProduct, draft);
+    const published = getPublishedBuyGallerySync(slug, undefined, activeLane);
+    if (published) return hydrateProductBuyGallery(laneProduct, published);
+    return hydrateProductBuyGallery(laneProduct, buildDefaultBuyGallery(laneProduct, undefined, activeLane));
   });
 
   const [activeFinish, setActiveFinish] = useState<string>("all");
@@ -175,6 +194,7 @@ export function AdminBuyPageGallery({
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [mediaPickerMode, setMediaPickerMode] = useState<"add" | "replace">("add");
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [showClearUkUsedReview, setShowClearUkUsedReview] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
   const [previewColor, setPreviewColor] = useState<string>("");
   const [previewIndex, setPreviewIndex] = useState(0);
@@ -182,27 +202,32 @@ export function AdminBuyPageGallery({
   // Sync when product changes
   useEffect(() => {
     let active = true;
-    const draft = getDraftBuyGallerySync(slug);
+    const draft = getDraftBuyGallerySync(slug, activeLane);
     if (draft) {
-      setGallery(hydrateProductBuyGallery(product, draft));
+      setGallery(hydrateProductBuyGallery(laneProduct, draft));
     } else {
-      setGallery(hydrateProductBuyGallery(product, getPublishedBuyGallerySync(slug) || buildDefaultBuyGallery(product)));
+      setGallery(hydrateProductBuyGallery(laneProduct, getPublishedBuyGallerySync(slug, undefined, activeLane) || buildDefaultBuyGallery(laneProduct, undefined, activeLane)));
     }
+    setManagedColors(getLaneFinishNames());
     setActiveFinish("all");
+    setTargetVariantId("all");
     void fetchAllPublishedBuyGalleries(true)
       .then((published) => {
         if (!active) return;
+        const conditionKey = getConditionBuyGalleryKey(slug, activeLane);
         setGallery((current) =>
           current.hasDraft
             ? current
-            : hydrateProductBuyGallery(product, published[slug] || buildDefaultBuyGallery(product))
+            : hydrateProductBuyGallery(laneProduct, published[conditionKey] || (
+                activeLane === "brand-new" ? published[slug] : undefined
+              ) || buildDefaultBuyGallery(laneProduct, undefined, activeLane))
         );
       })
       .catch((error: unknown) => {
         if (active) setErrorMessage(error instanceof Error ? error.message : "Could not load the published gallery.");
       });
     return () => { active = false; };
-  }, [slug, product.id]);
+  }, [slug, product.id, activeLane, laneProduct]);
 
   // Derived finish list (from managedColors so live additions/reorders appear immediately)
   const colorFinishes = useMemo(() => {
@@ -210,11 +235,15 @@ export function AdminBuyPageGallery({
   }, [managedColors]);
 
   const colorCoverage = useMemo(
-    () => auditProductColorCoverage({ ...product, colors: colorFinishes }, gallery),
-    [product, colorFinishes, gallery]
+    () => auditProductColorCoverage({ ...laneProduct, colors: colorFinishes }, gallery),
+    [laneProduct, colorFinishes, gallery]
   );
 
   const persistColorsChange = async (nextColors: string[], successNote: string) => {
+    if (hasMixedConditionLanes) {
+      setErrorMessage("This model has variants in both condition lanes. Edit each variant finish in Product Manager so the other lane is not changed.");
+      return;
+    }
     try {
       setSavingColors(true);
       setErrorMessage(null);
@@ -314,6 +343,15 @@ export function AdminBuyPageGallery({
   const activeColorVariantId =
     activeFinish !== "all" ? buildColorVariantId(slug, activeFinish) : undefined;
 
+  const getTargetVariantIds = (): string[] => {
+    let candidates = laneVariants;
+    if (activeFinish !== "all") {
+      candidates = candidates.filter((variant) => normalizeColorKey(variant.finish || "") === normalizeColorKey(activeFinish));
+    }
+    if (targetVariantId !== "all") candidates = candidates.filter((variant) => variant.id === targetVariantId);
+    return candidates.map((variant) => variant.id);
+  };
+
   // Items for active finish or universal gallery
   const displayItems = useMemo(() => {
     if (activeFinish === "all") {
@@ -322,17 +360,45 @@ export function AdminBuyPageGallery({
     return getDedicatedFinishItems(gallery, slug, activeFinish);
   }, [gallery, slug, activeFinish]);
 
+  const ukUsedAssignmentReview = useMemo(() => {
+    if (!isUkUsed) return [] as Array<{ key: string; src: string; alt: string; locations: string[] }>;
+    const entries = new Map<string, { key: string; src: string; alt: string; locations: string[] }>();
+    const add = (item: { id?: string; src: string; alt?: string }, location: string) => {
+      const sourceKey = item.src.trim().split("?")[0] || item.id || location;
+      const current = entries.get(sourceKey) ?? { key: sourceKey, src: item.src, alt: item.alt || "UK Used image assignment", locations: [] };
+      if (!current.locations.includes(location)) current.locations.push(location);
+      entries.set(sourceKey, current);
+    };
+    product.images.filter((image) => image.conditionLane === "uk-used").forEach((image) => add(image, "Explicit UK Used product image assignment"));
+    gallery.items.forEach((item) => add(item, "Universal Buy gallery"));
+    Object.entries(gallery.finishItems || {}).forEach(([finish, items]) => items.forEach((item) => add(item, `${finish} finish gallery`)));
+    Object.entries(gallery.colorVariantGalleries || {}).forEach(([variant, items]) => items.forEach((item) => add(item, `Colour variant ${variant}`)));
+    return Array.from(entries.values());
+  }, [isUkUsed, product.images, gallery]);
+
+  const stageUkUsedAssignmentClear = () => {
+    if (!isUkUsed) return;
+    try {
+      setGallery((current) => clearUkUsedGalleryAssignmentsForDraft({ ...current, conditionLane: "uk-used" }));
+      setActiveFinish("all");
+      setStatusMessage("UK Used image assignments are staged for review. Save Draft or Publish Gallery to apply the assignment changes; Storage files remain untouched.");
+      setShowClearUkUsedReview(false);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "UK Used assignments could not be staged.");
+    }
+  };
+
   // Preview modal gallery resolved with the exact same storefront engine!
   const previewResolved = useMemo(() => {
     const selectedPreviewFinish =
       previewColor || (activeFinish !== "all" ? activeFinish : colorFinishes[0] || "");
     return resolveColorGallery({
-      product,
+      product: laneProduct,
       slug,
       selectedColor: selectedPreviewFinish || undefined,
       publishedGallery: gallery,
     });
-  }, [product, slug, previewColor, activeFinish, colorFinishes, gallery]);
+  }, [laneProduct, slug, previewColor, activeFinish, colorFinishes, gallery]);
 
   // Clear messages after a delay
   useEffect(() => {
@@ -410,7 +476,7 @@ export function AdminBuyPageGallery({
     try {
       setSaving(true);
       setErrorMessage(null);
-      const saved = await saveDraftBuyGallery(slug, gallery);
+      const saved = await saveDraftBuyGallery(slug, gallery, lanePersistenceProduct);
       setGallery(saved);
       setStatusMessage("Gallery draft saved successfully. Ready to publish when you're done.");
     } catch (err: unknown) {
@@ -424,7 +490,7 @@ export function AdminBuyPageGallery({
     try {
       setPublishing(true);
       setErrorMessage(null);
-      const pub = await publishBuyGallery(slug, gallery, product, (updatedProd) => {
+      const pub = await publishBuyGallery(slug, gallery, lanePersistenceProduct, (updatedProd) => {
         if (onProductUpdated) onProductUpdated(updatedProd);
       });
       setGallery(pub);
@@ -439,9 +505,9 @@ export function AdminBuyPageGallery({
   const handleDiscardDraft = async () => {
     if (!window.confirm("Discard draft changes and revert to the live published gallery?")) return;
     try {
-      await discardDraftBuyGallery(slug);
-      const published = getPublishedBuyGallerySync(slug);
-      setGallery(hydrateProductBuyGallery(product, published || buildDefaultBuyGallery(product)));
+      await discardDraftBuyGallery(slug, activeLane);
+      const published = getPublishedBuyGallerySync(slug, undefined, activeLane);
+      setGallery(hydrateProductBuyGallery(laneProduct, published || buildDefaultBuyGallery(laneProduct, undefined, activeLane)));
       setStatusMessage("Draft reverted to published state.");
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to discard draft.");
@@ -616,7 +682,12 @@ export function AdminBuyPageGallery({
       }
     }
 
-    const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} Buy Page Stage`;
+    const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} ${isUkUsed ? "UK Used" : "Brand New"} Buy Page Stage`;
+    const assignmentVariantIds = getTargetVariantIds();
+    if (assignmentVariantIds.length === 0) {
+      setErrorMessage("Select a recorded variant in this condition lane before assigning an image. The chosen finish must match a variant finish.");
+      return;
+    }
 
     try {
       setUploading(true);
@@ -626,9 +697,10 @@ export function AdminBuyPageGallery({
 
       if (replaceTarget) {
         const file = fileList[0];
-        const uploaded = await uploadProductImage(file, slug, (progress) => {
-          setUploadProgress(progress);
-        });
+        const onProgress = (progress: number) => setUploadProgress(progress);
+        const uploaded = isUkUsed
+          ? await uploadUkUsedProductImage(file, slug, onProgress)
+          : await uploadProductImage(file, slug, onProgress);
         let matchedPresentation = replaceTarget.imagePresentation;
         try {
           const autoMatch = await autoMatchUploadedImageInBrowser({
@@ -652,6 +724,8 @@ export function AdminBuyPageGallery({
                   previousImagePresentation: it.imagePresentation,
                   src: uploaded.src,
                   imagePresentation: matchedPresentation,
+                  conditionLane: activeLane,
+                  variantIds: assignmentVariantIds,
                   uploadedAt: new Date().toISOString(),
                 }
               : it
@@ -664,10 +738,13 @@ export function AdminBuyPageGallery({
         let notablePlan: AutoBackgroundMatchPlan | null = null;
         for (let i = 0; i < fileList.length; i += 1) {
           const f = fileList[i];
-          const uploaded = await uploadProductImage(f, slug, (progress) => {
+          const onProgress = (progress: number) => {
             const overall = Math.round(((i + progress / 100) / fileList.length) * 100);
             setUploadProgress(overall);
-          });
+          };
+          const uploaded = isUkUsed
+            ? await uploadUkUsedProductImage(f, slug, onProgress)
+            : await uploadProductImage(f, slug, onProgress);
           let matchedPresentation = undefined;
           try {
             const autoMatch = await autoMatchUploadedImageInBrowser({
@@ -697,6 +774,8 @@ export function AdminBuyPageGallery({
             isMain: displayItems.length === 0 && i === 0,
             colorFinish: activeFinish !== "all" ? activeFinish : undefined,
             colorVariantId: activeColorVariantId,
+            conditionLane: activeLane,
+            variantIds: assignmentVariantIds,
             imagePresentation: matchedPresentation,
             uploadedAt: new Date().toISOString(),
           });
@@ -721,7 +800,17 @@ export function AdminBuyPageGallery({
   };
 
   const handleMediaSelect = async (item: MediaItem) => {
-    const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} Buy Page Stage`;
+    const pathIsUkUsed = (item.storagePath || "").replace(/^\/+/, "").startsWith("uk-used/");
+    if ((isUkUsed && !pathIsUkUsed) || (!isUkUsed && pathIsUkUsed)) {
+      setErrorMessage("The selected Media Library asset does not match the chosen condition lane. Use a condition-specific upload or a matching asset.");
+      return;
+    }
+    const assignmentVariantIds = getTargetVariantIds();
+    if (assignmentVariantIds.length === 0) {
+      setErrorMessage("Select a recorded variant in this condition lane before assigning an image.");
+      return;
+    }
+    const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} ${isUkUsed ? "UK Used" : "Brand New"} Buy Page Stage`;
     let matchedPresentation = undefined;
     try {
       const autoMatch = await autoMatchUploadedImageInBrowser({
@@ -748,6 +837,8 @@ export function AdminBuyPageGallery({
                 alt: item.alt || it.alt,
                 title: item.title || it.title,
                 imagePresentation: matchedPresentation ?? it.imagePresentation,
+                conditionLane: activeLane,
+                variantIds: assignmentVariantIds,
                 uploadedAt: new Date().toISOString(),
               }
             : it
@@ -769,6 +860,8 @@ export function AdminBuyPageGallery({
         isMain: displayItems.length === 0,
         colorFinish: activeFinish !== "all" ? activeFinish : undefined,
         colorVariantId: activeColorVariantId,
+        conditionLane: activeLane,
+        variantIds: assignmentVariantIds,
         imagePresentation: matchedPresentation,
         uploadedAt: new Date().toISOString(),
       };
@@ -788,6 +881,7 @@ export function AdminBuyPageGallery({
     const targetCvId = targetFinish ? buildColorVariantId(slug, targetFinish) : undefined;
     const updatedItem: BuyGalleryItem = {
       ...itemToEdit,
+      conditionLane: activeLane,
       colorFinish: targetFinish,
       colorVariantId: targetCvId,
     };
@@ -849,6 +943,12 @@ export function AdminBuyPageGallery({
     setStatusMessage("Image details updated.");
   };
 
+  const handleConditionLaneChange = (nextLane: VariantConditionLane) => {
+    if (nextLane === activeLane) return;
+    if (gallery.hasDraft && !window.confirm("This gallery has unsaved changes. Save its draft before switching, or continue and discard those unsaved changes?")) return;
+    setActiveLane(nextLane);
+  };
+
   return (
     <div className="buy-gallery-manager" data-testid="buy-page-image-gallery">
       {/* 1. Header Toolbar */}
@@ -856,6 +956,21 @@ export function AdminBuyPageGallery({
         <div className="buy-gallery-title-group">
           <div className="flex items-center gap-3">
             <h2 className="text-lg font-bold text-slate-900">Buy Page Image Gallery</h2>
+            {availableConditionLanes.length > 0 && (
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                Image condition
+                <select
+                  data-testid="admin-gallery-condition-lane"
+                  value={activeLane}
+                  onChange={(event) => handleConditionLaneChange(event.target.value as VariantConditionLane)}
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-1"
+                >
+                  {availableConditionLanes.map((lane) => (
+                    <option key={lane} value={lane}>{lane === "uk-used" ? "UK Used" : "Brand New"}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             {gallery.hasDraft ? (
               <span className="buy-gallery-status-badge is-draft">
                 <AlertCircle size={12} />
@@ -897,6 +1012,19 @@ export function AdminBuyPageGallery({
             <Eye size={14} />
             <span>Preview Gallery</span>
           </button>
+
+          {isUkUsed && (
+            <button
+              type="button"
+              data-testid="review-clear-uk-used-image-assignments"
+              onClick={() => setShowClearUkUsedReview(true)}
+              disabled={ukUsedAssignmentReview.length === 0}
+              className="admin-btn admin-btn-secondary admin-btn-sm inline-flex items-center gap-1.5"
+            >
+              <Trash2 size={13} />
+              <span>Review / clear UK Used assignments ({ukUsedAssignmentReview.length})</span>
+            </button>
+          )}
 
           {gallery.hasDraft && (
             <button
@@ -1030,12 +1158,13 @@ export function AdminBuyPageGallery({
                   void handleAddColorFinish();
                 }
               }}
-              placeholder="Add colour (e.g. Sky Blue)"
+              placeholder={hasMixedConditionLanes ? "Edit variant finish in Product Manager" : "Add colour (e.g. Sky Blue)"}
+              disabled={hasMixedConditionLanes}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 min-w-[210px] sm:w-56 focus:outline-none focus:border-amber-500"
             />
             <button
               type="button"
-              disabled={savingColors || !newColorInput.trim()}
+              disabled={savingColors || hasMixedConditionLanes || !newColorInput.trim()}
               onClick={() => void handleAddColorFinish()}
               className="admin-btn admin-btn-secondary admin-btn-sm inline-flex items-center gap-1 text-xs"
             >
@@ -1050,6 +1179,25 @@ export function AdminBuyPageGallery({
             <strong>Missing colour photos flagged:</strong> {colorCoverage.missingColors.join(", ")}. Click each colour pill below to upload real photos (never CSS filters).
           </div>
         )}
+
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+          <label htmlFor="buy-gallery-target-variant" className="font-semibold text-slate-700">Assign photos to</label>
+          <select
+            id="buy-gallery-target-variant"
+            data-testid="admin-gallery-target-variant"
+            value={targetVariantId}
+            onChange={(event) => setTargetVariantId(event.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1"
+          >
+            <option value="all">All recorded {isUkUsed ? "UK Used" : "Brand New"} variants in this finish</option>
+            {laneVariants.map((variant) => (
+              <option key={variant.id} value={variant.id}>
+                {variant.title || variant.id}{variant.storage ? ` · ${variant.storage}` : ""}{variant.finish ? ` · ${variant.finish}` : ""} · {variant.condition}
+              </option>
+            ))}
+          </select>
+          {laneVariants.length === 0 && <span className="text-rose-700">No matching condition variants; add a classified variant before assigning photos.</span>}
+        </div>
 
         <div className="buy-gallery-finish-bar">
           <button
@@ -1327,9 +1475,13 @@ export function AdminBuyPageGallery({
               <span className="text-xs font-bold text-slate-800 block">
                 {uploading
                   ? `Uploading (${uploadProgress}%)...`
+                  : isUkUsed
+                  ? activeFinish !== "all"
+                    ? `Add ${activeFinish} UK Used Photos`
+                    : "Add UK Used Product Photo"
                   : activeFinish !== "all"
-                  ? `Add ${activeFinish} Photos`
-                  : "Add Gallery Image"}
+                    ? `Add ${activeFinish} Photos`
+                    : "Add Gallery Image"}
               </span>
               <span className="text-[11px] text-slate-400 block">
                 Select 1 or multiple angles (JPG, PNG, WebP)
@@ -1343,7 +1495,7 @@ export function AdminBuyPageGallery({
                   type="file"
                   multiple
                   accept="image/jpeg,image/png,image/webp,image/avif"
-                  disabled={uploading}
+                  disabled={uploading || getTargetVariantIds().length === 0}
                   onChange={(e) => {
                     void handleFileUpload(e.target.files);
                     e.target.value = "";
@@ -1369,6 +1521,47 @@ export function AdminBuyPageGallery({
       {/* ---------------------------------------------------------------------- */}
       {/* MODAL 1: Delete Confirmation                                           */}
       {/* ---------------------------------------------------------------------- */}
+      {showClearUkUsedReview && isUkUsed && (
+        <div className="buy-gallery-modal-overlay" role="presentation" onClick={() => setShowClearUkUsedReview(false)}>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-uk-used-assignments-title"
+            data-testid="clear-uk-used-assignments-preview"
+            className="buy-gallery-modal-card max-w-3xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h3 id="clear-uk-used-assignments-title" className="text-base font-bold text-slate-900">Review UK Used image assignments</h3>
+                <p className="mt-1 text-xs text-slate-600">{ukUsedAssignmentReview.length} unique image assignment{ukUsedAssignmentReview.length === 1 ? "" : "s"} are recorded for {product.name} in the UK Used lane.</p>
+              </div>
+              <button type="button" aria-label="Close UK Used assignment review" onClick={() => setShowClearUkUsedReview(false)} className="rounded p-1 text-slate-500 hover:bg-slate-100"><X size={17} /></button>
+            </div>
+            {ukUsedAssignmentReview.length > 0 ? (
+              <div className="my-4 grid max-h-[55vh] grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2">
+                {ukUsedAssignmentReview.map((entry) => (
+                  <article key={entry.key} className="flex gap-3 rounded-lg border border-slate-200 bg-white p-2.5">
+                    <img src={entry.src} alt={entry.alt} className="h-20 w-20 shrink-0 rounded object-cover bg-slate-50" />
+                    <div className="min-w-0 text-xs">
+                      <p className="break-all font-medium text-slate-800">{entry.src.split("?")[0].split("/").pop()}</p>
+                      <ul className="mt-1 list-disc pl-4 text-slate-600">{entry.locations.map((location) => <li key={location}>{location}</li>)}</ul>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : <p className="my-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No UK Used image assignments were found for this product.</p>}
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              Confirming stages an empty UK Used gallery draft. It does not delete Storage files, change product or variant records, or touch Brand New assignments. Save Draft or Publish Gallery is still required to persist this staged assignment change.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setShowClearUkUsedReview(false)} className="admin-btn admin-btn-secondary admin-btn-sm">Cancel</button>
+              {ukUsedAssignmentReview.length > 0 && <button type="button" data-testid="confirm-stage-clear-uk-used-assignments" onClick={stageUkUsedAssignmentClear} className="admin-btn admin-btn-danger admin-btn-sm">Stage UK Used clear in draft</button>}
+            </div>
+          </section>
+        </div>
+      )}
+
       {itemToDelete && (
         <div className="buy-gallery-modal-overlay" onClick={() => setItemToDelete(null)}>
           <div

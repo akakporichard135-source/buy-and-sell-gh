@@ -1,7 +1,7 @@
 import { categories as seedCategories, products as seedProducts } from "../data/products";
 import { initialProductPricingSeed } from "../data/productPricingSeed";
 import type { Product, ProductCategory, ProductCondition, StockStatus } from "../types/product";
-import { isProductImageEligible, isValidProductImage, resolveAdminProductImage, resolveProductImage } from "../utils/productImages";
+import { isProductImageEligible, isUsedProductCondition, isValidProductImage, resolveAdminProductImage, resolveProductImage } from "../utils/productImages";
 
 export { isProductImageEligible } from "../utils/productImages";
 
@@ -41,8 +41,12 @@ export const isProductOrderable = (product: Product) => {
     product.available !== false;
 };
 
+/** UK Used inventory remains visible and purchasable with an empty photo gallery. */
+export const isProductImageOptional = (product: Product) =>
+  product.conditionLane === "uk-used" || isUsedProductCondition(product.condition);
+
 export const isProductPurchasable = (product: Product) =>
-  isProductOrderable(product) && isProductImageEligible(product);
+  isProductOrderable(product) && (isProductImageOptional(product) || isProductImageEligible(product));
 
 export const isProductUnavailable = (product: Product) => !isProductPurchasable(product);
 

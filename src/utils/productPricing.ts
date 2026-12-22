@@ -1,4 +1,5 @@
 import type { Product, ProductVariant } from "../types/product";
+import type { VariantConditionLane } from "../catalog/variantConditionLane";
 import {
   resolveProductSelection,
   type VariantRejectionReason,
@@ -12,7 +13,11 @@ export interface ConfiguredPriceOptions {
   memory?: string;
   screenSize?: string;
   connectivity?: string;
+  appleModelIdentifier?: string;
+  regionOfSale?: string;
+  simConfiguration?: string;
   condition?: string;
+  conditionLane?: VariantConditionLane;
   model?: string;
   variantId?: string;
 }

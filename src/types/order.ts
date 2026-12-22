@@ -229,6 +229,7 @@ export interface OrderRequestItem {
   storage: string;
   colour: string;
   condition: string;
+  variantId?: string;
   specifications?: Record<string, string>;
   includedItems?: string[];
   batteryHealth?: string;
@@ -324,8 +325,18 @@ export const cartItemsToOrderItems = (items: CartItem[]): OrderRequestItem[] =>
       productImage: resolvedImageSrc,
       storage: item.storage,
       colour: item.color,
-      condition: item.product.condition,
-      specifications: item.options,
+      condition: item.selectedCondition ?? item.product.condition,
+      variantId: item.variantId,
+      specifications: item.conditionLane
+        ? {
+            ...(item.options ?? {}),
+            conditionLane: item.conditionLane,
+            selectedCondition: item.selectedCondition ?? item.product.condition,
+            condition: item.selectedCondition ?? item.product.condition,
+          }
+        : item.variantId
+          ? { ...(item.options ?? {}), condition: item.selectedCondition ?? item.product.condition }
+          : item.options,
       includedItems: item.product.includedItems,
       batteryHealth: item.product.batteryHealth,
       warranty: item.product.warranty ?? item.product.warrantyInfo,
@@ -345,6 +356,10 @@ export const ORDER_SPEC_LABELS: Record<string, string> = {
   chip: "Chip",
   memory: "Memory",
   connectivity: "Connectivity",
+  appleModelIdentifier: "Apple model identifier",
+  regionOfSale: "Region of sale",
+  simConfiguration: "SIM configuration",
+  simConfigurationDescription: "Verified SIM details",
   bandStyle: "Band",
   bandColor: "Band Colour",
   bandSize: "Band Size",

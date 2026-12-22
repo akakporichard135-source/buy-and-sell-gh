@@ -14,6 +14,7 @@ import type { ImagePresentationConfig } from "./types";
 import { resolveColorGallery, type ColorGalleryImage } from "../utils/productColorGallery";
 import { buildColorVariantId, normalizeColorKey } from "../utils/variantSelection";
 import { localCatalogueImageBySlug } from "../utils/catalogueProductImages";
+import { getProductImagesForConditionLane, getUnambiguousProductConditionLane, getVariantConditionLane, type VariantConditionLane } from "../catalog/variantConditionLane";
 
 export interface BuyGalleryItem {
   id: string;
@@ -23,6 +24,7 @@ export interface BuyGalleryItem {
   colorFinish?: string;
   colorVariantId?: string;
   variantIds?: string[];
+  conditionLane?: VariantConditionLane;
   isMain?: boolean;
   position: number;
   uploadedAt?: string;
@@ -34,6 +36,7 @@ export interface BuyGalleryItem {
 export interface ProductBuyGallery {
   slug: string;
   productId?: string;
+  conditionLane?: VariantConditionLane;
   productName: string;
   updatedAt: string;
   publishedAt?: string;
@@ -42,6 +45,22 @@ export interface ProductBuyGallery {
   items: BuyGalleryItem[];
   finishItems?: Record<string, BuyGalleryItem[]>;
   colorVariantGalleries?: Record<string, BuyGalleryItem[]>;
+}
+
+/** Stage removal of UK Used assignments only. Storage objects are never touched. */
+export function clearUkUsedGalleryAssignmentsForDraft(gallery: ProductBuyGallery): ProductBuyGallery {
+  if (gallery.conditionLane !== "uk-used") {
+    throw new Error("Only a UK Used gallery can be cleared by this operation.");
+  }
+  return {
+    ...gallery,
+    conditionLane: "uk-used",
+    items: [],
+    finishItems: undefined,
+    colorVariantGalleries: undefined,
+    hasDraft: true,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 const STORAGE_KEY_PUBLISHED = "buy_galleries_published_v1";
@@ -86,10 +105,52 @@ function isPreviewEnvironment(): boolean {
 /**
  * Generate default seed gallery for any product based on verified catalogue assets
  */
-export function buildDefaultBuyGallery(product: Product, finish?: string): ProductBuyGallery {
+export function buildDefaultBuyGallery(
+  product: Product,
+  finish?: string,
+  conditionLane?: VariantConditionLane
+): ProductBuyGallery {
   const slug = product.slug;
   const name = product.name;
+  const lane = conditionLane ?? product.conditionLane;
   const defaultFinish = finish || product.defaultColor || product.colors?.[0] || "";
+
+  // UK Used starts empty unless explicit UK Used assignments already exist.
+  // Legacy product images, static Brand New imagery and logo fallbacks are never used.
+  if (lane === "uk-used") {
+    const explicitImages = getProductImagesForConditionLane(product, lane);
+    const items: BuyGalleryItem[] = explicitImages.map((image, position) => ({
+      id: image.id || `${slug}-uk-used-image-${position}`,
+      src: image.src,
+      alt: image.alt || `${name} UK Used photo ${position + 1}`,
+      title: image.colorFinish ? `${image.colorFinish} — Photo ${position + 1}` : `UK Used Photo ${position + 1}`,
+      colorFinish: image.colorFinish,
+      variantIds: image.variantIds,
+      conditionLane: lane,
+      isMain: position === 0,
+      position,
+      imagePresentation: image.imagePresentation,
+    }));
+    const finishItems: Record<string, BuyGalleryItem[]> = {};
+    for (const item of items) {
+      if (item.colorFinish) finishItems[item.colorFinish] = [...(finishItems[item.colorFinish] || []), item];
+    }
+    const colorVariantGalleries = Object.fromEntries(Object.entries(finishItems).map(([color, list]) => [
+      buildColorVariantId(slug, color), list,
+    ]));
+    return {
+      slug,
+      productId: product.id,
+      conditionLane: lane,
+      productName: name,
+      updatedAt: new Date().toISOString(),
+      isPublished: false,
+      hasDraft: false,
+      items,
+      finishItems: Object.keys(finishItems).length ? finishItems : undefined,
+      colorVariantGalleries: Object.keys(colorVariantGalleries).length ? colorVariantGalleries : undefined,
+    };
+  }
 
   // Build per-colour-variant galleries ONLY from genuine colour-matched assets (never mixing sibling colours)
   const colorVariantGalleries: Record<string, BuyGalleryItem[]> = {};
@@ -106,6 +167,8 @@ export function buildDefaultBuyGallery(product: Product, finish?: string): Produ
           title: idx === 0 ? `${c} Main View` : `${c} Angle ${idx + 1}`,
           colorFinish: c,
           colorVariantId: cvId,
+          conditionLane: lane,
+          variantIds: lane ? (product.variants || []).filter((variant) => getVariantConditionLane(variant.condition) === lane).map((variant) => variant.id) : undefined,
           isMain: idx === 0,
           position: idx,
           uploadedAt: new Date().toISOString(),
@@ -124,6 +187,9 @@ export function buildDefaultBuyGallery(product: Product, finish?: string): Produ
       src: img.src,
       alt: img.alt || `${name} view ${idx + 1}`,
       title: idx === mainIdx ? "Primary View" : `Gallery Angle ${idx + 1}`,
+      conditionLane: lane ?? img.conditionLane,
+      variantIds: lane ? (img.variantIds?.length ? img.variantIds : (product.variants || []).filter((variant) => getVariantConditionLane(variant.condition) === lane).map((variant) => variant.id)) : img.variantIds,
+      colorFinish: img.colorFinish,
       isMain: idx === mainIdx,
       position: idx,
       uploadedAt: new Date().toISOString(),
@@ -132,6 +198,7 @@ export function buildDefaultBuyGallery(product: Product, finish?: string): Produ
     return {
       slug,
       productId: product.id,
+      conditionLane: lane,
       productName: name,
       updatedAt: new Date().toISOString(),
       isPublished: true,
@@ -153,12 +220,15 @@ export function buildDefaultBuyGallery(product: Product, finish?: string): Produ
     position: idx,
     colorFinish: defaultResolved.hasDedicatedColorImages ? defaultFinish : undefined,
     colorVariantId: defaultResolved.hasDedicatedColorImages ? buildColorVariantId(slug, defaultFinish) : undefined,
+    conditionLane: lane,
+    variantIds: lane ? (product.variants || []).filter((variant) => getVariantConditionLane(variant.condition) === lane).map((variant) => variant.id) : undefined,
     uploadedAt: new Date().toISOString(),
   }));
 
   return {
     slug,
     productId: product.id,
+    conditionLane: lane,
     productName: name,
     updatedAt: new Date().toISOString(),
     isPublished: true,
@@ -250,6 +320,8 @@ export function hydrateProductBuyGallery(
         title: img.title || (idx === 0 ? `${colorName} Main View` : `${colorName} Angle ${idx + 1}`),
         colorFinish: colorName,
         colorVariantId: cvId,
+        conditionLane: base.conditionLane ?? product.conditionLane,
+        variantIds: (product.variants || []).filter((variant) => getVariantConditionLane(variant.condition) === (base.conditionLane ?? product.conditionLane)).map((variant) => variant.id),
         isMain: idx === 0,
         position: idx,
         uploadedAt: base.updatedAt || new Date().toISOString(),
@@ -269,55 +341,70 @@ export function hydrateProductBuyGallery(
   };
 }
 
+/** Stable per-condition key stored inside the existing storefront_content JSON config. */
+export function getConditionBuyGalleryKey(slug: string, lane: VariantConditionLane): string {
+  return `${slug}::condition::${lane}`;
+}
+
+function isLegacyBrandNewGallery(gallery: ProductBuyGallery | undefined): boolean {
+  return Boolean(gallery && (!gallery.conditionLane || gallery.conditionLane === "brand-new"));
+}
+
 /**
  * Synchronous read of published gallery from cache or localStorage
  */
-export function getPublishedBuyGallerySync(slug: string, fallbackCandidates?: string[]): ProductBuyGallery | null {
+export function getPublishedBuyGallerySync(
+  slug: string,
+  fallbackCandidates?: string[],
+  conditionLane?: VariantConditionLane
+): ProductBuyGallery | null {
   if (!slug) return null;
   if (!publishedCache) {
     publishedCache = isSupabaseConfigured() && !isPreviewEnvironment()
       ? {}
       : readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_PUBLISHED, {});
   }
+  if (conditionLane) {
+    const exact = publishedCache[getConditionBuyGalleryKey(slug, conditionLane)];
+    if (exact?.conditionLane === conditionLane) return exact;
+    if (conditionLane === "brand-new" && isLegacyBrandNewGallery(publishedCache[slug])) return publishedCache[slug];
+    for (const candidate of fallbackCandidates || []) {
+      const candidateExact: ProductBuyGallery | undefined = publishedCache[getConditionBuyGalleryKey(candidate, conditionLane)];
+      if (candidateExact?.conditionLane === conditionLane) return candidateExact;
+      if (conditionLane === "brand-new" && isLegacyBrandNewGallery(publishedCache[candidate])) return publishedCache[candidate];
+    }
+    return null;
+  }
   if (publishedCache[slug]) return publishedCache[slug];
-
-  const isUkUsedSlug = (s: string) => /uk-?used/i.test(s);
+  const isUkUsedSlug = (value: string) => /uk-?used/i.test(value);
   const slugIsUkUsed = isUkUsedSlug(slug);
-
-  // Check normalized slug (e.g. without "-inch-") while strictly respecting Brand New vs UK Used isolation
   const normSlug = slug.replace(/-inch-/g, "-").toLowerCase();
-  for (const [key, val] of Object.entries(publishedCache)) {
+  for (const [key, value] of Object.entries(publishedCache)) {
     if (isUkUsedSlug(key) !== slugIsUkUsed) continue;
-    if (key.replace(/-inch-/g, "-").toLowerCase() === normSlug) {
-      return val;
+    if (key.replace(/-inch-/g, "-").toLowerCase() === normSlug) return value;
+  }
+  for (const candidate of fallbackCandidates || []) {
+    if (isUkUsedSlug(candidate) !== slugIsUkUsed) continue;
+    if (publishedCache[candidate]) return publishedCache[candidate];
+    const normalized = candidate.replace(/-inch-/g, "-").toLowerCase();
+    for (const [key, value] of Object.entries(publishedCache)) {
+      if (isUkUsedSlug(key) !== slugIsUkUsed) continue;
+      if (key.replace(/-inch-/g, "-").toLowerCase() === normalized) return value;
     }
   }
-
-  // Check fallback candidates (strictly isolated so UK Used slugs never read Brand New galleries and vice versa)
-  if (fallbackCandidates && fallbackCandidates.length > 0) {
-    for (const cand of fallbackCandidates) {
-      if (isUkUsedSlug(cand) !== slugIsUkUsed) continue;
-      if (publishedCache[cand]) return publishedCache[cand];
-      const normCand = cand.replace(/-inch-/g, "-").toLowerCase();
-      for (const [key, val] of Object.entries(publishedCache)) {
-        if (isUkUsedSlug(key) !== slugIsUkUsed) continue;
-        if (key.replace(/-inch-/g, "-").toLowerCase() === normCand) {
-          return val;
-        }
-      }
-    }
-  }
-
   return null;
 }
 
 /**
  * Synchronous read of draft gallery from cache or localStorage
  */
-export function getDraftBuyGallerySync(slug: string): ProductBuyGallery | null {
+export function getDraftBuyGallerySync(slug: string, conditionLane?: VariantConditionLane): ProductBuyGallery | null {
   if (!slug) return null;
-  if (!draftCache) {
-    draftCache = readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {});
+  if (!draftCache) draftCache = readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {});
+  if (conditionLane) {
+    const exact = draftCache[getConditionBuyGalleryKey(slug, conditionLane)];
+    if (exact?.conditionLane === conditionLane) return exact;
+    return conditionLane === "brand-new" && isLegacyBrandNewGallery(draftCache[slug]) ? draftCache[slug] : null;
   }
   return draftCache[slug] || null;
 }
@@ -364,10 +451,43 @@ export async function fetchAllPublishedBuyGalleries(force = false): Promise<Reco
 /**
  * Fetch single product published gallery
  */
-export async function fetchPublishedBuyGallery(slug: string): Promise<ProductBuyGallery | null> {
+export async function fetchPublishedBuyGallery(slug: string, conditionLane?: VariantConditionLane): Promise<ProductBuyGallery | null> {
   if (!slug) return null;
   const all = await fetchAllPublishedBuyGalleries();
+  if (conditionLane) {
+    const exact = all[getConditionBuyGalleryKey(slug, conditionLane)];
+    if (exact?.conditionLane === conditionLane) return exact;
+    return conditionLane === "brand-new" && isLegacyBrandNewGallery(all[slug]) ? all[slug] : null;
+  }
   return all[slug] || null;
+}
+
+function validateConditionGallery(gallery: ProductBuyGallery, product?: Product): ProductBuyGallery {
+  const lane = gallery.conditionLane ?? product?.conditionLane;
+  if (!lane) return gallery;
+  if (!product) throw new Error("A product is required to validate condition-specific image assignments.");
+  const laneVariants = (product.variants || []).filter((variant) => getVariantConditionLane(variant.condition) === lane);
+  if (laneVariants.length === 0) throw new Error(`Cannot save ${lane === "uk-used" ? "UK Used" : "Brand New"} images without a matching recorded product variant.`);
+  const allowedIds = new Set(laneVariants.map((variant) => variant.id));
+  const normalizeItem = (item: BuyGalleryItem): BuyGalleryItem => {
+    if (item.conditionLane && item.conditionLane !== lane) throw new Error("Image condition does not match the selected gallery lane.");
+    if (lane === "uk-used" && item.conditionLane !== "uk-used") throw new Error("Unclassified legacy images cannot be assigned to UK Used. Upload or explicitly classify a UK Used image first.");
+    const variantIds = item.variantIds?.length ? item.variantIds : Array.from(allowedIds);
+    if (variantIds.length === 0 || variantIds.some((id) => !allowedIds.has(id))) {
+      throw new Error("Every image assignment must target variants in the selected condition lane.");
+    }
+    return { ...item, conditionLane: lane, variantIds };
+  };
+  const normalizeMap = (map?: Record<string, BuyGalleryItem[]>) => map
+    ? Object.fromEntries(Object.entries(map).map(([key, list]) => [key, list.map(normalizeItem)]))
+    : undefined;
+  return {
+    ...gallery,
+    conditionLane: lane,
+    items: gallery.items.map(normalizeItem),
+    finishItems: normalizeMap(gallery.finishItems),
+    colorVariantGalleries: normalizeMap(gallery.colorVariantGalleries),
+  };
 }
 
 /**
@@ -375,19 +495,22 @@ export async function fetchPublishedBuyGallery(slug: string): Promise<ProductBuy
  */
 export async function saveDraftBuyGallery(
   slug: string,
-  gallery: ProductBuyGallery
+  gallery: ProductBuyGallery,
+  catalogProduct?: Product
 ): Promise<ProductBuyGallery> {
   if (!slug) throw new Error("Product slug is required");
 
+  const validatedGallery = validateConditionGallery(gallery, catalogProduct);
   const updatedDraft: ProductBuyGallery = {
-    ...gallery,
+    ...validatedGallery,
     slug,
     updatedAt: new Date().toISOString(),
     hasDraft: true,
   };
 
+  const storageKey = updatedDraft.conditionLane ? getConditionBuyGalleryKey(slug, updatedDraft.conditionLane) : slug;
   const drafts = { ...readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {}) };
-  drafts[slug] = updatedDraft;
+  drafts[storageKey] = updatedDraft;
 
   if (supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode()) {
     const { data, error: readError } = await supabase.from("storefront_content")
@@ -398,7 +521,7 @@ export async function saveDraftBuyGallery(
       : {};
     const { error: saveError } = await supabase.from("storefront_content").upsert({
       key: "buy_galleries_drafts",
-      config: { ...remoteDrafts, [slug]: updatedDraft },
+      config: { ...remoteDrafts, [storageKey]: updatedDraft },
       updated_at: new Date().toISOString(),
     });
     if (saveError) throw new Error(`Could not save gallery draft: ${saveError.message}`);
@@ -424,6 +547,9 @@ export async function publishBuyGallery(
 ): Promise<ProductBuyGallery> {
   if (!slug) throw new Error("Product slug is required");
 
+  const galleryToPublish = validateConditionGallery(gallery, catalogProduct);
+  const conditionLane = galleryToPublish.conditionLane ?? catalogProduct?.conditionLane;
+
   const normalizeGalleryList = (list: BuyGalleryItem[]): BuyGalleryItem[] => {
     const sorted = list.map((it) => ({ ...it })).sort((a, b) => a.position - b.position);
     const mainIdx = sorted.findIndex((it) => it.isMain);
@@ -438,12 +564,12 @@ export async function publishBuyGallery(
     }));
   };
 
-  const sortedItems = normalizeGalleryList(gallery.items);
+  const sortedItems = normalizeGalleryList(galleryToPublish.items);
 
   // Normalize and PRESERVE all colour-variant galleries on publish!
   const normalizedColorGalleries: Record<string, BuyGalleryItem[]> = {};
-  if (gallery.colorVariantGalleries) {
-    for (const [cvId, list] of Object.entries(gallery.colorVariantGalleries)) {
+  if (galleryToPublish.colorVariantGalleries) {
+    for (const [cvId, list] of Object.entries(galleryToPublish.colorVariantGalleries)) {
       if (Array.isArray(list) && list.length > 0) {
         normalizedColorGalleries[cvId] = normalizeGalleryList(list).map((it) => ({
           ...it,
@@ -454,8 +580,8 @@ export async function publishBuyGallery(
   }
 
   const normalizedFinishItems: Record<string, BuyGalleryItem[]> = {};
-  if (gallery.finishItems) {
-    for (const [fName, list] of Object.entries(gallery.finishItems)) {
+  if (galleryToPublish.finishItems) {
+    for (const [fName, list] of Object.entries(galleryToPublish.finishItems)) {
       if (Array.isArray(list) && list.length > 0) {
         const cvId = buildColorVariantId(slug, fName);
         const normList = normalizeGalleryList(list).map((it) => ({
@@ -476,7 +602,7 @@ export async function publishBuyGallery(
     ? await fetchAllPublishedBuyGalleries(true)
     : readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_PUBLISHED, {});
   const published: ProductBuyGallery = {
-    ...gallery,
+    ...galleryToPublish,
     slug,
     productId: gallery.productId || catalogProduct?.id,
     items: sortedItems,
@@ -487,7 +613,8 @@ export async function publishBuyGallery(
     isPublished: true,
     hasDraft: false,
   };
-  const publishedMap = { ...currentPublished, [slug]: published };
+  const storageKey = conditionLane ? getConditionBuyGalleryKey(slug, conditionLane) : slug;
+  const publishedMap = { ...currentPublished, [storageKey]: published };
   if (remoteWrite && supabase) {
     const { error: sbError } = await supabase.from("storefront_content").upsert({
       key: "buy_galleries",
@@ -500,64 +627,99 @@ export async function publishBuyGallery(
   publishedCache = publishedMap;
   publishedLoaded = true;
   writeStorage(STORAGE_KEY_PUBLISHED, publishedMap);
-  const drafts = { ...readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {}) };
-  delete drafts[slug];
-  draftCache = drafts;
-  writeStorage(STORAGE_KEY_DRAFTS, drafts);
 
+  // 4. Synchronize the Product record only when a universal gallery provides
+  // images. Empty/finish-only galleries must not clear the product's existing
+  // general-purpose image assignments or primary selection.
+  const hasFinishAssignments = Object.values(normalizedFinishItems).some((items) => items.length > 0)
+    || Object.values(normalizedColorGalleries).some((items) => items.length > 0);
+  const shouldSyncLaneClear = conditionLane === "uk-used" && sortedItems.length === 0 && !hasFinishAssignments;
+  if (catalogProduct && (sortedItems.length > 0 || shouldSyncLaneClear)) {
+    const assignedImages: ProductImage[] = sortedItems.map((it) => ({
+      id: it.id,
+      src: it.src,
+      alt: it.alt || catalogProduct.name,
+      imagePresentation: it.imagePresentation,
+      conditionLane: conditionLane ?? it.conditionLane,
+      variantIds: it.variantIds,
+      colorFinish: it.colorFinish,
+    }));
+    const retainedImages = conditionLane
+      ? (catalogProduct.images || []).filter((image) =>
+          conditionLane === "brand-new"
+            ? image.conditionLane === "uk-used"
+            : image.conditionLane !== "uk-used"
+        )
+      : [];
+    const updatedImages = conditionLane ? [...retainedImages, ...assignedImages] : assignedImages;
+    if (updatedImages.length > 0 || conditionLane === "uk-used") {
+      const currentPrimary = catalogProduct.images?.[catalogProduct.primaryImageIndex ?? 0];
+      const primaryImageIndex = currentPrimary && updatedImages.some((image) => image.id === currentPrimary.id)
+        ? updatedImages.findIndex((image) => image.id === currentPrimary.id)
+        : 0;
+      const primarySrc = updatedImages[primaryImageIndex]?.src;
+      const updatedProduct: Product = {
+        ...catalogProduct,
+        images: updatedImages,
+        thumbnail: primarySrc,
+        primaryImageIndex,
+      };
+
+    // Try direct DB update on products table if available
+    if (supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode()) {
+      try {
+      const { error: productImageSyncError } = await supabase
+          .from("products")
+          .update({
+            images: updatedImages,
+            primary_image: primaryImageIndex,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("slug", slug);
+        if (productImageSyncError) throw productImageSyncError;
+      } catch {
+        throw new Error(
+          "The gallery was published, but the product card images could not be synchronized. Retry publishing or ask an administrator to check product permissions."
+        );
+      }
+    }
+
+      if (onProductUpdated) onProductUpdated(updatedProduct);
+    }
+  }
+
+  // A draft is cleared only after the published gallery and any product-image
+  // synchronization have succeeded. Keep the local copy if remote cleanup
+  // fails, so the administrator can retry without losing the saved work.
   if (remoteWrite && supabase) {
     const { data, error: readError } = await supabase.from("storefront_content")
       .select("config").eq("key", "buy_galleries_drafts").maybeSingle();
     if (readError) {
       console.warn("Published gallery is live, but draft cleanup could not load drafts:", readError);
-    }
-    const remoteDrafts = data?.config && typeof data.config === "object" && !Array.isArray(data.config)
-      ? { ...data.config as Record<string, ProductBuyGallery> }
-      : {};
-    delete remoteDrafts[slug];
-    const { error: draftError } = await supabase.from("storefront_content").upsert({
-      key: "buy_galleries_drafts",
-      config: remoteDrafts,
-      updated_at: new Date().toISOString(),
-    });
-    if (draftError) console.warn("Published gallery is live, but draft cleanup failed:", draftError);
-  }
-
-  // 4. Synchronize with Product record (images, thumbnail, primary_image)
-  if (catalogProduct) {
-    const updatedImages: ProductImage[] = sortedItems.map((it) => ({
-      src: it.src,
-      alt: it.alt || catalogProduct.name,
-    }));
-
-    const primarySrc = sortedItems[0]?.src || catalogProduct.thumbnail || "";
-
-    const updatedProduct: Product = {
-      ...catalogProduct,
-      images: updatedImages,
-      thumbnail: primarySrc,
-      primaryImageIndex: 0,
-    };
-
-    if (onProductUpdated) {
-      onProductUpdated(updatedProduct);
-    }
-
-    // Try direct DB update on products table if available
-    if (supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode()) {
-      try {
-        await supabase
-          .from("products")
-          .update({
-            images: updatedImages,
-            primary_image: 0,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("slug", slug);
-      } catch {
-        // Non-blocking fallback
+    } else {
+      const remoteDrafts = data?.config && typeof data.config === "object" && !Array.isArray(data.config)
+        ? { ...data.config as Record<string, ProductBuyGallery> }
+        : {};
+      delete remoteDrafts[storageKey];
+      const { error: draftError } = await supabase.from("storefront_content").upsert({
+        key: "buy_galleries_drafts",
+        config: remoteDrafts,
+        updated_at: new Date().toISOString(),
+      });
+      if (draftError) {
+        console.warn("Published gallery is live, but draft cleanup failed:", draftError);
+      } else {
+        const drafts = { ...readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {}) };
+        delete drafts[storageKey];
+        draftCache = drafts;
+        writeStorage(STORAGE_KEY_DRAFTS, drafts);
       }
     }
+  } else {
+    const drafts = { ...readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {}) };
+    delete drafts[storageKey];
+    draftCache = drafts;
+    writeStorage(STORAGE_KEY_DRAFTS, drafts);
   }
 
   // 5. Broadcast update to all open tabs and windows
@@ -570,7 +732,8 @@ export async function publishBuyGallery(
 /**
  * Discard draft and revert to published
  */
-export async function discardDraftBuyGallery(slug: string): Promise<void> {
+export async function discardDraftBuyGallery(slug: string, conditionLane?: VariantConditionLane): Promise<void> {
+  const storageKey = conditionLane ? getConditionBuyGalleryKey(slug, conditionLane) : slug;
   if (supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode()) {
     const { data, error: readError } = await supabase.from("storefront_content")
       .select("config").eq("key", "buy_galleries_drafts").maybeSingle();
@@ -578,7 +741,7 @@ export async function discardDraftBuyGallery(slug: string): Promise<void> {
     const remoteDrafts = data?.config && typeof data.config === "object" && !Array.isArray(data.config)
       ? { ...data.config as Record<string, ProductBuyGallery> }
       : {};
-    delete remoteDrafts[slug];
+    delete remoteDrafts[storageKey];
     const { error } = await supabase.from("storefront_content").upsert({
       key: "buy_galleries_drafts",
       config: remoteDrafts,
@@ -588,7 +751,7 @@ export async function discardDraftBuyGallery(slug: string): Promise<void> {
   }
 
   const drafts = { ...readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {}) };
-  delete drafts[slug];
+  delete drafts[storageKey];
   draftCache = drafts;
   writeStorage(STORAGE_KEY_DRAFTS, drafts);
 
@@ -618,6 +781,7 @@ export function useBuyGallery(
   source: ReturnType<typeof resolveColorGallery>["source"];
 } {
   const slug = product?.slug || fallbackSlug || "";
+  const conditionLane = getUnambiguousProductConditionLane(product);
   const [, setVersion] = useState(0);
 
   useEffect(() => {
@@ -655,8 +819,8 @@ export function useBuyGallery(
   }, [slug]);
 
   // Read published or build default
-  const published = getPublishedBuyGallerySync(slug, fallbackSlug ? [fallbackSlug] : undefined);
-  const defaultGallery = product ? buildDefaultBuyGallery(product, selectedFinish) : null;
+  const published = getPublishedBuyGallerySync(slug, fallbackSlug ? [fallbackSlug] : undefined, conditionLane);
+  const defaultGallery = product ? buildDefaultBuyGallery(product, selectedFinish, conditionLane) : null;
   const activeGallery = published || defaultGallery;
 
   // Use the unified Apple-style colour-variant gallery resolver (strictly colour-isolated!)

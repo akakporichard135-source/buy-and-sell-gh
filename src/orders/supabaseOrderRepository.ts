@@ -1,4 +1,5 @@
 import { getSupabaseOrThrow, supabase } from "../lib/supabase";
+import { assertOrderLineMatchesCatalog, type OrderCatalogVariant } from "./orderSelectionValidation";
 import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization";
 import { business } from "../config/business";
 import { products } from "../data/products";
@@ -35,6 +36,26 @@ import {
   localPreviewUpdateTradeIn,
 } from "./localOrderPreviewStore";
 
+interface OrderVariantQueryRow {
+  id: string;
+  product_id: string;
+  condition: string;
+  storage: string | null;
+  screen_size: string | null;
+  chip: string | null;
+  memory: string | null;
+  connectivity: string | null;
+  finish: string | null;
+  price: number;
+  stock_status: string;
+  stock_quantity: number;
+  available: boolean;
+  apple_model_identifier?: string | null;
+  region_of_sale?: string | null;
+  sim_configuration?: string | null;
+  sim_configuration_description?: string | null;
+}
+
 interface OrderRpcItem {
   product_id: string;
   product_slug: string;
@@ -43,6 +64,8 @@ interface OrderRpcItem {
   selected_storage: string;
   selected_colour: string;
   selected_condition: string;
+  variant_id?: string | null;
+  selected_configuration?: Record<string, string> | null;
   battery_health: string | null;
   warranty: string | null;
   quantity: number;
@@ -506,6 +529,8 @@ const itemFromResponse = (item: OrderRpcItem): OrderRequestItem => ({
   storage: item.selected_storage,
   colour: item.selected_colour,
   condition: item.selected_condition,
+  variantId: item.variant_id ?? undefined,
+  specifications: item.selected_configuration ?? undefined,
   batteryHealth: item.battery_health ?? undefined,
   warranty: item.warranty ?? undefined,
   quantity: item.quantity,
@@ -695,107 +720,124 @@ export const orderFromResponse = (row: OrderRpcResponse | OrderRow): StoredOrder
 
 export const isOrderDatabaseConfigured = () => Boolean(supabase);
 
-const CATALOG_SLUG_ALIASES: Record<string, string> = {
-  "apple-watch-ultra-4": "apple-watch-ultra-3",
-  "apple-watch-series-12": "apple-watch-series-11",
-  "airpods-5": "airpods-4",
-  "ipad-air": "ipad-air-11-inch-m3",
-  "macbook-air": "macbook-air-13-inch-m4",
-  "macbook-air-13-m4": "macbook-air-13-inch-m4",
-  "macbook-air-15-m4": "macbook-air-15-inch-m4",
-  "macbook-pro": "macbook-pro-14-inch-m5-pro-m5-max",
-  "macbook-pro-14-m4": "macbook-pro-14-inch-m4",
-  "macbook-pro-16-m4-pro-max": "macbook-pro-16-inch-m5-pro-m5-max",
-  "charging-and-power": "apple-magsafe-charger",
-};
-
 export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
   const client = getSupabaseOrThrow();
 
-  // Authoritative item resolution: ensure product_id matches active database product
-  const resolvedItems = await Promise.all(
-    input.items.map(async (item) => {
-      let resolvedProductId = item.productId;
-      let resolvedProductSlug = item.productSlug;
-      let resolvedVariantId = item.variantId ?? null;
+  // Free promotional gifts are evaluated authoritatively on the server from public.promotions
+  // and must never be submitted as client-supplied cart items in items_payload.
+  const billableItems = input.items.filter((item) => !item.isFreeGift);
+  if (billableItems.length === 0) {
+    throw new Error("Your cart has no purchasable products. Add a product before submitting.");
+  }
 
-      try {
-        const { data: exactProduct } = await client
-          .from("products")
-          .select("id, slug, stock_status, stock_quantity")
-          .eq("id", resolvedProductId)
-          .maybeSingle();
+  // The RPC must receive the cart's exact product and variant identities. A stale
+  // selection is an error; this client never substitutes a product by slug or storage.
+  const resolvedItems = await Promise.all(billableItems.map(async (item) => {
+    if (!item.productId || !item.productSlug) {
+      throw new Error("A product in your cart is missing its catalogue identity. Refresh the cart and try again.");
+    }
+    const { data: product, error: productError } = await client
+      .from("products")
+      .select("id,slug,available,archived,stock_status,stock_quantity,colour_options")
+      .eq("id", item.productId)
+      .eq("slug", item.productSlug)
+      .maybeSingle();
+    if (productError) throw new Error("The current product record could not be verified. Refresh the cart and try again.");
+    if (!product) throw new Error("A product in your cart is no longer publicly available.");
 
-        if (!exactProduct && item.productSlug) {
-          const candidateSlugs = [item.productSlug, CATALOG_SLUG_ALIASES[item.productSlug]].filter(Boolean) as string[];
-
-          for (const candidateSlug of candidateSlugs) {
-            const { data: slugProduct } = await client
-              .from("products")
-              .select("id, slug, stock_status, stock_quantity")
-              .eq("slug", candidateSlug)
-              .maybeSingle();
-            if (slugProduct?.id && slugProduct.stock_status !== "Out of Stock" && (slugProduct.stock_quantity ?? 0) > 0) {
-              resolvedProductId = slugProduct.id;
-              resolvedProductSlug = slugProduct.slug;
-              break;
-            }
-          }
-        }
-
-        if (resolvedVariantId) {
-          const { data: exactVariant } = await client
-            .from("product_variants")
-            .select("id, storage, available, stock_quantity")
-            .eq("id", resolvedVariantId)
-            .eq("product_id", resolvedProductId)
-            .maybeSingle();
-
-          const storageMismatch = Boolean(
-            exactVariant?.storage &&
-              item.selectedStorage &&
-              exactVariant.storage.trim().toLowerCase() !== item.selectedStorage.trim().toLowerCase()
-          );
-
-          if (!exactVariant || exactVariant.available === false || (exactVariant.stock_quantity ?? 0) <= 0 || storageMismatch) {
-            if (item.selectedStorage) {
-              const { data: storageVariant } = await client
-                .from("product_variants")
-                .select("id")
-                .eq("product_id", resolvedProductId)
-                .eq("storage", item.selectedStorage)
-                .eq("available", true)
-                .gt("stock_quantity", 0)
-                .order("position", { ascending: true })
-                .limit(1)
-                .maybeSingle();
-
-              resolvedVariantId = storageVariant?.id ?? null;
-            } else {
-              resolvedVariantId = null;
-            }
-          }
-        }
-      } catch {
-        // Non-blocking fallback
+    let variant: OrderCatalogVariant | null = null;
+    let productHasVariants = false;
+    const config = item.specifications ?? {};
+    const requiresHardwareColumns = Boolean(
+      config.simConfiguration ||
+      config.simConfigurationDescription ||
+      config.regionOfSale ||
+      config.appleModelIdentifier
+    );
+    if (item.variantId) {
+      const columns = [
+        "id", "product_id", "condition", "storage", "screen_size", "chip", "memory", "connectivity", "finish",
+        "price", "stock_status", "stock_quantity", "available",
+        ...(requiresHardwareColumns
+          ? ["apple_model_identifier", "region_of_sale", "sim_configuration", "sim_configuration_description"]
+          : []),
+      ].join(",");
+      const { data: rawVariantRow, error: variantError } = await client
+        .from("product_variants")
+        .select(columns)
+        .eq("id", item.variantId)
+        .eq("product_id", item.productId)
+        .maybeSingle();
+      if (variantError) {
+        throw new Error(requiresHardwareColumns
+          ? "This SIM or regional configuration is not available in the current catalogue schema. Contact Buy & Sell GH before submitting."
+          : "The selected product configuration could not be verified. Refresh the cart and try again.");
       }
+      const variantRow = rawVariantRow as unknown as OrderVariantQueryRow | null;
+      if (variantRow) {
+        variant = {
+          id: variantRow.id,
+          productId: variantRow.product_id,
+          condition: variantRow.condition,
+          storage: variantRow.storage,
+          screenSize: variantRow.screen_size,
+          chip: variantRow.chip,
+          memory: variantRow.memory,
+          connectivity: variantRow.connectivity,
+          finish: variantRow.finish,
+          price: Number(variantRow.price),
+          stockStatus: variantRow.stock_status,
+          stockQuantity: Number(variantRow.stock_quantity ?? 0),
+          available: variantRow.available === true,
+          appleModelIdentifier: variantRow.apple_model_identifier,
+          regionOfSale: variantRow.region_of_sale,
+          simConfiguration: variantRow.sim_configuration,
+          simConfigurationDescription: variantRow.sim_configuration_description,
+        };
+      }
+    } else {
+      const { data: visibleVariants, error: variantsError } = await client
+        .from("product_variants")
+        .select("id")
+        .eq("product_id", item.productId)
+        .limit(1);
+      if (variantsError) throw new Error("The current product configurations could not be verified.");
+      productHasVariants = Boolean(visibleVariants?.length);
+    }
 
-      return {
-        product_id: resolvedProductId,
-        product_slug: resolvedProductSlug,
-        selected_storage: item.selectedStorage,
-        selected_colour: item.selectedColour,
-        quantity: item.quantity,
-        variant_id: resolvedVariantId,
-        is_free_gift: Boolean(item.isFreeGift),
-        promotional_discount: item.promotionalDiscount || 0,
-        applied_promotion_id: item.appliedPromotionId || null,
-        qualifying_product_id: item.qualifyingProductId || null,
-      };
-    })
-  );
+    assertOrderLineMatchesCatalog(
+      item,
+      {
+        id: product.id,
+        slug: product.slug,
+        available: product.available === true,
+        archived: product.archived === true,
+        stockStatus: product.stock_status,
+        stockQuantity: Number(product.stock_quantity ?? 0),
+        colors: Array.isArray(product.colour_options)
+          ? product.colour_options.filter((c): c is string => typeof c === "string")
+          : undefined,
+      },
+      variant,
+      productHasVariants,
+    );
 
-  const specsSummary = formatOrderConfigurationSummary(input.items);
+    return {
+      product_id: item.productId,
+      product_slug: item.productSlug,
+      selected_storage: item.selectedStorage,
+      selected_colour: item.selectedColour,
+      quantity: item.quantity,
+      variant_id: item.variantId ?? null,
+      selected_configuration: item.specifications ?? {},
+      is_free_gift: false,
+      promotional_discount: item.promotionalDiscount || 0,
+      applied_promotion_id: item.appliedPromotionId || null,
+      qualifying_product_id: item.qualifyingProductId || null,
+    };
+  }));
+
+  const specsSummary = formatOrderConfigurationSummary(billableItems);
   const tradeInSummary = formatTradeInSummaryNote(input.tradeIn);
   const noteSegments = [
     (input.customer.additionalNote ?? "").trim(),

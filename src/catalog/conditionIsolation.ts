@@ -1,12 +1,33 @@
 import type { Product, ProductCondition } from "../types/product";
 import { createProductSlug } from "./productCatalog";
-import { isIphoneUkUsedGeneration, isUkUsedProduct } from "./shopClassification";
+import { isUkUsedProduct } from "./shopClassification";
 
 export type InventoryConditionLane = "brand-new" | "uk-used";
 
 export const INVENTORY_LANE_TAG_BRAND_NEW = "inventory:brand-new";
 export const INVENTORY_LANE_TAG_UK_USED = "inventory:uk-used";
 const GRADING_NOTE_PREFIX = "Condition & Grading Note:";
+
+/** Maps confirmed grades to their lane while leaving legacy To Confirm in its fallback lane. */
+export function getInventoryLaneForCondition(
+  condition: ProductCondition,
+  fallbackLane: InventoryConditionLane
+): InventoryConditionLane {
+  if (condition === "Brand New") return "brand-new";
+  if (condition === "UK Used" || condition === "Excellent" || condition === "Very Good") return "uk-used";
+  return fallbackLane;
+}
+
+/** Returns the new lane only when an edit would cross the saved record's lane boundary. */
+export function getCounterpartLaneForConditionChange(
+  product: Pick<Product, "slug" | "name" | "model" | "category" | "mainWebsiteSection" | "condition" | "tags">,
+  nextCondition: ProductCondition,
+  fallbackLane: InventoryConditionLane
+): InventoryConditionLane | null {
+  const currentLane = getProductConditionLane(product);
+  const requestedLane = getInventoryLaneForCondition(nextCondition, fallbackLane);
+  return requestedLane === currentLane ? null : requestedLane;
+}
 
 /**
  * Authoritative inventory lane classification shared across Storefront & Admin.
@@ -82,7 +103,7 @@ export function findConditionCounterpart(
   if (!baseKey || baseKey.endsWith("::")) return undefined;
 
   return allProducts.find((candidate) => {
-    if (candidate.id === product.id || candidate.archived) return false;
+    if (candidate.id === product.id) return false;
     if (getProductConditionLane(candidate) !== targetLane) return false;
     return normalizeBaseModelKey(candidate) === baseKey;
   });
@@ -109,19 +130,20 @@ export function buildIsolatedCounterpartDraft(
   const draftName = isUkTarget ? `${baseTitle} (UK Used)` : baseTitle;
   const rawSlugSeed = isUkTarget ? `${source.slug || baseTitle} uk-used` : `${baseTitle} brand-new`;
   const uniqueSlug = createProductSlug(rawSlugSeed, allProducts);
-  const uniqueId = `product-${Date.now()}-${isUkTarget ? "ukused" : "brandnew"}`;
+  const idSeed = `product-${createProductSlug(`${source.id}-${targetLane}`, [])}`;
+  const usedIds = new Set(allProducts.map((product) => product.id));
+  let uniqueId = idSeed;
+  let idSuffix = 2;
+  while (usedIds.has(uniqueId)) {
+    uniqueId = `${idSeed}-${idSuffix}`;
+    idSuffix += 1;
+  }
 
   const condition: ProductCondition = isUkTarget ? "UK Used" : "Brand New";
   const tags = withInventoryLaneTag(
     (source.tags ?? []).filter((t) => !t.startsWith("purchase-action:")),
     targetLane
   );
-
-  // Guard against creating a Brand New listing for a generation strictly classified as UK Used
-  const forcedLaneNote =
-    !isUkTarget && isIphoneUkUsedGeneration(source)
-      ? "Note: iPhone 15 and earlier generations are classified under UK Used on Buy & Sell GH."
-      : "";
 
   const baseSpecs = (source.specifications ?? source.specs ?? []).filter(
     (line) => !line.trim().toLowerCase().startsWith(GRADING_NOTE_PREFIX.toLowerCase())
@@ -139,7 +161,7 @@ export function buildIsolatedCounterpartDraft(
     oldPrice: undefined,
     priceOnRequest: false,
     stockQuantity: 0,
-    stockStatus: "In Stock",
+    stockStatus: "Out of Stock",
     available: false, // Saved as unpublished Draft until Admin sets condition-specific price, stock & photos
     archived: false,
     images: [], // Isolated gallery — Admin uploads condition-specific photos independently
@@ -154,11 +176,50 @@ export function buildIsolatedCounterpartDraft(
     warrantyInfo: isUkTarget
       ? "3-Month Buy & Sell GH Inspection Warranty"
       : "1-Year Apple Limited Warranty",
-    specifications: forcedLaneNote ? withConditionGradingNote(baseSpecs, forcedLaneNote) : baseSpecs,
-    specs: forcedLaneNote ? withConditionGradingNote(baseSpecs, forcedLaneNote) : baseSpecs,
+    specifications: baseSpecs,
+    specs: baseSpecs,
     badges: [condition],
     tags,
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Saves an independent counterpart using the existing product persistence path.
+ * If a matching counterpart is already loaded, return it instead of creating a
+ * second record. Stable draft IDs make an uncertain network retry an upsert of
+ * the same draft rather than a duplicate product.
+ */
+export async function saveIsolatedCounterpartDraft(
+  source: Product,
+  targetLane: InventoryConditionLane,
+  allProducts: Product[],
+  saveProduct: (product: Product) => Promise<Product>,
+  targetCondition?: ProductCondition
+): Promise<{ created: boolean; product: Product }> {
+  if (getProductConditionLane(source) === targetLane) {
+    throw new Error("A condition counterpart must use the opposite inventory lane.");
+  }
+  const existing = findConditionCounterpart(source, allProducts);
+  if (existing) return { created: false, product: existing };
+
+  const draft = buildIsolatedCounterpartDraft(source, targetLane, allProducts);
+  if (targetCondition && getInventoryLaneForCondition(targetCondition, targetLane) === targetLane) {
+    draft.condition = targetCondition;
+    draft.tags = withInventoryLaneTag(draft.tags, targetLane);
+  }
+  draft.available = false;
+  draft.archived = false;
+  draft.price = 0;
+  draft.previousPrice = undefined;
+  draft.oldPrice = undefined;
+  draft.stockQuantity = 0;
+  draft.images = [];
+  draft.primaryImageIndex = 0;
+  draft.thumbnail = undefined;
+  draft.colorImages = {};
+  draft.variants = [];
+
+  return { created: true, product: await saveProduct(draft) };
 }

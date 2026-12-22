@@ -35,10 +35,26 @@ export type StockStatus = "In Stock" | "Low Stock" | "Out of Stock" | "Sold";
 import type { ImagePresentationConfig } from "../cms/types";
 
 export interface ProductImage {
+  id?: string;
   src: string;
   alt: string;
   imagePresentation?: ImagePresentationConfig;
+  /** Explicit inventory lane; untagged legacy assets remain Brand New only. */
+  conditionLane?: "brand-new" | "uk-used";
+  /** Product variants this image assignment represents. */
+  variantIds?: string[];
+  /** Recorded variant finish for colour-specific image selection. */
+  colorFinish?: string;
 }
+
+/** Canonical SIM hardware configurations recorded for an individual sellable SKU. */
+export const SIM_CONFIGURATION_VALUES = [
+  "nano-sim-esim",
+  "dual-physical-sim",
+  "esim-only",
+  "other-verified",
+] as const;
+export type SimConfiguration = (typeof SIM_CONFIGURATION_VALUES)[number];
 
 export interface ProductVariant {
   id: string;
@@ -53,6 +69,14 @@ export interface ProductVariant {
   connectivity?: string;
   finish?: string;
   glass?: string;
+  /** Hardware model identifier recorded for this exact SKU (for example, an Apple A-number). */
+  appleModelIdentifier?: string;
+  /** ISO 3166-1 alpha-2 region of sale for this exact SKU. */
+  regionOfSale?: string;
+  /** Physical SIM/eSIM hardware configuration for this exact SKU. */
+  simConfiguration?: SimConfiguration;
+  /** Required explanation when simConfiguration is "other-verified". */
+  simConfigurationDescription?: string;
   price: number;
   previousPrice?: number | null;
   isSale?: boolean;
@@ -65,6 +89,8 @@ export interface ProductVariant {
 }
 
 export interface Product {
+  /** Ephemeral storefront lane view; never persisted as a product column. */
+  conditionLane?: "brand-new" | "uk-used";
   id: string;
   name: string;
   slug: string;
@@ -124,6 +150,8 @@ export interface CartItem {
   storage: string;
   color: string;
   quantity: number;
+  conditionLane?: "brand-new" | "uk-used";
+  selectedCondition?: ProductCondition;
   options?: Record<string, string>;
   variantId?: string;
   variantTitle?: string;
