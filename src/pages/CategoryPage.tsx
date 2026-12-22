@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { isProductUnavailable } from "../catalog/productCatalog";
+import { buildConditionLaneProduct } from "../catalog/variantConditionLane";
 import { ProductGrid } from "../components/ProductGrid";
 import { SEO } from "../components/SEO";
 import "../styles/catalogue-white.css";
@@ -101,13 +102,18 @@ export function CategoryPage() {
   const dynamicMacbookGenerationOptions = useMemo(() => getMacbookGenerationOptions(activeProducts), [activeProducts]);
   const copy = categoryCopy[categorySlug];
   const isConditionCollection = categorySlug === "uk-used-devices" || categorySlug === "brand-new-devices";
-  const baseCollectionProducts = useMemo(
-    () =>
-      activeProducts
-        .filter((product) => productMatchesCategorySlug(product, categorySlug))
-        .filter((product) => ["iphones", "ipads", "apple-watch", "macbooks", "airpods", "accessories"].includes(categorySlug) || !isProductUnavailable(product)),
-    [activeProducts, categorySlug]
-  );
+  const baseCollectionProducts = useMemo(() => {
+    if (categorySlug === "uk-used-devices" || categorySlug === "brand-new-devices") {
+      const targetLane = categorySlug === "uk-used-devices" ? "uk-used" : "brand-new";
+      return activeProducts.flatMap((product) => {
+        const laneProduct = buildConditionLaneProduct(product, targetLane);
+        return laneProduct && !isProductUnavailable(laneProduct) ? [laneProduct] : [];
+      });
+    }
+    return activeProducts
+      .filter((product) => productMatchesCategorySlug(product, categorySlug))
+      .filter((product) => ["iphones", "ipads", "apple-watch", "macbooks", "airpods", "accessories"].includes(categorySlug) || !isProductUnavailable(product));
+  }, [activeProducts, categorySlug]);
   const conditionCategoryOptions = useMemo(() => {
     if (!isConditionCollection) return [];
     const seen = new Set<string>();

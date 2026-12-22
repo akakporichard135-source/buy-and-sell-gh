@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
-import { getPurchasableVariantsForConditionLane } from "../catalog/variantConditionLane";
+import { getPurchasableVariantsForConditionLane, getVariantsForConditionLane } from "../catalog/variantConditionLane";
 import {
   familyMatchesProduct,
   type ProductFamilyKey,
@@ -48,8 +48,12 @@ export function ProductBuyPage({ family }: { family: ProductFamilyKey }) {
     return <IphoneDuoPricingExperience />;
   }
 
-  // Unified real-catalog Apple-style step-by-step configurator for Mac, iPad, iPhone & Apple Watch
-  if (family === "mac" || family === "ipad" || family === "iphone" || family === "watch") {
+  // Unified real-catalog Apple-style step-by-step configurator for variant-backed Mac, iPad, iPhone & Apple Watch
+  const hasClassifiedVariants = Boolean(primaryProduct && (
+    getVariantsForConditionLane(primaryProduct, "brand-new").length > 0 ||
+    getVariantsForConditionLane(primaryProduct, "uk-used").length > 0
+  ));
+  if ((family === "mac" || family === "ipad" || family === "iphone" || family === "watch") && (!primaryProduct || hasClassifiedVariants)) {
     return (
       <AppleDeviceConfigurator
         category={family}

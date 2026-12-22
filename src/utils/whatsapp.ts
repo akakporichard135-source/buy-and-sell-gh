@@ -30,23 +30,26 @@ export const intentWhatsAppUrl = (intent: WhatsAppIntent) => whatsappUrl(default
 
 export const productWhatsAppUrl = (
   product: Product,
-  storage: string,
-  color: string,
+  storage?: string,
+  color?: string,
   pageUrl?: string,
   price?: number,
   imageSrc?: string,
 ) => {
+  const cleanStorage = typeof storage === "string" ? storage.trim() : "";
+  const cleanColor = typeof color === "string" ? color.trim() : "";
+  const itemSummary = [product.name, cleanStorage, cleanColor].filter(Boolean).join(", ");
   const ownerOrPrimary = resolveProductImage(product)?.src;
   const resolvedImage =
     imageSrc ||
     (hasOwnerUploadedProductImages(product) ? ownerOrPrimary : undefined) ||
-    resolveProductColorImage(product, color) ||
+    resolveProductColorImage(product, cleanColor) ||
     ownerOrPrimary;
   const photoUrl = toAbsoluteProductImageUrl(resolvedImage);
 
   return whatsappUrl(
     [
-      `Hello Buy & Sell GH, I'm interested in the ${product.name}, ${storage}, ${color}.`,
+      `Hello Buy & Sell GH, I'm interested in the ${itemSummary}.`,
       `Condition: ${product.condition}.`,
       product.priceOnRequest || (price ?? product.price) <= 0 ? "Price: Please confirm the current price." : `Listed price: ${formatGhs(price ?? product.price)}.`,
       pageUrl ? `Product page: ${pageUrl}` : "",

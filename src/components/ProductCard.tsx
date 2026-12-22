@@ -20,7 +20,8 @@ export function ProductCard({ product, variant = "default", imageVariant = "defa
   const isOthers = isOthersProduct(product);
   const buyFamily = (["iphone", "mac", "ipad", "watch", "airpods", "accessories"] as ProductFamilyKey[])
     .find((family) => familyMatchesProduct(product, family)) ?? "accessories";
-  const buyPath = isOthers ? `/product/${product.slug}` : productBuyPath(buyFamily, product.slug);
+  const laneQuery = product.conditionLane ? `?lane=${product.conditionLane}` : "";
+  const buyPath = isOthers ? `/product/${product.slug}` : `${productBuyPath(buyFamily, product.slug)}${laneQuery}`;
   const isSoldOut = isProductUnavailable(product);
   const isPriceOnRequest = priceDisplay.isEnquiry;
   const isCompact = variant === "compact";
