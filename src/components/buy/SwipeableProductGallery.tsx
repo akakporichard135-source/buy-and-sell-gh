@@ -364,18 +364,41 @@ export function SwipeableProductGallery({
 
   if (!images || images.length === 0) {
     const emptyLabel = activeColorLabel
-      ? `${productName} (${activeColorLabel}) photos coming soon`
-      : `${productName} image coming soon`;
+      ? `No dedicated photos assigned for ${productName} in ${activeColorLabel} yet`
+      : `${productName} image unavailable`;
     return (
       <div
         className={`apple-buy-stage ${darkStage ? "apple-buy-stage-dark" : ""} ${className}`}
+        data-testid="gallery-image-unavailable"
         data-active-color-key={activeColorKey}
         data-active-color={activeColorLabel}
         data-image-count={0}
       >
-        <div className="apple-buy-stage-placeholder" role="img" aria-label={emptyLabel}>
-          <ImageOff size={40} strokeWidth={1.5} aria-hidden="true" />
-          <span>{activeColorLabel ? `${activeColorLabel} photos coming soon` : "Image coming soon"}</span>
+        <div
+          className="apple-buy-stage-placeholder"
+          role="img"
+          aria-label={emptyLabel}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            padding: "32px 24px",
+            textAlign: "center",
+            maxWidth: 340,
+            margin: "0 auto",
+          }}
+        >
+          <ImageOff size={36} strokeWidth={1.5} aria-hidden="true" style={{ opacity: 0.55 }} />
+          <span style={{ fontWeight: 700, fontSize: 15, color: darkStage ? "#f5f5f7" : "#1d1d1f" }}>
+            {activeColorLabel ? `Photos unavailable for ${activeColorLabel}` : "Product image unavailable"}
+          </span>
+          <span style={{ fontSize: 12.5, lineHeight: 1.5, color: darkStage ? "#a1a1a6" : "#6e6e73" }}>
+            {activeColorLabel
+              ? `No dedicated gallery photos are assigned to ${activeColorLabel} yet. Other colour photos are not substituted.`
+              : "No verified gallery photos are assigned to this listing yet."}
+          </span>
         </div>
       </div>
     );

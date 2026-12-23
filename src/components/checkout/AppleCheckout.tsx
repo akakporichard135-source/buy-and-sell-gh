@@ -14,6 +14,7 @@ import { useCart } from "../../context/CartContext";
 import { useBuyJourney, type GhanaPaymentPreference } from "../../context/BuyJourneyContext";
 import { cartItemKey, getItemEffectivePrice } from "../../context/cartOperations";
 import { getEffectiveCondition, isUkUsedProduct } from "../../catalog/shopClassification";
+import { formatSimConfigurationShortLabel } from "../../catalog/variantHardwareMetadata";
 import { formatGhs } from "../../utils/format";
 import { normalizeDisplayColorName } from "../../utils/productColors";
 import { resolveCartItemThumbnail } from "../../utils/cartThumbnail";
@@ -50,16 +51,34 @@ const CHECKOUT_SPEC_LABELS: Record<string, string> = {
   chip: "Chip",
   memory: "RAM",
   connectivity: "Network",
+  simConfiguration: "SIM",
+  regionOfSale: "Region",
+  appleModelIdentifier: "Model",
   bandStyle: "Band",
   bandColor: "Band Colour",
   bandSize: "Size",
 };
 
 function formatCheckoutSpecs(item: CartItem): string[] {
-  const skip = new Set(["storage", "color", "finish", "model", "condition", "tradein"]);
+  const skip = new Set([
+    "storage",
+    "color",
+    "finish",
+    "model",
+    "condition",
+    "conditionlane",
+    "selectedcondition",
+    "simconfigurationdescription",
+    "tradein",
+  ]);
+  const simDesc = item.options?.simConfigurationDescription;
   return Object.entries(item.options ?? {})
     .filter(([key, value]) => Boolean(value?.trim()) && !skip.has(key.toLowerCase()))
-    .map(([key, value]) => `${CHECKOUT_SPEC_LABELS[key] || key}: ${value}`);
+    .map(([key, value]) => {
+      const displayVal =
+        key === "simConfiguration" ? formatSimConfigurationShortLabel(value, simDesc) : value;
+      return `${CHECKOUT_SPEC_LABELS[key] || key}: ${displayVal}`;
+    });
 }
 
 function paymentArrangementLabel(pref: GhanaPaymentPreference, fulfilment: "pickup" | "delivery"): string {

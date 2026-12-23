@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Edit3,
   ExternalLink,
+  Eye,
   FileText,
   Globe,
   Image as ImageIcon,
@@ -30,6 +31,9 @@ import { useAdminAuth } from "../../admin/AdminAuth";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
 import { AdminBuyPageGallery } from "../../components/admin/AdminBuyPageGallery";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
+import { AdminIphoneSimPricingMatrix } from "../../components/admin/AdminIphoneSimPricingMatrix";
+import { SwipeableProductGallery } from "../../components/buy/SwipeableProductGallery";
+import { getMediaItemConditionLane, isVerifiedUkUsedMediaItem } from "../../cms/mediaLane";
 import { autoMatchUploadedImageInBrowser } from "../../cms/autoBackgroundMatch";
 import {
   resolveEffectiveImageUrl,
@@ -70,7 +74,11 @@ import { withStableProductImageIds } from "../../catalog/productImageIdentity";
 import { getVariantConditionLane, getVariantsForConditionLane } from "../../catalog/variantConditionLane";
 import { getUkUsedAdminPublishReadiness, resolveVerifiedUkUsedImages } from "../../catalog/ukUsedMarketplace";
 import { useCms } from "../../cms/CmsContext";
-import { normalizeVariantSimMetadata, validateVariantHardwareMetadata } from "../../catalog/variantHardwareMetadata";
+import {
+  formatSimConfigurationShortLabel,
+  normalizeVariantSimMetadata,
+  validateVariantHardwareMetadata,
+} from "../../catalog/variantHardwareMetadata";
 import type { MainWebsiteSection, Product, ProductCondition, ProductImage, ProductVariant } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import {
@@ -1965,6 +1973,10 @@ function ProductForm({
   const [uploading, setUploading] = useState(false);
   const [imageAssignmentLane, setImageAssignmentLane] = useState<InventoryConditionLane>(form.inventoryLane);
   const [imageAssignmentVariantId, setImageAssignmentVariantId] = useState("all");
+  const [imageAssignmentColorFinish, setImageAssignmentColorFinish] = useState("");
+  const [showProductPreview, setShowProductPreview] = useState(false);
+  const [previewSelectedColor, setPreviewSelectedColor] = useState("");
+  const [previewGalleryIndex, setPreviewGalleryIndex] = useState(0);
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
   const [showMediaLibraryPicker, setShowMediaLibraryPicker] = useState(false);
   const [pickingColorFinish, setPickingColorFinish] = useState<string | null>(null);
@@ -2002,6 +2014,20 @@ function ProductForm({
   const imageLaneOf = (image: ProductImage): InventoryConditionLane => image.conditionLane ?? "brand-new";
   const laneImageEntries = form.images.map((img, index) => ({ img, index }))
     .filter(({ img }) => imageLaneOf(img) === imageAssignmentLane);
+  const isStandaloneCategory = !["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
+  const canAssignImagesNow =
+    imageAssignmentVariants.length > 0 ||
+    (isStandaloneCategory && (existingProduct?.variants?.length ?? 0) === 0);
+  const isIphoneProduct =
+    form.mainWebsiteSection === "iPhone" || form.category === "iPhones";
+  const formColorList = useMemo(
+    () => normalizeColorList(textToList(form.colors)),
+    [form.colors]
+  );
+  const formStorageList = useMemo(
+    () => textToList(form.storage),
+    [form.storage]
+  );
   const appleModelTemplateStatuses = useMemo(() => APPLE_MODEL_TEMPLATES.map((template) => ({
     template,
     existing: findExistingAppleModel(template, products),
@@ -2212,23 +2238,32 @@ function ProductForm({
   };
 
   const handleMediaPickerSelect = (item: MediaItem) => {
-    const isUkPath = (item.storagePath || "").replace(/^\/+/, "").startsWith("uk-used/");
-    if ((imageAssignmentLane === "uk-used" && !isUkPath) || (imageAssignmentLane === "brand-new" && isUkPath)) {
-      setActionError("The selected Media Library asset does not match the chosen image condition.");
+    const isUkAsset = isVerifiedUkUsedMediaItem(item);
+    const assetLane = getMediaItemConditionLane(item);
+    if ((imageAssignmentLane === "uk-used" && !isUkAsset) || (imageAssignmentLane === "brand-new" && assetLane === "uk-used")) {
+      setActionError("The selected Media Library asset does not match the chosen image condition lane.");
       return;
     }
     const variantIds = getImageAssignmentVariantIds();
-    const allowStandaloneUkUsedImage =
-      imageAssignmentLane === "uk-used" &&
-      existingVariants.length === 0 &&
-      !["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
-    if (variantIds.length === 0 && !allowStandaloneUkUsedImage) {
+    if (variantIds.length === 0 && !canAssignImagesNow) {
       setActionError(`Add a recorded ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before assigning images.`);
       return;
     }
     if (pickingColorFinish) {
       if (imageAssignmentLane === "uk-used") {
-        setActionError("UK Used colour photos must be assigned through the condition-aware Buy Gallery, not the legacy Brand New colour map.");
+        const nextImages = withStableProductImageIds(form.id || form.slug, [
+          ...form.images,
+          {
+            src: item.url,
+            alt: item.alt || item.title || `${form.name || "Product"} in ${pickingColorFinish} (UK Used)`,
+            conditionLane: "uk-used",
+            colorFinish: pickingColorFinish,
+            variantIds: variantIds.length > 0 ? variantIds : undefined,
+          },
+        ]);
+        update("images", nextImages);
+        setPickingColorFinish(null);
+        setShowMediaLibraryPicker(false);
         return;
       }
       update("colorImages", {
@@ -2243,8 +2278,12 @@ function ProductForm({
       ...form.images,
       {
         src: item.url,
-        alt: item.alt || item.title || `${form.name || "Product"} image`,
+        alt:
+          item.alt ||
+          item.title ||
+          `${form.name || "Product"}${imageAssignmentColorFinish ? ` in ${imageAssignmentColorFinish}` : ""} image`,
         conditionLane: imageAssignmentLane,
+        colorFinish: imageAssignmentColorFinish || undefined,
         variantIds: variantIds.length > 0 ? variantIds : undefined,
       },
     ]);
@@ -2316,11 +2355,7 @@ function ProductForm({
       }
     }
     const variantIds = getImageAssignmentVariantIds();
-    const allowStandaloneUkUsedImage =
-      imageAssignmentLane === "uk-used" &&
-      existingVariants.length === 0 &&
-      !["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
-    if (variantIds.length === 0 && !allowStandaloneUkUsedImage) {
+    if (variantIds.length === 0 && !canAssignImagesNow) {
       setActionError(`Add a recorded ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before uploading images.`);
       return;
     }
@@ -2350,9 +2385,10 @@ function ProductForm({
         }
         nextImages.push({
           ...image,
-          alt: `${form.name || "Product"} image`,
+          alt: `${form.name || "Product"}${imageAssignmentColorFinish ? ` in ${imageAssignmentColorFinish}` : ""} image`,
           imagePresentation: matchedPresentation,
           conditionLane: imageAssignmentLane,
+          colorFinish: imageAssignmentColorFinish || undefined,
           variantIds: variantIds.length > 0 ? variantIds : undefined,
         });
       }
@@ -3000,6 +3036,42 @@ function ProductForm({
             />
           </div>
 
+          {!existingProduct && (
+            <div
+              data-testid="admin-new-product-variant-guide"
+              className="md:col-span-2 p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold text-slate-900">
+                  Creating a new {form.inventoryLane === "uk-used" ? "UK Used" : "Brand New"} device?
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  Fill in the device name, category, storage tiers, and colour finishes, then click <strong>Save Draft</strong> to immediately unlock storage/colour variants{isIphoneProduct ? ", the Physical SIM vs eSIM pricing matrix," : ""} and lane-specific product photo uploads — without leaving this editor.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingDraft || publishingLive || !form.name.trim()}
+                onClick={() => void onSaveDraft()}
+                data-testid="admin-save-draft-unlock-variants-btn"
+                className="shrink-0 admin-btn admin-btn-primary admin-btn-sm text-xs"
+              >
+                {savingDraft ? "Saving Draft..." : "Save Draft & Unlock Variants"}
+              </button>
+            </div>
+          )}
+
+          {existingProduct && isIphoneProduct && (
+            <AdminIphoneSimPricingMatrix
+              product={existingProduct}
+              storageTiers={formStorageList}
+              conditionLane={form.inventoryLane}
+              defaultCondition={form.condition}
+              backendStatus={backendStatus}
+              onRefresh={refreshProducts}
+            />
+          )}
+
           {existingProduct && (
             <div className="md:col-span-2 p-3 rounded-lg bg-amber-50/60 border border-amber-200/80">
               <div className="flex items-center mb-2">
@@ -3474,9 +3546,9 @@ function ProductForm({
           <span className="text-xs text-slate-500">{laneImageEntries.length} {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} image assignments</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-white p-3">
           <label className="text-xs font-semibold text-slate-700 space-y-1">
-            <span>Image condition</span>
+            <span>Image condition lane</span>
             <select
               data-testid="product-image-condition-lane"
               value={imageAssignmentLane}
@@ -3500,14 +3572,39 @@ function ProductForm({
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
               disabled={imageAssignmentVariants.length === 0}
             >
-              <option value="all">All {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variants</option>
+              <option value="all">
+                {imageAssignmentVariants.length > 0
+                  ? `All ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variants`
+                  : isStandaloneCategory
+                    ? "Standalone product (no variants required)"
+                    : `No ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variants yet`}
+              </option>
               {imageAssignmentVariants.map((variant) => (
                 <option key={variant.id} value={variant.id}>{variant.title} · {variant.condition}</option>
               ))}
             </select>
-            {imageAssignmentVariants.length === 0 && (
-              <span className="block text-rose-700">Add a recorded {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant before assigning {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} images.</span>
+            {imageAssignmentVariants.length === 0 && !isStandaloneCategory && (
+              <span className="block text-rose-700">Add a recorded {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant above before assigning {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} images.</span>
             )}
+          </label>
+          <label className="text-xs font-semibold text-slate-700 space-y-1">
+            <span>Assign to Colour / Finish</span>
+            <select
+              data-testid="product-image-color-assignment"
+              value={imageAssignmentColorFinish}
+              onChange={(event) => setImageAssignmentColorFinish(event.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+            >
+              <option value="">All finishes / General gallery</option>
+              {formColorList.map((colorName) => (
+                <option key={colorName} value={colorName}>
+                  {colorName}
+                </option>
+              ))}
+            </select>
+            <span className="block text-[10px] font-normal text-slate-500">
+              Tag uploads with a colour so clicking that swatch switches the product gallery.
+            </span>
           </label>
         </div>
 
@@ -3593,18 +3690,43 @@ function ProductForm({
                       style={previewImgStyle}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[0.7rem]">
-                    <button
-                      type="button"
-                      onClick={() => imageAssignmentLane === "brand-new" && update("primaryImageIndex", idx)}
-                      disabled={imageAssignmentLane === "uk-used"}
-                      title={imageAssignmentLane === "uk-used" ? "UK Used gallery primary is managed in the condition-specific Buy Gallery." : undefined}
-                      className={`font-semibold ${
-                        form.primaryImageIndex === idx ? "text-[#d4af37]" : "text-slate-400 hover:text-slate-700"
-                      }`}
-                    >
-                      {form.primaryImageIndex === idx ? "Primary" : "Set Primary"}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[0.7rem]">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => imageAssignmentLane === "brand-new" && update("primaryImageIndex", idx)}
+                        disabled={imageAssignmentLane === "uk-used"}
+                        title={imageAssignmentLane === "uk-used" ? "UK Used gallery primary is managed in the condition-specific Buy Gallery." : undefined}
+                        className={`font-semibold ${
+                          form.primaryImageIndex === idx ? "text-[#d4af37]" : "text-slate-400 hover:text-slate-700"
+                        }`}
+                      >
+                        {form.primaryImageIndex === idx ? "Primary" : "Set Primary"}
+                      </button>
+                      {formColorList.length > 0 && (
+                        <select
+                          aria-label={`Assign colour for image ${idx + 1}`}
+                          value={img.colorFinish ?? ""}
+                          onChange={(e) => {
+                            const nextColor = e.target.value || undefined;
+                            update(
+                              "images",
+                              form.images.map((item) =>
+                                item.id === img.id ? { ...item, colorFinish: nextColor } : item
+                              )
+                            );
+                          }}
+                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
+                        >
+                          <option value="">General</option>
+                          {formColorList.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1">
                       {idx > 0 && (
                         <button
@@ -3680,19 +3802,24 @@ function ProductForm({
               type="file"
               accept="image/jpeg,image/png,image/webp,image/avif"
               multiple
-              disabled={backendStatus !== "supabase" || uploading || imageAssignmentVariants.length === 0}
+              disabled={backendStatus !== "supabase" || uploading || !canAssignImagesNow}
               onChange={(e) => void handleFileUpload(e.target.files)}
               className="hidden"
             />
           </label>
           <button
             type="button"
-            onClick={() => setShowMediaLibraryPicker(true)}
-            disabled={imageAssignmentVariants.length === 0}
+            onClick={() => {
+              setPickingColorFinish(null);
+              setShowMediaLibraryPicker(true);
+            }}
+            disabled={!canAssignImagesNow}
             className="admin-btn admin-btn-secondary text-xs inline-flex items-center gap-2"
           >
             <ImageIcon size={15} />
-            <span>Choose from Media Library</span>
+            <span>
+              Choose from {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} Media Library
+            </span>
           </button>
         </div>
       </div>
@@ -3725,7 +3852,7 @@ function ProductForm({
               : `Price: ${formatGhs(Number(form.price) || 0)}`} &bull; {form.stockQuantity || 0} units ({form.stockStatus})
           </span>
         </div>
-        <div className="flex items-center gap-2 shrink-0 justify-end">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
           <button
             className="admin-btn admin-btn-secondary admin-btn-sm"
             type="button"
@@ -3733,6 +3860,19 @@ function ProductForm({
             disabled={savingDraft || publishingLive}
           >
             Cancel
+          </button>
+          <button
+            className="admin-btn admin-btn-secondary admin-btn-sm inline-flex items-center gap-1.5"
+            type="button"
+            data-testid="admin-preview-product-btn"
+            onClick={() => {
+              setPreviewSelectedColor(form.defaultColor || formColorList[0] || "");
+              setPreviewGalleryIndex(0);
+              setShowProductPreview(true);
+            }}
+          >
+            <Eye size={14} className="text-slate-600" />
+            <span>Preview</span>
           </button>
           <button
             className="admin-btn admin-btn-secondary admin-btn-sm border-amber-300 bg-amber-50/70 hover:bg-amber-100 text-amber-900 font-bold inline-flex items-center gap-1.5"
@@ -3755,6 +3895,171 @@ function ProductForm({
         </div>
       </div>
 
+      {/* Live Product & Colour-Gallery Preview Modal */}
+      {showProductPreview && (() => {
+        const previewDraft: Product = {
+          ...formToProduct(form, products),
+          conditionLane: form.inventoryLane,
+          variants: existingVariants,
+        };
+        const publishedGal = form.slug ? getPublishedBuyGallerySync(form.slug, undefined, form.inventoryLane) : null;
+        const activeColor = previewSelectedColor || form.defaultColor || formColorList[0] || "";
+        const resolvedPrev = resolveColorGallery({
+          product: previewDraft,
+          slug: form.slug || undefined,
+          selectedColor: activeColor || undefined,
+          publishedGallery: publishedGal,
+          strictColorIsolation: formColorList.length > 1,
+        });
+        const laneVars = existingVariants.filter((v) => getVariantConditionLane(v.condition) === form.inventoryLane);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => setShowProductPreview(false)}
+            data-testid="admin-product-preview-modal"
+          >
+            <div
+              className="w-full max-w-4xl max-h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+                <div className="flex items-center gap-2">
+                  <Eye size={17} className="text-[#d4af37]" />
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Live Storefront Preview — {form.name || "New Product"}
+                  </h3>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                      form.inventoryLane === "uk-used"
+                        ? "bg-amber-600 text-white"
+                        : "bg-emerald-600 text-white"
+                    }`}
+                  >
+                    {form.inventoryLane === "uk-used" ? "UK Used" : "Brand New"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowProductPreview(false)}
+                  className="p-1 text-slate-400 hover:text-slate-900"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-3">
+                  <SwipeableProductGallery
+                    images={resolvedPrev.images}
+                    activeIndex={previewGalleryIndex}
+                    onSelectIndex={setPreviewGalleryIndex}
+                    productName={form.name || "Product"}
+                    showThumbnails={false}
+                    showDots={true}
+                    enableZoom={false}
+                    activeColorKey={resolvedPrev.colorVariantId}
+                    activeColorLabel={activeColor || undefined}
+                  />
+                  {activeColor && (
+                    <p className="text-[11px] text-center text-slate-500">
+                      {resolvedPrev.hasDedicatedColorImages
+                        ? `Showing ${resolvedPrev.images.length} dedicated ${activeColor} photo${resolvedPrev.images.length === 1 ? "" : "s"}`
+                        : `No dedicated photos assigned for ${activeColor} yet`}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#9a6f08]">
+                      {form.mainWebsiteSection} · {form.condition}
+                    </p>
+                    <h4 className="text-xl font-extrabold text-slate-900 mt-0.5">
+                      {form.name || "Untitled Device"}
+                    </h4>
+                    <p className="text-lg font-extrabold text-slate-900 mt-1">
+                      {form.priceOnRequest || Number(form.price) <= 0
+                        ? "Price confirmed on enquiry"
+                        : formatGhs(Number(form.price))}
+                    </p>
+                    {form.description && (
+                      <p className="text-xs text-slate-600 mt-2 leading-relaxed">{form.description}</p>
+                    )}
+                  </div>
+
+                  {formColorList.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-bold text-slate-800">
+                        Test Colour Switching — <span className="text-[#9a6f08]">{activeColor}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {formColorList.map((cName) => {
+                          const opt = resolveColorOption(cName);
+                          const isSel = activeColor.toLowerCase() === cName.toLowerCase();
+                          return (
+                            <button
+                              key={cName}
+                              type="button"
+                              onClick={() => {
+                                setPreviewSelectedColor(cName);
+                                setPreviewGalleryIndex(0);
+                              }}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold transition ${
+                                isSel
+                                  ? "border-[#d8a72d] bg-amber-50 text-slate-900 ring-1 ring-[#d8a72d]"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                              }`}
+                            >
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                                style={{ backgroundColor: opt.hex }}
+                              />
+                              <span>{opt.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {laneVars.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-bold text-slate-800">
+                        Recorded Variants ({laneVars.length})
+                      </p>
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                        {laneVars.map((v) => (
+                          <div
+                            key={v.id}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-slate-900">
+                                {[
+                                  v.storage,
+                                  v.finish,
+                                  v.simConfiguration
+                                    ? formatSimConfigurationShortLabel(v.simConfiguration, v.simConfigurationDescription)
+                                    : undefined,
+                                  v.regionOfSale ? `Region ${v.regionOfSale}` : undefined,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ") || v.title}
+                              </span>
+                            </div>
+                            <span className="font-extrabold text-slate-900 shrink-0">
+                              {v.price > 0 ? formatGhs(v.price) : "Unpriced"} · Qty {v.stockQuantity}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Media Library Picker Modal */}
       {showMediaLibraryPicker && (
         <div
@@ -3768,7 +4073,10 @@ function ProductForm({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2">
                 <ImageIcon size={18} className="text-[#d4af37]" />
-                <h3 className="font-bold text-slate-900 text-sm">Select Product Image from Media Library</h3>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Select {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} Image from Media Library
+                  {pickingColorFinish ? ` (${pickingColorFinish})` : imageAssignmentColorFinish ? ` (${imageAssignmentColorFinish})` : ""}
+                </h3>
               </div>
               <button
                 type="button"
@@ -3779,7 +4087,11 @@ function ProductForm({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto pt-4 pr-1">
-              <AdminMediaLibrary isPicker onSelect={handleMediaPickerSelect} />
+              <AdminMediaLibrary
+                isPicker
+                conditionLane={imageAssignmentLane}
+                onSelect={handleMediaPickerSelect}
+              />
             </div>
           </div>
         </div>

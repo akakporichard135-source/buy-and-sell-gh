@@ -22,12 +22,24 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useCms } from "../../cms/CmsContext";
+import {
+  filterMediaItemsByLane,
+  getMediaItemConditionLane,
+  type MediaLibraryLaneFilter,
+} from "../../cms/mediaLane";
 import { getMediaAssetUsages } from "../../cms/supabaseCmsRepository";
 import type { MediaItem } from "../../cms/types";
 
 interface AdminMediaLibraryProps {
   onSelect?: (item: MediaItem) => void;
   isPicker?: boolean;
+  /**
+   * Strict inventory lane isolation:
+   * - Picker mode defaults to "brand-new" so stale UK Used assets never appear in Brand New pickers.
+   * - UK Used editors pass "uk-used" so only UK Used assets appear and new uploads go to uk-used/.
+   * - Standalone Media Library defaults to "all" with an explicit lane switcher and per-asset badges.
+   */
+  conditionLane?: MediaLibraryLaneFilter;
 }
 
 type SortMode = "newest" | "name-asc" | "category" | "in-use";
@@ -46,7 +58,11 @@ const CATEGORIES: Array<{ id: string; label: string }> = [
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_REGEX = /^image\/(jpeg|png|webp|avif)$/;
 
-export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibraryProps) {
+export function AdminMediaLibrary({
+  onSelect,
+  isPicker = false,
+  conditionLane,
+}: AdminMediaLibraryProps) {
   const {
     media,
     homepage,
@@ -66,10 +82,20 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
     deletePermanently,
   } = useCms();
 
+  const lockedLane: MediaLibraryLaneFilter | null =
+    conditionLane ?? (isPicker ? "brand-new" : null);
+  const [selectedLaneTab, setSelectedLaneTab] = useState<MediaLibraryLaneFilter>(
+    lockedLane ?? "brand-new"
+  );
+  const activeLaneFilter: MediaLibraryLaneFilter = lockedLane ?? selectedLaneTab;
+  const effectiveUploadLane: "brand-new" | "uk-used" =
+    activeLaneFilter === "uk-used" ? "uk-used" : "brand-new";
+
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("newest");
-  const [density, setDensity] = useState<GridDensity>("comfortable");
+  const [density, setDensity] = useState<GridDensity>(isPicker ? "compact" : "comfortable");
+  const [visibleCount, setVisibleCount] = useState<number>(isPicker ? 48 : 60);
 
   // Upload & drag-drop queue state
   const [uploading, setUploading] = useState(false);
@@ -87,7 +113,7 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
 
   // Upload options
   const [uploadCategory, setUploadCategory] = useState<MediaItem["category"]>(
-    isPicker ? "storefront" : "hero"
+    isPicker ? (effectiveUploadLane === "uk-used" ? "product" : "storefront") : "hero"
   );
   const [customTitle, setCustomTitle] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -112,8 +138,12 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
   const [deleteError, setDeleteError] = useState("");
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
-  // Precompute usage counts once per CMS state change so cards & sorting stay fast
+  // Compute usage counts lazily: skip expensive 500+ asset deep scans in picker mode unless sorted by "in-use"
   const usageMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getMediaAssetUsages>>();
+    if (isPicker && sortMode !== "in-use") {
+      return map;
+    }
     const extraSlices = {
       mainStore,
       macPage,
@@ -124,12 +154,13 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
       accessoriesPage,
       shopExperience,
     };
-    const map = new Map<string, ReturnType<typeof getMediaAssetUsages>>();
     for (const item of media) {
       map.set(item.id, getMediaAssetUsages(item, homepage, departments, settings, extraSlices));
     }
     return map;
   }, [
+    isPicker,
+    sortMode,
     media,
     homepage,
     departments,
@@ -144,17 +175,28 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
     settings,
   ]);
 
+  const laneCounts = useMemo(() => {
+    const brandNew = filterMediaItemsByLane(media, "brand-new").length;
+    const ukUsed = filterMediaItemsByLane(media, "uk-used").length;
+    return { all: media.length, "brand-new": brandNew, "uk-used": ukUsed };
+  }, [media]);
+
+  const laneScopedMedia = useMemo(
+    () => filterMediaItemsByLane(media, activeLaneFilter),
+    [media, activeLaneFilter]
+  );
+
   const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: media.length };
-    for (const item of media) {
+    const counts: Record<string, number> = { all: laneScopedMedia.length };
+    for (const item of laneScopedMedia) {
       counts[item.category] = (counts[item.category] || 0) + 1;
     }
     return counts;
-  }, [media]);
+  }, [laneScopedMedia]);
 
   const filteredMedia = useMemo(() => {
     const terms = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const list = media.filter((item) => {
+    const list = laneScopedMedia.filter((item) => {
       const matchesCategory = activeCategory === "all" || item.category === activeCategory;
       if (!matchesCategory) return false;
       if (terms.length === 0) return true;
@@ -184,7 +226,12 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
       });
     }
     return list;
-  }, [media, activeCategory, searchQuery, sortMode, usageMap]);
+  }, [laneScopedMedia, activeCategory, searchQuery, sortMode, usageMap]);
+
+  const visibleMedia = useMemo(
+    () => filteredMedia.slice(0, visibleCount),
+    [filteredMedia, visibleCount]
+  );
 
   const deleteUsages = useMemo(() => {
     if (!deleteConfirm) return [];
@@ -230,7 +277,12 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
           validFiles.length === 1 && customTitle.trim()
             ? customTitle.trim()
             : file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
-        const item = await uploadMedia(file, uploadCategory, titleForFile);
+        const item = await uploadMedia(
+          file,
+          effectiveUploadLane === "uk-used" ? "product" : uploadCategory,
+          titleForFile,
+          effectiveUploadLane
+        );
         uploadedItems.push(item);
       }
 
@@ -396,7 +448,98 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
       : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5";
 
   return (
-    <div className="space-y-5" data-testid="admin-media-library">
+    <div
+      className="space-y-5"
+      data-testid="admin-media-library"
+      data-media-lane={activeLaneFilter}
+    >
+      {/* Inventory Lane Isolation Banner / Switcher */}
+      {isPicker ? (
+        <div
+          data-testid="admin-media-picker-lane-banner"
+          className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+            activeLaneFilter === "uk-used"
+              ? "bg-amber-50/90 border-amber-200 text-amber-950"
+              : "bg-emerald-50/80 border-emerald-200 text-emerald-950"
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${
+                activeLaneFilter === "uk-used"
+                  ? "bg-amber-600 text-white"
+                  : "bg-emerald-600 text-white"
+              }`}
+            >
+              {activeLaneFilter === "uk-used" ? "UK Used Image Library" : "Brand New Image Library"}
+            </span>
+            <span className="font-medium">
+              {activeLaneFilter === "uk-used"
+                ? "Showing verified UK Used photos only. Brand New studio images are excluded — upload fresh UK Used photos directly below."
+                : "Showing Brand New images only. Legacy and UK Used images are isolated and excluded from this picker."}
+            </span>
+          </div>
+          <span className="text-[11px] font-bold shrink-0">
+            {laneScopedMedia.length} {activeLaneFilter === "uk-used" ? "UK Used" : "Brand New"} asset{laneScopedMedia.length === 1 ? "" : "s"}
+          </span>
+        </div>
+      ) : (
+        <div
+          data-testid="admin-media-lane-switcher"
+          className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-white border border-slate-200 shadow-2xs"
+        >
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter Media Library by Inventory Lane">
+            {(
+              [
+                { id: "brand-new", label: "Brand New Library", tone: "emerald" },
+                { id: "uk-used", label: "UK Used Library", tone: "amber" },
+                { id: "all", label: "All Media", tone: "slate" },
+              ] as const
+            ).map((laneTab) => {
+              const isActive = activeLaneFilter === laneTab.id;
+              return (
+                <button
+                  key={laneTab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  data-testid={`media-lane-tab-${laneTab.id}`}
+                  onClick={() => {
+                    setSelectedLaneTab(laneTab.id);
+                    setActiveCategory("all");
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                    isActive
+                      ? laneTab.tone === "amber"
+                        ? "bg-amber-600 text-white shadow-xs"
+                        : laneTab.tone === "emerald"
+                          ? "bg-emerald-600 text-white shadow-xs"
+                          : "bg-slate-900 text-white shadow-xs"
+                      : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70"
+                  }`}
+                >
+                  <span>{laneTab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                      isActive ? "bg-white/20 text-white" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    {laneCounts[laneTab.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Brand New and UK Used image libraries stay strictly separated. Uploads go to{" "}
+            <strong className={effectiveUploadLane === "uk-used" ? "text-amber-700" : "text-emerald-700"}>
+              {effectiveUploadLane === "uk-used" ? "UK Used (uk-used/)" : "Brand New"}
+            </strong>
+            .
+          </p>
+        </div>
+      )}
+
       {/* 1. Standalone Header Card */}
       {!isPicker && (
         <div className="admin-header-card">
@@ -692,7 +835,13 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
         <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
           <span>
             Showing <strong className="text-slate-800">{filteredMedia.length}</strong> of{" "}
-            <strong className="text-slate-800">{media.length}</strong> media assets
+            <strong className="text-slate-800">{laneScopedMedia.length}</strong>{" "}
+            {activeLaneFilter === "uk-used"
+              ? "UK Used"
+              : activeLaneFilter === "brand-new"
+                ? "Brand New"
+                : "total"}{" "}
+            media assets
           </span>
           {(activeCategory !== "all" || searchQuery) && (
             <button
@@ -709,9 +858,9 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
         </div>
       </div>
 
-      {/* 4. Spacious Asset Grid */}
+      {/* 4. Spacious Asset Grid (Paginated for instant modal responsiveness) */}
       <div className={gridClass}>
-        {filteredMedia.map((item) => {
+        {visibleMedia.map((item) => {
           const cardUsages = usageMap.get(item.id) || [];
           const isCardInUse = cardUsages.length > 0;
           const previewFit =
@@ -755,9 +904,25 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
 
                 {/* Top Status Badges */}
                 <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1 pointer-events-none">
-                  <span className="px-2 py-0.5 rounded-full bg-slate-900/80 backdrop-blur-sm text-[10px] font-bold text-white uppercase tracking-wider">
-                    {item.category}
-                  </span>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-900/80 backdrop-blur-sm text-[10px] font-bold text-white uppercase tracking-wider">
+                      {item.category}
+                    </span>
+                    {(() => {
+                      const itemLane = getMediaItemConditionLane(item);
+                      return (
+                        <span
+                          className={`px-2 py-0.5 rounded-full backdrop-blur-sm text-[10px] font-extrabold uppercase tracking-wider ${
+                            itemLane === "uk-used"
+                              ? "bg-amber-600/90 text-white"
+                              : "bg-emerald-600/90 text-white"
+                          }`}
+                        >
+                          {itemLane === "uk-used" ? "UK Used" : "Brand New"}
+                        </span>
+                      );
+                    })()}
+                  </div>
                   {isCardInUse && (
                     <span
                       className="px-2 py-0.5 rounded-full bg-emerald-600/90 backdrop-blur-sm text-[10px] font-bold text-white flex items-center gap-1 shadow-sm"
@@ -941,12 +1106,34 @@ export function AdminMediaLibrary({ onSelect, isPicker = false }: AdminMediaLibr
         })}
       </div>
 
+      {filteredMedia.length > visibleMedia.length && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            data-testid="admin-media-load-more-btn"
+            onClick={() => setVisibleCount((prev) => prev + 48)}
+            className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold shadow-2xs transition"
+          >
+            Load More ({filteredMedia.length - visibleMedia.length} remaining)
+          </button>
+        </div>
+      )}
+
       {filteredMedia.length === 0 && (
-        <div className="admin-card p-12 text-center text-slate-400 space-y-2">
+        <div
+          className="admin-card p-12 text-center text-slate-400 space-y-2"
+          data-testid="admin-media-empty-state"
+        >
           <ImageIcon size={38} className="mx-auto opacity-40" />
-          <p className="text-sm font-bold text-slate-600">No media assets match your filter.</p>
+          <p className="text-sm font-bold text-slate-600">
+            {activeLaneFilter === "uk-used" && !searchQuery && activeCategory === "all"
+              ? "No UK Used photos uploaded yet."
+              : "No media assets match your filter."}
+          </p>
           <p className="text-xs">
-            Drop images into the upload zone above or reset your search/category filters.
+            {activeLaneFilter === "uk-used" && !searchQuery && activeCategory === "all"
+              ? "The UK Used library starts clean with no legacy or Brand New images. Drop fresh UK Used device photos into the upload zone above."
+              : "Drop images into the upload zone above or reset your search/category filters."}
           </p>
         </div>
       )}

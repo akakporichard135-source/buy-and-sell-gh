@@ -22,6 +22,7 @@ import { formatGhs } from "../utils/format";
 import { normalizeDisplayColorName } from "../utils/productColors";
 import { resolveCartItemThumbnail } from "../utils/cartThumbnail";
 import { getEffectiveCondition, isUkUsedProduct } from "../catalog/shopClassification";
+import { formatSimConfigurationLabel } from "../catalog/variantHardwareMetadata";
 import "../styles/apple-bag-checkout.css";
 
 function itemImage(item: CartItem): string {
@@ -34,6 +35,9 @@ const OPTION_LABEL_MAP: Record<string, string> = {
   chip: "Chip",
   memory: "Memory",
   connectivity: "Connectivity",
+  simConfiguration: "SIM Type",
+  regionOfSale: "Region",
+  appleModelIdentifier: "Model ID",
   bandStyle: "Band",
   bandColor: "Band Colour",
   bandSize: "Band Size",
@@ -46,14 +50,31 @@ function optionLabel(key: string): string {
 }
 
 function getStructuredCartOptions(item: CartItem): Array<[string, string]> {
-  const skip = new Set(["storage", "color", "finish", "model", "condition"]);
-  return Object.entries(item.options ?? {}).filter(([name, value]) => {
-    if (!value || !value.trim()) return false;
-    const lower = name.toLowerCase();
-    if (skip.has(lower)) return false;
-    if (lower === "tradein" && value.toLowerCase() === "no") return false;
-    return true;
-  });
+  const skip = new Set([
+    "storage",
+    "color",
+    "finish",
+    "model",
+    "condition",
+    "conditionlane",
+    "selectedcondition",
+    "simconfigurationdescription",
+  ]);
+  const simDesc = item.options?.simConfigurationDescription;
+  return Object.entries(item.options ?? {})
+    .filter(([name, value]) => {
+      if (!value || !value.trim()) return false;
+      const lower = name.toLowerCase();
+      if (skip.has(lower)) return false;
+      if (lower === "tradein" && value.toLowerCase() === "no") return false;
+      return true;
+    })
+    .map(([name, value]) => {
+      if (name === "simConfiguration") {
+        return [name, formatSimConfigurationLabel(value, simDesc)];
+      }
+      return [name, value];
+    });
 }
 
 export function BagReview() {

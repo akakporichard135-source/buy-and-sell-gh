@@ -2255,7 +2255,8 @@ export const detectVerifiedImageMime = async (
 export const uploadMediaAsset = async (
   file: File,
   category: MediaItem["category"] = "other",
-  customTitle?: string
+  customTitle?: string,
+  conditionLane?: "brand-new" | "uk-used"
 ): Promise<MediaItem> => {
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
@@ -2288,11 +2289,16 @@ export const uploadMediaAsset = async (
       reader.onerror = () => reject(new Error("Could not read uploaded image."));
       reader.readAsDataURL(file);
     });
+    const localStoragePath =
+      conditionLane === "uk-used"
+        ? `uk-used/media/${Date.now()}-${file.name}`
+        : `media/${category}/${Date.now()}-${file.name}`;
     const localMediaItem: MediaItem = {
       id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       title: customTitle || file.name.replace(/\.[^.]+$/, ""),
       filename: file.name,
       url: dataUrl,
+      storagePath: localStoragePath,
       fileSize: file.size,
       mimeType: verifiedMime,
       category,
@@ -2316,7 +2322,10 @@ export const uploadMediaAsset = async (
     .replace(/^-|-$/g, "")
     .slice(0, 60) || "asset";
   const safeFilename = `${cleanBase}.${ext}`;
-  const storagePath = `media/${category}/${Date.now()}-${safeFilename}`;
+  const storagePath =
+    conditionLane === "uk-used"
+      ? `uk-used/media/${Date.now()}-${safeFilename}`
+      : `media/${category}/${Date.now()}-${safeFilename}`;
 
   const { error: uploadErr } = await client.storage
     .from(productImagesBucket)

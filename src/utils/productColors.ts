@@ -49,6 +49,7 @@ export const APPLE_FINISH_PALETTE: Record<string, ColorOption> = {
   "Dark Bronze": { name: "Dark Bronze", hex: "#6e5a4d" },
   "Yellow": { name: "Yellow", hex: "#f5df82" },
   "Citrus": { name: "Citrus", hex: "#d7df5a" },
+  "Lime": { name: "Lime", hex: "#d7df5a" },
 
   // --- Blue, Indigo & Teal Tones ---
   "Light Blue": { name: "Light Blue", hex: "#7e9bb5" },
@@ -265,11 +266,17 @@ export function resolveColorOption(colorName: string): ColorOption {
   if (lower.includes("silver")) return { name: normalized, hex: "#e3e4e5", border: true };
   if (lower.includes("white")) return { name: normalized, hex: "#f7f7f7", border: true };
   if (lower.includes("ultramarine")) return { name: normalized, hex: "#3c4e78" };
+  if (lower.includes("indigo")) return { name: normalized, hex: "#4b5a7d" };
   if (lower.includes("teal")) return { name: normalized, hex: "#7ba59b" };
+  if (lower.includes("blush")) return { name: normalized, hex: "#efc3cb", border: true };
   if (lower.includes("pink")) return { name: normalized, hex: "#e8a8b8" };
+  if (lower.includes("lime") || lower.includes("citrus")) return { name: normalized, hex: "#d7df5a" };
   if (lower.includes("yellow")) return { name: normalized, hex: "#f5df82" };
+  if (lower.includes("sage")) return { name: normalized, hex: "#8b9c8b" };
   if (lower.includes("green")) return { name: normalized, hex: "#a4bba4" };
+  if (lower.includes("lavender")) return { name: normalized, hex: "#b8a8c8" };
   if (lower.includes("purple")) return { name: normalized, hex: "#b5a5c6" };
+  if (lower.includes("orange")) return { name: normalized, hex: "#d9724b" };
   if (lower.includes("blue")) return { name: normalized, hex: "#4a7b9d" };
   if (lower.includes("red")) return { name: normalized, hex: "#e11c2a" };
   if (lower.includes("gold")) return { name: normalized, hex: "#f0e5d3", border: true };

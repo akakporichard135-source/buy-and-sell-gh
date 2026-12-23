@@ -509,6 +509,31 @@ const customerFromResponse = (row: OrderRpcResponse | OrderRow): OrderCustomerDe
   preferredPaymentMethod: row.payment_method as OrderCustomerDetails["preferredPaymentMethod"],
 });
 
+/**
+ * Migration 033 projection extending the Migration 031 admin query with immutable
+ * `order_items.variant_id` and `order_items.selected_configuration` snapshots.
+ * Transparently falls back to `orderSelectV2` on pre-Migration-033 databases.
+ */
+let orderSnapshotColumnsPending = false;
+const isMissingOrderSnapshotColumnsError = (error: unknown): boolean => {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: string; message?: string; details?: string; hint?: string };
+  const code = (err.code ?? "").trim();
+  const text = `${err.message ?? ""} ${err.details ?? ""} ${err.hint ?? ""}`.toLowerCase();
+  if (!text.includes("variant_id") && !text.includes("selected_configuration")) return false;
+  return (
+    MISSING_SCHEMA_ERROR_CODES.has(code) ||
+    text.includes("does not exist") ||
+    text.includes("could not find") ||
+    text.includes("schema cache")
+  );
+};
+
+const orderSelectWithVariantSnapshot = orderSelectV2.replace(
+  "    selected_condition,\n",
+  "    selected_condition,\n    variant_id,\n    selected_configuration,\n"
+);
+
 const resolveOrderItemImage = (item: OrderRpcItem): string => {
   const matchedProduct = products.find((p) => p.slug === item.product_slug || p.id === item.product_id);
   if (matchedProduct) {
@@ -1074,13 +1099,24 @@ export const fetchAdminOrders = async (): Promise<StoredOrderRequest[]> => {
   let error: unknown = null;
 
   if (!schemaV2Pending) {
+    const primarySelect = orderSnapshotColumnsPending ? orderSelectV2 : orderSelectWithVariantSnapshot;
     const res = await client
       .from("orders")
-      .select(orderSelectV2)
+      .select(primarySelect)
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
     data = res.data;
     error = res.error;
+    if (error && !orderSnapshotColumnsPending && isMissingOrderSnapshotColumnsError(error)) {
+      orderSnapshotColumnsPending = true;
+      const v2Fallback = await client
+        .from("orders")
+        .select(orderSelectV2)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false });
+      data = v2Fallback.data;
+      error = v2Fallback.error;
+    }
     if (!error) {
       schemaV2Pending = false;
     }
@@ -1203,10 +1239,15 @@ export const fetchAdminOrderById = async (orderId: string): Promise<StoredOrderR
   const client = getSupabaseOrThrow();
 
   if (!schemaV2Pending) {
-    const res = await client.from("orders").select(orderSelectV2).eq("id", orderId).single();
+    const primarySelect = orderSnapshotColumnsPending ? orderSelectV2 : orderSelectWithVariantSnapshot;
+    let res = await client.from("orders").select(primarySelect).eq("id", orderId).single();
+    if (res.error && !orderSnapshotColumnsPending && isMissingOrderSnapshotColumnsError(res.error)) {
+      orderSnapshotColumnsPending = true;
+      res = await client.from("orders").select(orderSelectV2).eq("id", orderId).single();
+    }
     if (!res.error) {
       schemaV2Pending = false;
-      return orderFromResponse(res.data as OrderRow);
+      return orderFromResponse(res.data as unknown as OrderRow);
     }
     if (isMissingV2SchemaError(res.error)) {
       schemaV2Pending = true;

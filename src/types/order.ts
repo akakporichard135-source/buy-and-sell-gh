@@ -1,5 +1,6 @@
 import type { CartItem } from "./product";
 import { resolveCartItemThumbnail } from "../utils/cartThumbnail";
+import { formatSimConfigurationLabel } from "../catalog/variantHardwareMetadata";
 
 export const ORDER_STATUSES = [
   "Pending",
@@ -366,11 +367,20 @@ export const ORDER_SPEC_LABELS: Record<string, string> = {
   tradeIn: "Trade-In",
 };
 
-const ORDER_SPEC_SKIP = new Set(["storage", "color", "finish", "model", "condition"]);
+const ORDER_SPEC_SKIP = new Set([
+  "storage",
+  "color",
+  "finish",
+  "model",
+  "condition",
+  "conditionlane",
+  "selectedcondition",
+  "simconfigurationdescription",
+]);
 
 /**
  * Formats rich configured hardware specs (chip, RAM, display/case size, connectivity,
- * watch band, trade-in) into a clean human-readable block persisted alongside the order
+ * SIM configuration, region, watch band, trade-in) into a clean human-readable block persisted alongside the order
  * without requiring destructive database schema changes.
  */
 export function formatOrderConfigurationSummary(
@@ -378,6 +388,7 @@ export function formatOrderConfigurationSummary(
 ): string {
   const lines: string[] = [];
   items.forEach((item, index) => {
+    const simDesc = item.specifications?.simConfigurationDescription;
     const entries = Object.entries(item.specifications ?? {}).filter(([key, val]) => {
       if (!val || !val.trim()) return false;
       const lower = key.toLowerCase();
@@ -387,7 +398,11 @@ export function formatOrderConfigurationSummary(
     });
     if (entries.length === 0) return;
     const formatted = entries
-      .map(([k, v]) => `${ORDER_SPEC_LABELS[k] || k}: ${v.trim()}`)
+      .map(([k, v]) => {
+        const displayValue =
+          k === "simConfiguration" ? formatSimConfigurationLabel(v, simDesc) : v.trim();
+        return `${ORDER_SPEC_LABELS[k] || k}: ${displayValue}`;
+      })
       .join(", ");
     const label = item.productName || item.productSlug;
     lines.push(`${index + 1}. ${label} (${item.selectedColour}): ${formatted}`);

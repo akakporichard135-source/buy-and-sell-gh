@@ -57,6 +57,8 @@ import {
   type StoredOrderRequest,
 } from "../../types/order";
 import { formatGhs } from "../../utils/format";
+import { formatSimConfigurationLabel } from "../../catalog/variantHardwareMetadata";
+import { ORDER_SPEC_LABELS } from "../../types/order";
 import { orderRequestWhatsAppUrl } from "../../utils/whatsapp";
 
 const PICKUP_STATUS_FLOW: OrderStatus[] = [
@@ -821,8 +823,44 @@ export function AdminOrderDetailPage() {
             </div>
 
             <div className="divide-y divide-slate-100">
-              {order.items.map((item, idx) => (
-                <div key={idx} className="py-3.5 flex items-start gap-4">
+              {order.items.map((item, idx) => {
+                const specs = item.specifications ?? {};
+                const isUkUsedItem =
+                  specs.conditionLane === "uk-used" ||
+                  /uk used|excellent|very good/i.test(item.condition || "");
+                const simLabel = specs.simConfiguration
+                  ? formatSimConfigurationLabel(
+                      specs.simConfiguration,
+                      specs.simConfigurationDescription
+                    )
+                  : "";
+                const extraSpecEntries = Object.entries(specs).filter(([key, val]) => {
+                  if (!val || !val.trim()) return false;
+                  const lower = key.toLowerCase();
+                  if (
+                    [
+                      "storage",
+                      "color",
+                      "colour",
+                      "finish",
+                      "model",
+                      "condition",
+                      "conditionlane",
+                      "selectedcondition",
+                      "simconfiguration",
+                      "simconfigurationdescription",
+                      "regionofsale",
+                      "applemodelidentifier",
+                    ].includes(lower)
+                  ) {
+                    return false;
+                  }
+                  if (lower === "tradein" && val.trim().toLowerCase() === "no") return false;
+                  return true;
+                });
+
+                return (
+                <div key={idx} className="py-3.5 flex items-start gap-4" data-testid={`admin-order-item-${idx}`}>
                   {item.productImage ? (
                     <img
                       src={item.productImage}
@@ -836,15 +874,73 @@ export function AdminOrderDetailPage() {
                   )}
 
                   <div className="min-w-0 flex-1">
-                    {item.isFreeGift && (
-                      <span className="admin-badge admin-badge-amber text-[10px] px-2 py-0.5 mb-1 inline-block">
-                        Promotional Free Gift
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      {item.isFreeGift ? (
+                        <span className="admin-badge admin-badge-amber text-[10px] px-2 py-0.5 inline-block">
+                          Promotional Free Gift
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                            isUkUsedItem
+                              ? "bg-amber-100 text-amber-900 border border-amber-200"
+                              : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          }`}
+                        >
+                          {isUkUsedItem
+                            ? item.condition && item.condition.toLowerCase() !== "uk used"
+                              ? `UK Used · ${item.condition}`
+                              : "UK Used"
+                            : "Brand New"}
+                        </span>
+                      )}
+                      {simLabel && (
+                        <span
+                          data-testid="admin-order-item-sim"
+                          className="inline-block rounded-full bg-slate-900 text-[#f8eed4] px-2 py-0.5 text-[10px] font-bold"
+                        >
+                          SIM: {simLabel}
+                        </span>
+                      )}
+                      {specs.regionOfSale && (
+                        <span
+                          data-testid="admin-order-item-region"
+                          className="inline-block rounded-full bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold"
+                        >
+                          Region: {specs.regionOfSale}
+                        </span>
+                      )}
+                      {specs.appleModelIdentifier && (
+                        <span
+                          data-testid="admin-order-item-model-id"
+                          className="inline-block rounded-full bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 text-[10px] font-mono font-semibold"
+                        >
+                          {specs.appleModelIdentifier}
+                        </span>
+                      )}
+                    </div>
                     <h4 className="font-bold text-slate-900 text-sm">{item.productName}</h4>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {[item.colour, item.storage, item.condition || "Standard"].filter(Boolean).join(" · ")}
+                    <p className="text-xs text-slate-600 mt-0.5 font-medium">
+                      {[
+                        item.storage ? `Storage: ${item.storage}` : "",
+                        item.colour ? `Colour: ${item.colour}` : "",
+                        item.condition ? `Condition: ${item.condition}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
+                    {extraSpecEntries.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1.5" data-testid="admin-order-item-extra-specs">
+                        {extraSpecEntries.map(([specKey, specVal]) => (
+                          <span
+                            key={specKey}
+                            className="inline-flex items-center px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] text-slate-700 font-medium"
+                          >
+                            {ORDER_SPEC_LABELS[specKey] || specKey}: {specVal}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {item.includedItems && item.includedItems.length > 0 && (
                       <div className="mt-1.5 p-2 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600">
                         <strong className="text-slate-800">Bundle Contents:</strong>
@@ -855,11 +951,16 @@ export function AdminOrderDetailPage() {
                         </ul>
                       </div>
                     )}
-                    <div className="mt-1 flex items-center gap-3 text-xs">
-                      <span className="text-slate-600 font-semibold">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
+                      <span className="text-slate-700 font-semibold">
                         Qty: {item.quantity}{" "}
                         {item.isFreeGift ? "(Complimentary Gift)" : `× ${formatGhs(item.unitPrice)}`}
                       </span>
+                      {item.variantId && (
+                        <span className="text-[10px] font-mono text-slate-400">
+                          Variant: {item.variantId}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -871,7 +972,8 @@ export function AdminOrderDetailPage() {
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

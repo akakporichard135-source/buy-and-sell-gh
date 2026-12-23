@@ -145,6 +145,7 @@ export function GenericBuyExperience({
   );
 
   // Preload all colour variant galleries so clicking swatches switches instantly
+  const hasMultipleColorOptions = colorOptions.length > 1;
   useEffect(() => {
     if (!effectiveProduct || colorOptions.length === 0) return;
     const published = getPublishedBuyGallerySync(effectiveProduct.slug || slug);
@@ -155,10 +156,11 @@ export function GenericBuyExperience({
         selectedColor: c.name,
         publishedGallery: published,
         fallbackImages,
+        strictColorIsolation: hasMultipleColorOptions,
       }).images.slice(0, 2).map((img) => img.src)
     );
     preloadProductImages(urls);
-  }, [effectiveProduct, slug, colorOptions, fallbackImages]);
+  }, [effectiveProduct, slug, colorOptions, fallbackImages, hasMultipleColorOptions]);
 
   // Strict Apple-style colour-to-gallery resolution (zero cross-colour image mixing)
   const {
@@ -166,9 +168,14 @@ export function GenericBuyExperience({
     mainImage: colorMainImage,
     colorVariantId,
     hasDedicatedColorImages,
-  } = useBuyGallery(effectiveProduct, color, slug, undefined, fallbackImages);
+  } = useBuyGallery(effectiveProduct, color, slug, undefined, fallbackImages, undefined, {
+    strictColorIsolation: hasMultipleColorOptions,
+  });
 
-  const activeImage = gallery[activeThumb]?.src || colorMainImage?.src || fallbackAsset;
+  const activeImage =
+    gallery[activeThumb]?.src ||
+    colorMainImage?.src ||
+    (!hasMultipleColorOptions ? fallbackAsset : undefined);
   const selectedFinishImage = colorMainImage?.src || activeImage;
 
   const configured = resolveConfiguredPrice(effectiveProduct, { storage, color });

@@ -175,7 +175,8 @@ interface CmsContextValue {
   uploadMedia: (
     file: File,
     category?: MediaItem["category"],
-    customTitle?: string
+    customTitle?: string,
+    conditionLane?: "brand-new" | "uk-used"
   ) => Promise<MediaItem>;
   updateMedia: (
     id: string,
@@ -522,9 +523,10 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
   const handleUploadMedia = async (
     file: File,
     category?: MediaItem["category"],
-    customTitle?: string
+    customTitle?: string,
+    conditionLane?: "brand-new" | "uk-used"
   ) => {
-    const uploaded = await uploadMediaAsset(file, category, customTitle);
+    const uploaded = await uploadMediaAsset(file, category, customTitle, conditionLane);
     setMedia((prev) => [uploaded, ...prev]);
     return uploaded;
   };

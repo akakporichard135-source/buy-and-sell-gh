@@ -912,10 +912,20 @@ const VERIFIED_COLOR_GALLERIES: Record<string, Record<string, ColorGalleryImage[
       { src: "/products/colors/macbook-neo/blush-keyboard.webp", alt: "MacBook Neo in Blush keyboard and interior view", title: "Keyboard & Interior" },
       { src: "/products/colors/macbook-neo/blush-studio.jpg", alt: "MacBook Neo in Blush studio view", title: "Studio View" },
     ],
+    pink: [
+      { src: "/products/colors/macbook-neo/blush-open.webp", alt: "MacBook Neo in Pink open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-neo/blush-keyboard.webp", alt: "MacBook Neo in Pink keyboard and interior view", title: "Keyboard & Interior" },
+      { src: "/products/colors/macbook-neo/blush-studio.jpg", alt: "MacBook Neo in Pink studio view", title: "Studio View" },
+    ],
     citrus: [
       { src: "/products/colors/macbook-neo/citrus-open.webp", alt: "MacBook Neo in Citrus open display view", title: "Open Display View" },
       { src: "/products/colors/macbook-neo/citrus-keyboard.webp", alt: "MacBook Neo in Citrus keyboard and interior view", title: "Keyboard & Interior" },
       { src: "/products/colors/macbook-neo/citrus-studio.jpg", alt: "MacBook Neo in Citrus studio view", title: "Studio View" },
+    ],
+    lime: [
+      { src: "/products/colors/macbook-neo/citrus-open.webp", alt: "MacBook Neo in Lime open display view", title: "Open Display View" },
+      { src: "/products/colors/macbook-neo/citrus-keyboard.webp", alt: "MacBook Neo in Lime keyboard and interior view", title: "Keyboard & Interior" },
+      { src: "/products/colors/macbook-neo/citrus-studio.jpg", alt: "MacBook Neo in Lime studio view", title: "Studio View" },
     ],
     indigo: [
       { src: "/products/colors/macbook-neo/indigo-open.webp", alt: "MacBook Neo in Indigo open display view", title: "Open Display View" },
@@ -1540,6 +1550,27 @@ export interface ResolveColorGalleryOptions {
   watchBandColor?: string;
   /** Suppress ambiguous generic fallbacks while allowing exact managed or verified model/finish images. */
   requireManagedImages?: boolean;
+  /**
+   * When true and the product has multiple colour options, never silently display a different colour's
+   * image or unassigned generic fallback when the selected colour has no dedicated photo.
+   */
+  strictColorIsolation?: boolean;
+}
+
+/** Exact verified finish synonym pairs for models that use alternate naming across CMS/Admin. */
+const FAMILY_COLOR_SYNONYMS: Record<string, Record<string, string[]>> = {
+  "macbook-neo": {
+    pink: ["blush"],
+    blush: ["pink"],
+    lime: ["citrus"],
+    citrus: ["lime"],
+  },
+};
+
+function getEquivalentColorKeys(slug: string, colorKey: string, screenSize?: string): string[] {
+  const familyKey = resolveVerifiedStaticColorFamily(slug, screenSize);
+  const aliases = familyKey ? FAMILY_COLOR_SYNONYMS[familyKey]?.[colorKey] ?? [] : [];
+  return [colorKey, ...aliases];
 }
 
 /**
@@ -1565,12 +1596,18 @@ export function resolveColorGallery({
   watchBandStyle,
   watchBandColor,
   requireManagedImages = false,
+  strictColorIsolation = false,
 }: ResolveColorGalleryOptions): ResolvedColorGallery {
   const slug = product?.slug || explicitSlug || "";
   const primaryColor = extractPrimaryColorLabel(
     selectedColor || product?.defaultColor || product?.colors?.[0] || ""
   );
   const colorKey = normalizeColorKey(primaryColor);
+  const equivalentColorKeys = getEquivalentColorKeys(slug, colorKey, screenSize);
+  const matchesTargetColorKey = (candidate?: string | null): boolean => {
+    if (!candidate) return false;
+    return equivalentColorKeys.includes(normalizeColorKey(candidate));
+  };
   const colorVariantId = buildColorVariantId(slug || product?.id, primaryColor);
   const productName = product?.name || "Product";
   const hasAmbiguousLane = hasMixedProductVariantConditionLanes(product) && !product?.conditionLane;
@@ -1632,10 +1669,10 @@ export function resolveColorGallery({
     const cvMap = galleryForLane.colorVariantGalleries;
     if (cvMap) {
       let matched = cvMap[colorVariantId];
-      if (!matched && !requireManagedImages) {
+      if (!matched) {
         for (const [k, list] of Object.entries(cvMap)) {
           const suffix = k.includes("::") ? k.split("::").pop() : k;
-          if (suffix && normalizeColorKey(suffix) === colorKey && list?.length) {
+          if (suffix && matchesTargetColorKey(suffix) && list?.length) {
             matched = list;
             break;
           }
@@ -1666,9 +1703,9 @@ export function resolveColorGallery({
     // 1b. Legacy finishItems map matched via canonical normalized colorKey
     if (galleryForLane.finishItems) {
       for (const [fKey, list] of Object.entries(galleryForLane.finishItems)) {
-        if (normalizeColorKey(fKey) === colorKey && list && list.length > 0) {
+        if (matchesTargetColorKey(fKey) && list && list.length > 0) {
           const sorted = sortGalleryItems(list)
-            .filter((it) => !itemBelongsToDifferentColor(it, colorVariantId, colorKey))
+            .filter((it) => !itemBelongsToDifferentColor(it, colorVariantId, colorKey) || matchesTargetColorKey(it.colorFinish))
             .map((it) => ({
               src: it.src,
               alt: it.alt || `${productName} in ${primaryColor}`,
@@ -1695,7 +1732,9 @@ export function resolveColorGallery({
 
     // 1c. Explicitly colour-tagged items inside galleryForLane.items
     const taggedMatches = sortGalleryItems(
-      (galleryForLane.items || []).filter((it) => itemMatchesColor(it, colorVariantId, colorKey))
+      (galleryForLane.items || []).filter(
+        (it) => itemMatchesColor(it, colorVariantId, colorKey) || matchesTargetColorKey(it.colorFinish)
+      )
     );
     if (taggedMatches.length > 0) {
       const images = dedupeImages(
@@ -1728,7 +1767,7 @@ export function resolveColorGallery({
 
     if (!hasAmbiguousLane && conditionLane !== "uk-used" && product.colorImages) {
       for (const [k, url] of Object.entries(product.colorImages)) {
-        if (url && normalizeColorKey(k) === colorKey) {
+        if (url && matchesTargetColorKey(k)) {
           colorMatched.push({
             src: url,
             alt: `${productName} in ${primaryColor}`,
@@ -1740,9 +1779,26 @@ export function resolveColorGallery({
     }
 
     const siblingColors = (product.colors || []).filter(
-      (c) => normalizeColorKey(c) !== colorKey
+      (c) => !matchesTargetColorKey(c)
     );
+    // 2a. Explicitly colorFinish-tagged ProductImage entries (highest priority for Admin per-colour uploads in both Brand New & UK Used)
+    const explicitFinishTaggedImages = laneProductImages.filter(
+      (img) => Boolean(img.colorFinish?.trim()) && matchesTargetColorKey(img.colorFinish)
+    );
+    for (const img of explicitFinishTaggedImages) {
+      colorMatched.push({
+        src: img.src,
+        alt: img.alt || `${productName} in ${primaryColor}`,
+        colorVariantId,
+        colorFinish: primaryColor,
+        imagePresentation: img.imagePresentation,
+      });
+    }
+
+    // 2b. Alt-text matched ProductImage entries (strictly skipping images tagged for another finish!)
     for (const img of laneProductImages) {
+      if (img.colorFinish?.trim() && !matchesTargetColorKey(img.colorFinish)) continue;
+      if (img.colorFinish?.trim() && matchesTargetColorKey(img.colorFinish)) continue;
       const alt = img.alt || "";
       if (
         textMentionsColor(alt, primaryColor) &&
@@ -1760,13 +1816,16 @@ export function resolveColorGallery({
 
     const safeColorMatched = requireManagedImages
       ? colorMatched.filter((image) =>
-          isVerifiedBrandNewStaticImageForSelection(
-            image,
-            slug,
-            primaryColor,
-            screenSize,
-            product.colors || []
-          )
+          Boolean(image.colorFinish) &&
+          (explicitFinishTaggedImages.some((tagged) => tagged.src === image.src) ||
+            (product.colorImages && Object.values(product.colorImages).includes(image.src)) ||
+            isVerifiedBrandNewStaticImageForSelection(
+              image,
+              slug,
+              primaryColor,
+              screenSize,
+              product.colors || []
+            ))
         )
       : colorMatched;
     const deduped = dedupeImages(safeColorMatched);
@@ -1836,7 +1895,10 @@ export function resolveColorGallery({
       : resolveVerifiedStaticColorFamily(slug, screenSize);
     if (familyKey && VERIFIED_COLOR_GALLERIES[familyKey]) {
       const familyMap = VERIFIED_COLOR_GALLERIES[familyKey];
-      const staticCandidates = familyMap[colorKey] || [];
+      const staticCandidates =
+        equivalentColorKeys
+          .map((candidateKey) => familyMap[candidateKey])
+          .find((list) => Array.isArray(list) && list.length > 0) || [];
       const matchedStatic = requireManagedImages
         ? staticCandidates.filter((image) =>
             isVerifiedBrandNewStaticImageForSelection(
@@ -1873,7 +1935,7 @@ export function resolveColorGallery({
   // TIER 3b: Single-finish products (e.g. White AirPods, Silver Mac mini, Clear Case)
   // -------------------------------------------------------------------------
   const productColors = (product?.colors || []).map((c) => c.trim()).filter(Boolean);
-  if (requireManagedImages && productColors.length > 1) {
+  if ((requireManagedImages || strictColorIsolation) && productColors.length > 1) {
     return finalize({
       images: [],
       mainImage: undefined,
@@ -1971,6 +2033,7 @@ export function resolveColorGallery({
     ].filter(Boolean);
 
     for (const img of ordered) {
+      if (img.colorFinish?.trim() && !matchesTargetColorKey(img.colorFinish)) continue;
       if (siblingColors.some((sib) => textMentionsColor(img.alt || "", sib))) continue;
       neutralCandidates.push({
         src: img.src,

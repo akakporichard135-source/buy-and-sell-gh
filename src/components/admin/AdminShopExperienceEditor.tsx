@@ -38,6 +38,10 @@ import {
 import { buildConditionLaneProduct, getVariantsForConditionLane } from "../../catalog/variantConditionLane";
 import { uploadUkUsedProductImage } from "../../catalog/supabaseProductRepository";
 import { defaultHomeViewShopConfig, defaultShopExperienceConfig } from "../../cms/shopExperienceDefaults";
+import {
+  clearAllUkUsedOverrideImageAssignments,
+  countUkUsedOverrideAssignments,
+} from "../../cms/mediaLane";
 import type {
   HomeViewShopConfig,
   MediaItem,
@@ -47,7 +51,7 @@ import type {
   ShopWaysToBuyCard,
   UkUsedProductOverride,
 } from "../../cms/types";
-import type { MainWebsiteSection, Product } from "../../types/product";
+import type { MainWebsiteSection, Product, ProductImage } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import { resolveProductImage } from "../../utils/productImages";
 import { AppleShopExperience } from "../shop/AppleShopExperience";
@@ -461,6 +465,33 @@ export function AdminShopExperienceEditor({
     }
   };
 
+  const ukUsedOverrideSummary = useMemo(
+    () => countUkUsedOverrideAssignments(config.ukUsedOverrides),
+    [config.ukUsedOverrides]
+  );
+
+  const handleClearAllUkUsedOverrideImages = () => {
+    onChange((prev) => ({
+      ...prev,
+      ukUsedOverrides: clearAllUkUsedOverrideImageAssignments(prev.ukUsedOverrides),
+    }));
+    setStatusMessage(
+      "Cleared legacy UK Used image assignments from the draft. Storage files and Brand New images remain completely untouched. Save Draft or Publish to apply."
+    );
+  };
+
+  const handleDismissLegacyUkUsedImage = (product: Product, image: ProductImage) => {
+    setOverrideFor(product, (prev) => ({
+      ...prev,
+      customImages: (prev.customImages || []).filter(
+        (item) => (item.id && image.id ? item.id !== image.id : item.src !== image.src)
+      ),
+    }));
+    setStatusMessage(
+      `Removed legacy UK Used image assignment from "${product.name}". Storage object was not deleted.`
+    );
+  };
+
   const handleSyncIphonesToUkUsed = async () => {
     if (iphonesNeedingDbSync.length === 0) return;
     setSyncingIphones(true);
@@ -822,6 +853,31 @@ export function AdminShopExperienceEditor({
             </div>
           )}
 
+          {/* Clean-Start Legacy UK Used Override Assignment Notice */}
+          {ukUsedOverrideSummary.imageCount > 0 && (
+            <div
+              data-testid="uk-used-legacy-assignment-cleanup-banner"
+              className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold text-slate-900">
+                  {ukUsedOverrideSummary.imageCount} UK Used CMS override image assignment{ukUsedOverrideSummary.imageCount === 1 ? "" : "s"} across {ukUsedOverrideSummary.overrideCount} listing{ukUsedOverrideSummary.overrideCount === 1 ? "" : "s"}
+                </div>
+                <p className="text-[0.72rem] text-slate-600">
+                  Need a completely fresh UK Used photo slate? Clear all old UK Used CMS image assignments in one step. Brand New images and Supabase Storage files are never deleted.
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="clear-all-uk-used-override-images-btn"
+                onClick={handleClearAllUkUsedOverrideImages}
+                className="shrink-0 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold"
+              >
+                Clear Old UK Used Assignments
+              </button>
+            </div>
+          )}
+
           {/* Toolbar: Search + Add New UK Used Device */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1137,20 +1193,31 @@ export function AdminShopExperienceEditor({
                       </label>
                       {legacyCustomImages.length > 0 && (
                         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
-                          <p className="text-[0.68rem] font-semibold text-amber-950">
-                            {legacyCustomImages.length} legacy image assignment{legacyCustomImages.length === 1 ? "" : "s"} hidden from customers pending manual review.
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[0.68rem] font-semibold text-amber-950">
+                              {legacyCustomImages.length} stale legacy UK Used assignment{legacyCustomImages.length === 1 ? "" : "s"} excluded from customers and Brand New pickers.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                legacyCustomImages.forEach((img) => handleDismissLegacyUkUsedImage(product, img));
+                              }}
+                              className="rounded-lg border border-rose-300 bg-white px-2 py-1 text-[0.65rem] font-bold text-rose-700 hover:bg-rose-50"
+                            >
+                              Remove Stale Assignments
+                            </button>
+                          </div>
                           {legacyCustomImages.map((image) => (
                             <div key={image.id || `${image.src}-${image.alt}`} className="flex items-center gap-2">
-                              <img src={image.src} alt={image.alt || `${product.name} legacy image`} className="h-10 w-10 rounded border border-amber-200 bg-white object-contain" />
-                              <span className="min-w-0 flex-1 truncate text-[0.65rem] text-amber-900">{image.alt || image.src}</span>
+                              <span className="min-w-0 flex-1 truncate text-[0.65rem] font-mono text-amber-900">
+                                {image.alt || image.src}
+                              </span>
                               <button
                                 type="button"
-                                disabled={ukUsedVariants.length === 0}
-                                onClick={() => handleClassifyLegacyUkUsedImage(product, image)}
-                                className="rounded-lg border border-amber-400 bg-white px-2 py-1 text-[0.65rem] font-bold text-amber-950 disabled:opacity-50"
+                                onClick={() => handleDismissLegacyUkUsedImage(product, image)}
+                                className="rounded-lg border border-rose-200 bg-white px-2 py-1 text-[0.65rem] font-bold text-rose-700 hover:bg-rose-50"
                               >
-                                Review &amp; assign
+                                Remove
                               </button>
                             </div>
                           ))}

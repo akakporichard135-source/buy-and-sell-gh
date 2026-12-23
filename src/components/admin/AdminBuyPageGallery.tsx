@@ -1928,7 +1928,7 @@ export function AdminBuyPageGallery({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
                 <ImageIcon size={18} className="text-[#d4af37]" />
-                Select Photo from Media Library
+                Select {isUkUsed ? "UK Used" : "Brand New"} Photo from Media Library
               </h3>
               <button
                 type="button"
@@ -1942,6 +1942,7 @@ export function AdminBuyPageGallery({
             <div className="flex-1 min-h-0 overflow-y-auto pr-1">
               <AdminMediaLibrary
                 isPicker
+                conditionLane={activeLane}
                 onSelect={(asset: MediaItem) => {
                   void handleMediaSelect(asset);
                 }}

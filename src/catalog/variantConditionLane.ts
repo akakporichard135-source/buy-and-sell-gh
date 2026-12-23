@@ -135,7 +135,17 @@ export function buildConditionLaneProduct(product: Product, lane: VariantConditi
       : "UK Used";
   const stockQuantity = purchasableVariants.reduce((sum, variant) => sum + variant.stockQuantity, 0);
   const storage = [...new Set(purchasableVariants.map((variant) => variant.storage?.trim()).filter(Boolean) as string[])];
-  const colors = [...new Set(purchasableVariants.map((variant) => variant.finish?.trim()).filter(Boolean) as string[])];
+  const variantFinishes = [...new Set(purchasableVariants.map((variant) => variant.finish?.trim()).filter(Boolean) as string[])];
+  const isMixedLaneParent = hasMixedProductVariantConditionLanes(product);
+  const colors = variantFinishes.length > 0
+    ? variantFinishes
+    : (lane === "brand-new" || !isMixedLaneParent)
+      ? (product.colors ?? [])
+      : [];
+  const defaultColor =
+    colors.find((c) => c.toLowerCase() === (product.defaultColor || "").toLowerCase()) ??
+    colors[0] ??
+    "";
 
   const laneImages = getProductImagesForConditionLane(product, lane);
   const originalPrimary = product.images[product.primaryImageIndex ?? 0];
@@ -158,7 +168,7 @@ export function buildConditionLaneProduct(product: Product, lane: VariantConditi
     priceOnRequest: startingPrice <= 0,
     storage,
     colors,
-    defaultColor: colors[0] ?? "",
+    defaultColor,
     stockQuantity,
     stockStatus: stockQuantity > 0 ? "In Stock" : "Out of Stock",
     available: product.archived !== true && product.available !== false && purchasableVariants.length > 0,

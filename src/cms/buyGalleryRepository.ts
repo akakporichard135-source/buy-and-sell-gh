@@ -768,7 +768,7 @@ export function useBuyGallery(
   screenSize?: string,
   fallbackImages?: { src: string; alt: string }[],
   watchBand?: { style?: string; color?: string },
-  options: { requireManagedImages?: boolean } = {}
+  options: { requireManagedImages?: boolean; strictColorIsolation?: boolean } = {}
 ): {
   gallery: ProductBuyGallery;
   images: ColorGalleryImage[];
@@ -834,6 +834,7 @@ export function useBuyGallery(
     watchBandStyle: watchBand?.style,
     watchBandColor: watchBand?.color,
     requireManagedImages: options.requireManagedImages,
+    strictColorIsolation: options.strictColorIsolation,
   });
 
   const images: ColorGalleryImage[] = resolvedColorGallery.images.map((it) => ({

@@ -207,7 +207,11 @@ function buildVariantSaleInfo(price: number, previousPrice?: number | null, expl
   return { previousPrice: prev, isSale };
 }
 
-function exactVariantMatchesSelection(variant: ProductVariant, selection: VariantSelectionInput): boolean {
+function exactVariantMatchesSelection(
+  variant: ProductVariant,
+  selection: VariantSelectionInput,
+  parentColors?: string[]
+): boolean {
   const strictRecordedDimensions: Array<[string | undefined, string | undefined]> = [
     [selection.appleModelIdentifier, variant.appleModelIdentifier],
     [selection.regionOfSale, variant.regionOfSale],
@@ -218,6 +222,20 @@ function exactVariantMatchesSelection(variant: ProductVariant, selection: Varian
     return token.length > 0 && (!recorded || normalizeSpecToken(recorded) !== token);
   })) return false;
 
+  // Match finish consistently with Migration 033 & orderSelectionValidation.ts:
+  // when a variant records a specific finish, it must match; when a variant is shared
+  // across finishes (variant.finish is null/empty), any recorded parent colour is valid.
+  const finishInput = selection.finish || extractPrimaryColorLabel(selection.color);
+  const finishToken = normalizeSpecToken(finishInput);
+  if (finishToken && finishToken !== "standard") {
+    if (variant.finish?.trim()) {
+      if (normalizeSpecToken(variant.finish) !== finishToken) return false;
+    } else if (parentColors && parentColors.length > 0) {
+      const allowedByParent = parentColors.some((c) => normalizeSpecToken(c) === finishToken);
+      if (!allowedByParent) return false;
+    }
+  }
+
   const requested: Array<[string | undefined, string | undefined]> = [
     [selection.storage, variant.storage],
     [selection.chip, variant.chip],
@@ -227,7 +245,6 @@ function exactVariantMatchesSelection(variant: ProductVariant, selection: Varian
     [selection.appleModelIdentifier, variant.appleModelIdentifier],
     [selection.regionOfSale, variant.regionOfSale],
     [selection.simConfiguration, variant.simConfiguration],
-    [selection.finish || extractPrimaryColorLabel(selection.color), variant.finish],
   ];
   if (selection.condition && normalizeSpecToken(selection.condition) !== normalizeSpecToken(variant.condition)) return false;
   return requested.every(([requestedValue, recordedValue]) => {
@@ -339,7 +356,7 @@ export function resolveProductSelection(
     const exactById = allVariants.find((variant) => variant.id === selection.variantId);
     const exactBelongsToProduct = Boolean(exactById && exactById.productId === product.id);
     const exactIsInLane = Boolean(exactById && (!selection.conditionLane || getVariantConditionLane(exactById.condition) === selection.conditionLane));
-    if (!exactById || !exactBelongsToProduct || !exactIsInLane || !exactVariantMatchesSelection(exactById, selection)) {
+    if (!exactById || !exactBelongsToProduct || !exactIsInLane || !exactVariantMatchesSelection(exactById, selection, product.colors)) {
       return {
         product,
         variant: exactById,
@@ -420,8 +437,54 @@ export function resolveProductSelection(
       : [];
 
     if (matchingStorageVariants.length > 0) {
+      // Strict hardware dimension guard: if the customer requested a specific SIM configuration,
+      // region of sale, or Apple model identifier (and variants record that dimension), NEVER
+      // silently fall back to a different SIM / region / hardware SKU's price or stock!
+      const requestedSimToken = normalizeSpecToken(selection.simConfiguration);
+      const requestedRegionToken = normalizeSpecToken(selection.regionOfSale);
+      const requestedModelToken = normalizeSpecToken(selection.appleModelIdentifier);
+
+      const hasRecordedSimVariants = variants.some((v) => Boolean(v.simConfiguration?.trim()));
+      const hasRecordedRegionVariants = variants.some((v) => Boolean(v.regionOfSale?.trim()));
+      const hasRecordedModelVariants = variants.some((v) => Boolean(v.appleModelIdentifier?.trim()));
+
+      let candidateStorageVariants = matchingStorageVariants;
+      if (requestedSimToken && hasRecordedSimVariants) {
+        candidateStorageVariants = candidateStorageVariants.filter(
+          (v) => Boolean(v.simConfiguration) && normalizeSpecToken(v.simConfiguration) === requestedSimToken
+        );
+      }
+      if (requestedRegionToken && hasRecordedRegionVariants) {
+        candidateStorageVariants = candidateStorageVariants.filter(
+          (v) => Boolean(v.regionOfSale) && normalizeSpecToken(v.regionOfSale) === requestedRegionToken
+        );
+      }
+      if (requestedModelToken && hasRecordedModelVariants) {
+        candidateStorageVariants = candidateStorageVariants.filter(
+          (v) => Boolean(v.appleModelIdentifier) && normalizeSpecToken(v.appleModelIdentifier) === requestedModelToken
+        );
+      }
+
+      if (candidateStorageVariants.length === 0) {
+        return {
+          product,
+          variant: undefined,
+          matchType: "unavailable",
+          purchasable: false,
+          reason: "variant_unavailable",
+          errorMessage: `${product.name} (${rawStorage || resolvedStorage}) is not available in the selected SIM / hardware configuration.`,
+          price: 0,
+          previousPrice: null,
+          isSale: false,
+          effectiveStock: 0,
+          resolvedStorage: rawStorage || resolvedStorage,
+          resolvedColor,
+          colorVariantId,
+        };
+      }
+
       // Rank matching variants by secondary attributes (chip, memory, screenSize, connectivity, finish)
-      const ranked = [...matchingStorageVariants].sort((a, b) => {
+      const ranked = [...candidateStorageVariants].sort((a, b) => {
         const diff = scoreSecondaryAttributes(b, selection) - scoreSecondaryAttributes(a, selection);
         if (diff !== 0) return diff;
         return (a.position ?? 0) - (b.position ?? 0);
@@ -435,9 +498,9 @@ export function resolveProductSelection(
           variant: unavailableRef,
           matchType: "unavailable",
           purchasable: false,
-          reason: "variant_unavailable",
+          reason: unavailableRef.price > 0 ? "variant_unavailable" : "unpriced",
           errorMessage: `${product.name} (${rawStorage || unavailableRef.storage}) is currently out of stock.`,
-          price: unavailableRef.price > 0 ? unavailableRef.price : basePrice,
+          price: requestedSimToken ? 0 : (unavailableRef.price > 0 ? unavailableRef.price : basePrice),
           previousPrice: unavailableRef.previousPrice ?? null,
           isSale: Boolean(unavailableRef.isSale),
           effectiveStock: 0,
