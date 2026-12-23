@@ -634,7 +634,7 @@ export function AppleDeviceConfigurator({
     if (!activeProduct) return null;
     const effectiveStorage =
       category === "watch"
-        ? selectedConnectivity || selectedCaseSize || "Standard"
+        ? "Standard"
         : selectedStorage || "Standard";
     return resolveConfiguredPrice(activeProduct, {
       storage: exactVariantMatch.variant?.storage || effectiveStorage,

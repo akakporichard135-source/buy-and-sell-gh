@@ -236,8 +236,16 @@ function exactVariantMatchesSelection(
     }
   }
 
+  // Mirror Production create_order_request: Apple Watch variants record caseSize/screenSize +
+  // connectivity rather than storage, while the UI formats storage as a display summary
+  // (e.g. "49mm / GPS + Cellular"). Never reject a matched Watch variant on display-only storage.
+  const isDisplayOnlyWatchStorage =
+    !variant.storage?.trim() &&
+    Boolean(selection.connectivity?.trim() || selection.screenSize?.trim()) &&
+    Boolean(variant.connectivity?.trim() || variant.screenSize?.trim());
+
   const requested: Array<[string | undefined, string | undefined]> = [
-    [selection.storage, variant.storage],
+    ...(isDisplayOnlyWatchStorage ? [] : [[selection.storage, variant.storage] as [string | undefined, string | undefined]]),
     [selection.chip, variant.chip],
     [selection.memory, variant.memory],
     [selection.screenSize, variant.screenSize],

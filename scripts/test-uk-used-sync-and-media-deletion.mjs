@@ -378,5 +378,53 @@ export async function testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outd
     "ProductDetailsPage forwards conditionLane when adding UK Used items to bag"
   );
 
+  // Apple Watch UK Used variant (storage: null, screenSize: "49mm", connectivity: "GPS + Cellular")
+  const variantSelMod = await bundle(
+    path.join(projectRoot, "src/utils/variantSelection.ts"),
+    path.join(outdir, "variantSelection.mjs")
+  );
+  const ukWatchUltra = {
+    ...brandNewIphone,
+    id: "apple-watch-ultra",
+    slug: "apple-watch-ultra",
+    name: "Apple Watch Ultra",
+    category: "Apple Watches",
+    condition: "Very Good",
+    stockQuantity: 0,
+    stockStatus: "Out of Stock",
+    storage: ["GPS + Cellular"],
+    colors: ["Natural Titanium"],
+    images: [{ id: "w-1", src: "https://cdn.test/watch-ultra.jpg", alt: "Watch Ultra", conditionLane: "uk-used", variantIds: ["v-watch-49"] }],
+    variants: [
+      {
+        id: "v-watch-49",
+        productId: "apple-watch-ultra",
+        title: "Apple Watch Ultra 49mm GPS + Cellular (Very Good)",
+        storage: "",
+        screenSize: "49mm",
+        connectivity: "GPS + Cellular",
+        condition: "Very Good",
+        price: 7800,
+        stockQuantity: 10,
+        stockStatus: "In Stock",
+        available: true,
+        position: 0,
+      },
+    ],
+  };
+  const watchRes = variantSelMod.resolveProductSelection(ukWatchUltra, {
+    storage: "49mm / GPS + Cellular",
+    color: "Natural Titanium / Ocean Band (Midnight, M/L)",
+    finish: "Natural Titanium",
+    screenSize: "49mm",
+    connectivity: "GPS + Cellular",
+    condition: "Very Good",
+    conditionLane: "uk-used",
+    variantId: "v-watch-49",
+  });
+  assert.equal(watchRes.purchasable, true, "UK Used Apple Watch Ultra with screenSize+connectivity and null storage must be purchasable");
+  assert.equal(watchRes.price, 7800, "UK Used Apple Watch Ultra resolves exact recorded price GH₵7,800");
+  assert.equal(watchRes.effectiveStock, 10, "UK Used Apple Watch Ultra resolves variant stock even when parent stock is 0");
+
   console.log("UK Used inventory sync, classification transfer & synchronized media deletion tests passed!");
 }
