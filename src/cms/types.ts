@@ -498,6 +498,8 @@ export interface MediaItem {
   fileSize?: number;
   mimeType: string;
   category: "hero" | "storefront" | "flyer" | "product" | "brand" | "other";
+  /** Optional explicit inventory lane tag for product-derived or reclassified UK Used media. */
+  conditionLane?: "brand-new" | "uk-used";
   alt: string;
   aspectRatio?: string;
   fit?: "cover" | "contain";

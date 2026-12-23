@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { isProductUnavailable } from "../catalog/productCatalog";
+import { isProductUkUsedOnly } from "../catalog/conditionIsolation";
 import { buildConditionLaneProduct } from "../catalog/variantConditionLane";
 import { ProductGrid } from "../components/ProductGrid";
 import { SEO } from "../components/SEO";
@@ -111,6 +112,7 @@ export function CategoryPage() {
       });
     }
     return activeProducts
+      .filter((product) => !isProductUkUsedOnly(product))
       .filter((product) => productMatchesCategorySlug(product, categorySlug))
       .filter((product) => ["iphones", "ipads", "apple-watch", "macbooks", "airpods", "accessories"].includes(categorySlug) || !isProductUnavailable(product));
   }, [activeProducts, categorySlug]);

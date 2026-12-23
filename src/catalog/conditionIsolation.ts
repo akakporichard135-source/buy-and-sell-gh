@@ -1,6 +1,7 @@
-import type { Product, ProductCondition } from "../types/product";
+import type { Product, ProductCondition, ProductImage, ProductVariant } from "../types/product";
 import { createProductSlug } from "./productCatalog";
 import { isUkUsedProduct } from "./shopClassification";
+import { getVariantConditionLane } from "./variantConditionLane";
 
 export type InventoryConditionLane = "brand-new" | "uk-used";
 
@@ -31,11 +32,182 @@ export function getCounterpartLaneForConditionChange(
 
 /**
  * Authoritative inventory lane classification shared across Storefront & Admin.
+ * When a product has recorded variants in exactly one lane, that lane is authoritative
+ * so pure UK Used products with stale parent metadata cannot leak into Brand New.
  */
 export function getProductConditionLane(
-  product: Pick<Product, "slug" | "name" | "model" | "category" | "mainWebsiteSection" | "condition" | "tags">
+  product: Pick<Product, "slug" | "name" | "model" | "category" | "mainWebsiteSection" | "condition" | "tags"> & {
+    variants?: ProductVariant[];
+    conditionLane?: InventoryConditionLane;
+  }
 ): InventoryConditionLane {
+  if (product.conditionLane === "uk-used" || product.conditionLane === "brand-new") {
+    return product.conditionLane;
+  }
+  const variants = product.variants ?? [];
+  if (variants.length > 0) {
+    const lanes = new Set(
+      variants
+        .map((variant) => getVariantConditionLane(variant.condition))
+        .filter((lane): lane is InventoryConditionLane => lane !== null)
+    );
+    if (lanes.size === 1) {
+      return [...lanes][0];
+    }
+  }
   return isUkUsedProduct(product) ? "uk-used" : "brand-new";
+}
+
+/**
+ * True when a product belongs exclusively to the UK Used marketplace
+ * (either all of its recorded variants are UK Used, or it is a standalone UK Used product).
+ * Brand New storefronts use this to automatically remove devices transferred to UK Used.
+ */
+export function isProductUkUsedOnly(
+  product: Pick<Product, "slug" | "name" | "model" | "category" | "mainWebsiteSection" | "condition" | "tags"> & {
+    variants?: ProductVariant[];
+    conditionLane?: InventoryConditionLane;
+  } | null | undefined
+): boolean {
+  if (!product) return false;
+  const variants = product.variants ?? [];
+  if (variants.length > 0) {
+    const hasUk = variants.some((v) => getVariantConditionLane(v.condition) === "uk-used");
+    const hasBrandNew = variants.some((v) => getVariantConditionLane(v.condition) === "brand-new");
+    return hasUk && !hasBrandNew;
+  }
+  return getProductConditionLane(product) === "uk-used";
+}
+
+/**
+ * True when a CMS card pointing at `matchedProduct` should be hidden from Brand New shelves
+ * because that product was reclassified to UK Used and no other active Brand New variant-backed
+ * record exists for that exact family prefix (e.g. keeps `ipad-pro` hero card alive while
+ * `ipad-pro-11-inch-m5` is Brand New, but hides `iphone-18-pro` or `macbook-neo` if moved to UK Used).
+ */
+export function isBrandNewCardSuppressedByUkUsedTransfer(
+  matchedProduct: Product | null | undefined,
+  allProducts: Product[]
+): boolean {
+  if (!matchedProduct || !isProductUkUsedOnly(matchedProduct)) return false;
+  const baseSlug = (matchedProduct.slug || "").toLowerCase();
+  if (!baseSlug) return true;
+  const hasBrandNewSubModel = allProducts.some(
+    (other) =>
+      other.id !== matchedProduct.id &&
+      !other.archived &&
+      other.available !== false &&
+      !isProductUkUsedOnly(other) &&
+      (other.slug || "").toLowerCase().startsWith(`${baseSlug}-`)
+  );
+  return !hasBrandNewSubModel;
+}
+
+export interface ProductLaneTransferPlan {
+  product: Product;
+  fromLane: InventoryConditionLane;
+  toLane: InventoryConditionLane;
+  targetCondition: ProductCondition;
+  variantsToUpdate: Array<{ id: string; condition: ProductCondition }>;
+  laneChanged: boolean;
+}
+
+/**
+ * Safely and repeatably prepares an in-place Brand New <-> UK Used classification transfer.
+ *
+ * Guarantees:
+ * - Updates parent `condition` and authoritative `inventory:uk-used` / `inventory:brand-new` tag.
+ * - Remaps all existing product images to the target `conditionLane` and matching `variantIds`
+ *   so existing images transfer immediately without requiring re-upload.
+ * - Schedules ONLY `condition` updates on variants belonging to the previous lane.
+ * - NEVER modifies `stockQuantity`, `price`, `previousPrice`, `stockStatus`, `available`,
+ *   or hardware/SIM metadata on any product or variant.
+ */
+export function prepareProductLaneTransfer(
+  product: Product,
+  targetLane: InventoryConditionLane,
+  requestedCondition?: ProductCondition
+): ProductLaneTransferPlan {
+  const fromLane = getProductConditionLane(product);
+  const resolvedCondition: ProductCondition =
+    targetLane === "brand-new"
+      ? "Brand New"
+      : requestedCondition &&
+          (requestedCondition === "UK Used" ||
+            requestedCondition === "Excellent" ||
+            requestedCondition === "Very Good")
+        ? requestedCondition
+        : product.condition === "Excellent" ||
+            product.condition === "Very Good" ||
+            product.condition === "UK Used"
+          ? product.condition
+          : "UK Used";
+
+  const existingVariants = product.variants ?? [];
+  const variantsToUpdate: Array<{ id: string; condition: ProductCondition }> = [];
+  const nextVariants: ProductVariant[] = existingVariants.map((variant) => {
+    const currentVarLane = getVariantConditionLane(variant.condition);
+    const shouldReclassify =
+      currentVarLane !== targetLane && (currentVarLane === fromLane || currentVarLane === null);
+    if (shouldReclassify) {
+      variantsToUpdate.push({ id: variant.id, condition: resolvedCondition });
+      return { ...variant, condition: resolvedCondition };
+    }
+    return variant;
+  });
+
+  const targetVariantIds = nextVariants
+    .filter((variant) => getVariantConditionLane(variant.condition) === targetLane)
+    .map((variant) => variant.id);
+
+  const nextImages: ProductImage[] = (product.images ?? [])
+    .filter((img) => Boolean(img?.src?.trim()))
+    .map((img) => {
+      const existingValidTargetIds = (img.variantIds ?? []).filter((id) =>
+        targetVariantIds.includes(id)
+      );
+      const nextVariantIds =
+        targetVariantIds.length > 0
+          ? existingValidTargetIds.length > 0
+            ? existingValidTargetIds
+            : targetVariantIds
+          : undefined;
+      return {
+        ...img,
+        conditionLane: targetLane,
+        ...(nextVariantIds ? { variantIds: nextVariantIds } : { variantIds: undefined }),
+      };
+    });
+
+  // Strip Brand New-only family membership tags when moving to UK Used
+  const cleanedTags = (product.tags ?? []).filter(
+    (tag) => !(targetLane === "uk-used" && tag.startsWith("family:"))
+  );
+  const nextTags = withInventoryLaneTag(cleanedTags, targetLane);
+
+  const nextProduct: Product = {
+    ...product,
+    condition: resolvedCondition,
+    conditionLane: targetLane,
+    tags: nextTags,
+    images: nextImages,
+    variants: nextVariants,
+    badges: [
+      product.newArrival ? "New Arrival" : "",
+      resolvedCondition,
+      product.stockStatus === "Sold" ? "Sold" : "",
+    ].filter(Boolean),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    product: nextProduct,
+    fromLane,
+    toLane: targetLane,
+    targetCondition: resolvedCondition,
+    variantsToUpdate,
+    laneChanged: fromLane !== targetLane,
+  };
 }
 
 /**

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { isProductImageEligible } from "../../../catalog/productCatalog";
+import { isProductUkUsedOnly } from "../../../catalog/conditionIsolation";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import { isUsedProductCondition } from "../../../utils/productImages";
 import { whatsappUrl } from "../../../utils/whatsapp";
@@ -28,7 +29,7 @@ export function StoreCategoryCatalogGrid({
   // Keep category shop grids strictly Brand New / Accessories with valid product imagery.
   // UK Used listings live exclusively in the centralized /uk-used marketplace.
   const brandNewEligible = products.filter(
-    (product) => !isUsedProductCondition(product.condition) && isProductImageEligible(product)
+    (product) => !isUsedProductCondition(product.condition) && !isProductUkUsedOnly(product) && isProductImageEligible(product)
   );
 
   // Filter products by activeSubnavId

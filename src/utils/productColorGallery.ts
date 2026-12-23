@@ -1935,7 +1935,17 @@ export function resolveColorGallery({
   // TIER 3b: Single-finish products (e.g. White AirPods, Silver Mac mini, Clear Case)
   // -------------------------------------------------------------------------
   const productColors = (product?.colors || []).map((c) => c.trim()).filter(Boolean);
-  if ((requireManagedImages || strictColorIsolation) && productColors.length > 1) {
+  const hasAnyExplicitColorTaggedImage =
+    laneProductImages.some((img) => Boolean(img.colorFinish?.trim())) ||
+    Boolean(galleryForLane?.colorVariantGalleries && Object.keys(galleryForLane.colorVariantGalleries).length > 0) ||
+    Boolean(galleryForLane?.finishItems && Object.keys(galleryForLane.finishItems).length > 0) ||
+    Boolean(galleryForLane?.items?.some((it) => Boolean(it.colorFinish?.trim() || it.colorVariantId?.trim())));
+  const hasUnassignedUkUsedUnitPhotos =
+    conditionLane === "uk-used" &&
+    !hasAnyExplicitColorTaggedImage &&
+    (laneProductImages.length > 0 || Boolean(galleryForLane?.items?.length));
+
+  if ((requireManagedImages || strictColorIsolation) && productColors.length > 1 && !hasUnassignedUkUsedUnitPhotos) {
     return finalize({
       images: [],
       mainImage: undefined,
@@ -2034,7 +2044,7 @@ export function resolveColorGallery({
 
     for (const img of ordered) {
       if (img.colorFinish?.trim() && !matchesTargetColorKey(img.colorFinish)) continue;
-      if (siblingColors.some((sib) => textMentionsColor(img.alt || "", sib))) continue;
+      if (!hasUnassignedUkUsedUnitPhotos && siblingColors.some((sib) => textMentionsColor(img.alt || "", sib))) continue;
       neutralCandidates.push({
         src: img.src,
         alt: img.alt || `${productName}${primaryColor ? ` — ${primaryColor}` : ""}`,

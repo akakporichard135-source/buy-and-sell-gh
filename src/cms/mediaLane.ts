@@ -14,8 +14,11 @@ const UK_USED_TOKEN_PATTERN = /\buk[\s_-]*used\b/i;
  * - All standard studio, storefront, and product assets default to `brand-new`.
  */
 export function getMediaItemConditionLane(
-  item: Pick<MediaItem, "storagePath" | "url" | "title" | "filename" | "alt" | "category">
+  item: Pick<MediaItem, "storagePath" | "url" | "title" | "filename" | "alt" | "category" | "conditionLane">
 ): VariantConditionLane {
+  if (item.conditionLane === "uk-used") {
+    return "uk-used";
+  }
   const normalizedPath = (item.storagePath || "").trim().replace(/^\/+/, "");
   if (UK_USED_PATH_PATTERN.test(normalizedPath)) {
     return "uk-used";
@@ -40,12 +43,16 @@ export function getMediaItemConditionLane(
 }
 
 /**
- * True only when a Media Library item has a genuine verified `uk-used/` storage path or URL
- * (safe for direct assignment to UK Used listings).
+ * True when a Media Library item has a genuine verified `uk-used/` storage path/URL
+ * OR is explicitly tagged `conditionLane: "uk-used"` from an authoritative UK Used product record
+ * (safe for direct assignment to UK Used listings while never leaking Brand New studio assets).
  */
 export function isVerifiedUkUsedMediaItem(
-  item: Pick<MediaItem, "storagePath" | "url">
+  item: Pick<MediaItem, "storagePath" | "url" | "conditionLane">
 ): boolean {
+  if (item.conditionLane === "uk-used") {
+    return true;
+  }
   const normalizedPath = (item.storagePath || "").trim().replace(/^\/+/, "");
   if (normalizedPath.toLowerCase().startsWith("uk-used/")) {
     return true;

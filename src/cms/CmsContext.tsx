@@ -12,6 +12,8 @@ import {
 import {
   deleteMediaItemById,
   deleteMediaItemPermanently,
+  type DeleteMediaAssetOptions,
+  type DeleteMediaAssetResult,
   discardHomepageDraft,
   discardHomepageLegacyDraft,
   discardIpadPageDraft,
@@ -189,9 +191,9 @@ interface CmsContextValue {
     },
     replacementFile?: File
   ) => Promise<MediaItem>;
-  deleteMedia: (id: string) => Promise<void>;
+  deleteMedia: (id: string, options?: DeleteMediaAssetOptions) => Promise<DeleteMediaAssetResult>;
   removeFromLibrary: (id: string) => Promise<void>;
-  deletePermanently: (id: string) => Promise<void>;
+  deletePermanently: (id: string, options?: DeleteMediaAssetOptions) => Promise<DeleteMediaAssetResult>;
   updateFaqs: (faqs: FaqItem[]) => Promise<FaqItem[]>;
   updatePage: <K extends keyof PageContentRegistry>(
     key: K,
@@ -566,15 +568,41 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
     setMedia((prev) => prev.filter((m) => m.id !== id));
   };
 
-  const handleDeletePermanently = async (id: string) => {
-    await deleteMediaItemPermanently(id);
-    setMedia((prev) => prev.filter((m) => m.id !== id));
+  const handleDeletePermanently = async (
+    id: string,
+    options?: DeleteMediaAssetOptions
+  ): Promise<DeleteMediaAssetResult> => {
+    const result = await deleteMediaItemPermanently(id, options);
+    if (result.deletedFromLibrary) {
+      setMedia((prev) => prev.filter((m) => m.id !== id));
+    }
+    if (result.unlinkedCmsRecords > 0 || result.unlinkedGalleries > 0) {
+      const [freshHomepage, freshSlices, freshMedia] = await Promise.all([
+        fetchHomepageContent().catch(() => homepage),
+        fetchAllPublicStorefrontSlices().catch(() => null),
+        fetchMediaLibrary().catch(() => null),
+      ]);
+      if (freshHomepage) setHomepage(freshHomepage);
+      if (freshSlices) {
+        setDepartments(freshSlices.departments);
+        setMainStore(freshSlices.mainStore);
+        setMacPage(freshSlices.macPage);
+        setIpadPage(freshSlices.ipadPage);
+        setIphonePage(freshSlices.iphonePage);
+        setWatchPage(freshSlices.watchPage);
+        setAirpodsPage(freshSlices.airpodsPage);
+        setAccessoriesPage(freshSlices.accessoriesPage);
+        setShopExperience(freshSlices.shopExperience);
+      }
+      if (freshMedia) setMedia(freshMedia);
+    }
+    return result;
   };
 
-  const handleDeleteMedia = async (id: string) => {
-    await deleteMediaItemPermanently(id);
-    setMedia((prev) => prev.filter((m) => m.id !== id));
-  };
+  const handleDeleteMedia = async (
+    id: string,
+    options?: DeleteMediaAssetOptions
+  ): Promise<DeleteMediaAssetResult> => handleDeletePermanently(id, options);
 
   const handleUpdateFaqs = async (newFaqs: FaqItem[]) => {
     const updated = await saveFaqs(newFaqs);

@@ -70,6 +70,7 @@ export function UkUsedMarketplacePage() {
         ev.type === "shop-experience" ||
         ev.type === "media"
       ) {
+        void refreshProducts().catch(() => {});
         void fetchAllPublishedBuyGalleries(true)
           .then(() => {
             if (active) setGalleryVersion((v) => v + 1);
@@ -550,6 +551,11 @@ function UkUsedMarketplaceCard({
       <div className="bsg-ukused-card-body">
         <div className="bsg-ukused-card-badges">
           <span className="bsg-ukused-badge-main">UK Used</span>
+          {listing.featured && (
+            <span className="bsg-ukused-badge-grade" data-testid={`uk-used-featured-badge-${listing.slug}`}>
+              Featured
+            </span>
+          )}
           {listing.gradeLabel && (
             <span className="bsg-ukused-badge-grade">{listing.gradeLabel}</span>
           )}

@@ -7,6 +7,8 @@ import { normalizeDisplayColorName } from "../utils/productColors";
 import {
   getAllDraftBuyGalleriesSync,
   getAllPublishedBuyGalleriesSync,
+  invalidateBuyGalleriesCache,
+  removeImageUrlFromBuyGalleries,
   type ProductBuyGallery,
 } from "./buyGalleryRepository";
 import {
@@ -1431,6 +1433,152 @@ export interface MediaAssetUsage {
   location: string;
   type: "hero" | "tile" | "flyer" | "storefront" | "brand" | "settings" | "learn-more" | "product-gallery" | "product" | "promotion" | "page";
   identifier: string;
+  /** Authoritative product ID when usage belongs to a product record or product gallery. */
+  productId?: string;
+  /** Authoritative product slug when usage belongs to a product record or product gallery. */
+  productSlug?: string;
+  /** Gallery slug key when usage belongs to a Buy Page gallery. */
+  gallerySlug?: string;
+}
+
+export interface DeleteMediaAssetOptions {
+  /**
+   * When true, removes references across matching products, galleries, and CMS before deleting.
+   * When false/omitted, preserves strict safety blocking if any live reference exists.
+   */
+  unlinkReferences?: boolean;
+  /**
+   * Optional list of product IDs to unlink (protects unrelated products sharing the same asset).
+   * When other products/CMS still use the asset, the Storage object and Media Library row stay intact.
+   */
+  onlyProductIds?: string[];
+  /** Whether to also clear CMS/homepage/page/Learn More references when unlinking everywhere (default true). */
+  includeCms?: boolean;
+}
+
+export interface DeleteMediaAssetResult {
+  unlinkedProducts: number;
+  unlinkedGalleries: number;
+  unlinkedCmsRecords: number;
+  deletedStorage: boolean;
+  deletedFromLibrary: boolean;
+  remainingUsages: number;
+}
+
+export const createMediaUrlMatcher = (
+  item: Pick<MediaItem, "url" | "storagePath">
+): ((candidate?: string | null) => boolean) => {
+  const normalizeComparableUrl = (raw?: string | null): string => {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return "";
+    const withoutQuery = trimmed.split("?")[0].split("#")[0];
+    try {
+      return decodeURIComponent(withoutQuery).toLowerCase();
+    } catch {
+      return withoutQuery.toLowerCase();
+    }
+  };
+
+  const extractPathname = (raw?: string | null): string => {
+    const cleaned = normalizeComparableUrl(raw);
+    if (!cleaned) return "";
+    try {
+      if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+        return new URL(cleaned).pathname.replace(/\/+$/, "");
+      }
+    } catch {
+      // Fall through to relative normalization
+    }
+    return cleaned.startsWith("/") ? cleaned.replace(/\/+$/, "") : `/${cleaned.replace(/\/+$/, "")}`;
+  };
+
+  const itemUrl = normalizeComparableUrl(item.url);
+  const itemPathname = extractPathname(item.url);
+  const itemStoragePath = (
+    extractManagedProductImagesStoragePath(item.storagePath, item.url) || ""
+  ).toLowerCase();
+
+  return (candidate?: string | null): boolean => {
+    if (!candidate) return false;
+    const c = normalizeComparableUrl(candidate);
+    if (!c) return false;
+    if (itemUrl && c === itemUrl) return true;
+
+    const candidateStoragePath = (
+      extractManagedProductImagesStoragePath(undefined, candidate) || ""
+    ).toLowerCase();
+    if (itemStoragePath && candidateStoragePath && itemStoragePath === candidateStoragePath) {
+      return true;
+    }
+    if (itemStoragePath && c === itemStoragePath) {
+      return true;
+    }
+
+    const candidatePathname = extractPathname(candidate);
+    if (
+      itemPathname &&
+      candidatePathname &&
+      itemPathname.length > 5 &&
+      candidatePathname === itemPathname
+    ) {
+      return true;
+    }
+    return false;
+  };
+};
+
+/**
+ * Recursively strips any image URL matching `urlMatches` from a CMS JSON structure:
+ * - Clears string image fields (`image`, `src`, `mobileImage`, `desktopImage`, `backgroundImage`, `posterUrl`, `emblemImage`, `logoUrl`, `bannerImage`, `processedImageUrl`) to `""`.
+ * - Removes array elements that are image objects (`{ src, ... }`) whose `src` matches so galleries never leave broken empty slots.
+ */
+export function stripMatchingMediaFromCmsTree<T>(
+  node: T,
+  urlMatches: (candidate?: string | null) => boolean
+): { value: T; changed: boolean } {
+  if (node === null || node === undefined) {
+    return { value: node, changed: false };
+  }
+  if (typeof node === "string") {
+    if (urlMatches(node)) {
+      return { value: "" as unknown as T, changed: true };
+    }
+    return { value: node, changed: false };
+  }
+  if (Array.isArray(node)) {
+    let changed = false;
+    const nextArr: unknown[] = [];
+    for (const el of node) {
+      if (
+        el &&
+        typeof el === "object" &&
+        !Array.isArray(el) &&
+        typeof (el as { src?: unknown }).src === "string" &&
+        (urlMatches((el as { src?: string }).src) ||
+          urlMatches((el as { imagePresentation?: { processedImageUrl?: string } }).imagePresentation?.processedImageUrl))
+      ) {
+        // Drop matching gallery image entry cleanly instead of leaving a broken placeholder
+        changed = true;
+        continue;
+      }
+      const child = stripMatchingMediaFromCmsTree(el, urlMatches);
+      if (child.changed) changed = true;
+      nextArr.push(child.value);
+    }
+    return { value: (changed ? nextArr : node) as T, changed };
+  }
+  if (typeof node === "object") {
+    let changed = false;
+    const obj = node as Record<string, unknown>;
+    const nextObj: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      const child = stripMatchingMediaFromCmsTree(v, urlMatches);
+      if (child.changed) changed = true;
+      nextObj[k] = child.value;
+    }
+    return { value: (changed ? nextObj : node) as T, changed };
+  }
+  return { value: node, changed: false };
 }
 
 export interface PromotionUsageRecord {
@@ -1475,63 +1623,7 @@ export const getMediaAssetUsages = (
   const usages: MediaAssetUsage[] = [];
   if (!item) return usages;
 
-  const normalizeComparableUrl = (raw?: string | null): string => {
-    const trimmed = (raw || "").trim();
-    if (!trimmed) return "";
-    const withoutQuery = trimmed.split("?")[0].split("#")[0];
-    try {
-      return decodeURIComponent(withoutQuery).toLowerCase();
-    } catch {
-      return withoutQuery.toLowerCase();
-    }
-  };
-
-  const extractPathname = (raw?: string | null): string => {
-    const cleaned = normalizeComparableUrl(raw);
-    if (!cleaned) return "";
-    try {
-      if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
-        return new URL(cleaned).pathname.replace(/\/+$/, "");
-      }
-    } catch {
-      // Fall through to relative normalization
-    }
-    return cleaned.startsWith("/") ? cleaned.replace(/\/+$/, "") : `/${cleaned.replace(/\/+$/, "")}`;
-  };
-
-  const itemUrl = normalizeComparableUrl(item.url);
-  const itemPathname = extractPathname(item.url);
-  const itemStoragePath = (
-    extractManagedProductImagesStoragePath(item.storagePath, item.url) || ""
-  ).toLowerCase();
-
-  const urlMatches = (candidate?: string | null) => {
-    if (!candidate) return false;
-    const c = normalizeComparableUrl(candidate);
-    if (!c) return false;
-    if (itemUrl && c === itemUrl) return true;
-
-    const candidateStoragePath = (
-      extractManagedProductImagesStoragePath(undefined, candidate) || ""
-    ).toLowerCase();
-    if (itemStoragePath && candidateStoragePath && itemStoragePath === candidateStoragePath) {
-      return true;
-    }
-    if (itemStoragePath && c === itemStoragePath) {
-      return true;
-    }
-
-    const candidatePathname = extractPathname(candidate);
-    if (
-      itemPathname &&
-      candidatePathname &&
-      itemPathname.length > 5 &&
-      candidatePathname === itemPathname
-    ) {
-      return true;
-    }
-    return false;
-  };
+  const urlMatches = createMediaUrlMatcher(item);
 
   // 1. Homepage Heroes
   if (homepage?.heroes) {
@@ -1852,6 +1944,9 @@ export const getMediaAssetUsages = (
               location: `Product Buy Gallery${scopeLabel ? ` ${scopeLabel}` : ""} [${prodLabel}${laneTag}]${it.colorFinish ? ` — ${it.colorFinish}` : ""}`,
               type: "product-gallery",
               identifier: uid,
+              productId: gal.productId,
+              productSlug: gal.slug || prodSlug.split("::")[0],
+              gallerySlug: prodSlug,
             });
           }
         }
@@ -1866,6 +1961,9 @@ export const getMediaAssetUsages = (
               location: `Product Buy Gallery${scopeLabel ? ` ${scopeLabel}` : ""} [${prodLabel}${laneTag}] — Finish: ${finishLabel}`,
               type: "product-gallery",
               identifier: uid,
+              productId: gal.productId,
+              productSlug: gal.slug || prodSlug.split("::")[0],
+              gallerySlug: prodSlug,
             });
           }
         }
@@ -1881,6 +1979,9 @@ export const getMediaAssetUsages = (
               location: `Product Buy Gallery${scopeLabel ? ` ${scopeLabel}` : ""} [${prodLabel}${laneTag}] — Finish: ${finishLabel}`,
               type: "product-gallery",
               identifier: uid,
+              productId: gal.productId,
+              productSlug: gal.slug || prodSlug.split("::")[0],
+              gallerySlug: prodSlug,
             });
           }
         }
@@ -1920,6 +2021,8 @@ export const getMediaAssetUsages = (
           location: `Product [${prodName}] — Primary Thumbnail`,
           type: "product",
           identifier: uid,
+          productId: prod.id,
+          productSlug: prod.slug,
         });
       }
     }
@@ -1937,6 +2040,8 @@ export const getMediaAssetUsages = (
             location: `Product [${prodName}] — ${laneText} Gallery${finishSuffix}${variantSuffix}`,
             type: "product",
             identifier: uid,
+            productId: prod.id,
+            productSlug: prod.slug,
           });
         }
       }
@@ -1951,6 +2056,8 @@ export const getMediaAssetUsages = (
             location: `Product [${prodName}] — Colour Image (${colorName})`,
             type: "product",
             identifier: uid,
+            productId: prod.id,
+            productSlug: prod.slug,
           });
         }
       }
@@ -2179,12 +2286,15 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
   if (!supabase) return local;
 
   try {
-    const [{ data, error }, pubLmRes] = await Promise.all([
+    const [{ data, error }, pubLmRes, ukProductsRes] = await Promise.all([
       supabase
         .from("media_library")
         .select("*")
         .order("created_at", { ascending: false }),
       supabase.from("learn_more_published").select("id, content"),
+      supabase
+        .from("products")
+        .select("id, slug, name, condition, images, tags, archived, updated_at"),
     ]);
 
     const publishedLearnMorePages: LearnMoreContent[] = [];
@@ -2226,7 +2336,65 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
         withLearnMore,
         deletedIds
       );
-      const completeList = [...withLearnMore, ...productColorDerived];
+      const baseAndDerived = [...withLearnMore, ...productColorDerived];
+
+      // Surface existing UK Used product photos directly in the UK Used Media Library
+      // (strictly tagged conditionLane: "uk-used" so they never leak into Brand New pickers).
+      const existingUrlSet = new Set(
+        baseAndDerived.map((m) => (m.url || "").trim().toLowerCase().split("?")[0])
+      );
+      const ukUsedProductDerived: MediaItem[] = [];
+      if (!ukProductsRes.error && Array.isArray(ukProductsRes.data)) {
+        for (const prodRow of ukProductsRes.data) {
+          const imgs = Array.isArray(prodRow.images)
+            ? (prodRow.images as Array<{ id?: string; src?: string; alt?: string; conditionLane?: string }>)
+            : [];
+          const condLower = String(prodRow.condition || "").trim().toLowerCase();
+          const tagsArr = Array.isArray(prodRow.tags) ? (prodRow.tags as string[]) : [];
+          const prodIsUkUsed =
+            condLower === "uk used" ||
+            condLower === "excellent" ||
+            condLower === "very good" ||
+            tagsArr.includes("inventory:uk-used");
+
+          imgs.forEach((img, idx) => {
+            const rawSrc = (img?.src || "").trim();
+            if (!rawSrc || rawSrc.startsWith("local-media://") || rawSrc.startsWith("blob:")) return;
+            const imgIsUkUsed = img?.conditionLane === "uk-used" || prodIsUkUsed;
+            if (!imgIsUkUsed) return;
+            const normUrl = rawSrc.toLowerCase().split("?")[0];
+            if (existingUrlSet.has(normUrl)) return;
+            const derivedId = `media-ukprod-${prodRow.id}-${idx}`;
+            if (deletedIds.has(derivedId)) return;
+            existingUrlSet.add(normUrl);
+            const filename = rawSrc.split("/").pop()?.split("?")[0] || `${prodRow.slug || prodRow.id}.jpg`;
+            const managedPath = extractManagedProductImagesStoragePath(undefined, rawSrc) || undefined;
+            ukUsedProductDerived.push({
+              id: derivedId,
+              title: `${prodRow.name || prodRow.slug || prodRow.id} (UK Used)`,
+              filename,
+              url: rawSrc,
+              storagePath: managedPath,
+              mimeType: filename.endsWith(".png")
+                ? "image/png"
+                : filename.endsWith(".webp")
+                  ? "image/webp"
+                  : filename.endsWith(".avif")
+                    ? "image/avif"
+                    : "image/jpeg",
+              category: "product",
+              conditionLane: "uk-used",
+              alt: img?.alt || `${prodRow.name || prodRow.slug} UK Used`,
+              fit: "contain",
+              position: "center",
+              createdAt: prodRow.updated_at || new Date().toISOString(),
+              updatedAt: prodRow.updated_at || new Date().toISOString(),
+            });
+          });
+        }
+      }
+
+      const completeList = [...ukUsedProductDerived, ...baseAndDerived];
       writeLocal(CMS_STORAGE_KEY_MEDIA, completeBase);
 
       // Check if any default items are missing from Supabase (excluding deleted items)
@@ -2380,7 +2548,7 @@ export const fetchLiveMediaAssetUsages = async (
       lmDraftRes,
       promosRes,
     ] = await Promise.all([
-      supabase.from("products").select("id, slug, name, images, color_images"),
+      supabase.from("products").select("id, slug, name, images, tags, primary_image"),
       supabase
         .from("storefront_content")
         .select("key, config")
@@ -2391,16 +2559,34 @@ export const fetchLiveMediaAssetUsages = async (
     ]);
 
     if (!productsRes.error && Array.isArray(productsRes.data)) {
-      liveProducts = productsRes.data.map((row) => ({
-        id: String(row.id),
-        slug: String(row.slug || row.id),
-        name: String(row.name || row.slug || row.id),
-        images: Array.isArray(row.images) ? (row.images as Product["images"]) : [],
-        colorImages:
-          row.color_images && typeof row.color_images === "object"
-            ? (row.color_images as Record<string, string>)
-            : {},
-      }));
+      liveProducts = productsRes.data.map((row) => {
+        const parsedColorImages: Record<string, string> = {};
+        if (Array.isArray(row.tags)) {
+          for (const tag of row.tags as string[]) {
+            if (typeof tag === "string" && tag.startsWith("finish-img:")) {
+              const eqIdx = tag.indexOf("=");
+              if (eqIdx > 11) {
+                const cName = tag.slice(11, eqIdx);
+                try {
+                  parsedColorImages[cName] = decodeURIComponent(tag.slice(eqIdx + 1));
+                } catch {
+                  parsedColorImages[cName] = tag.slice(eqIdx + 1);
+                }
+              }
+            }
+          }
+        }
+        const imgs = Array.isArray(row.images) ? (row.images as Product["images"]) : [];
+        const primaryIdx = typeof row.primary_image === "number" ? row.primary_image : 0;
+        return {
+          id: String(row.id),
+          slug: String(row.slug || row.id),
+          name: String(row.name || row.slug || row.id),
+          images: imgs,
+          thumbnail: imgs[primaryIdx]?.src || imgs[0]?.src,
+          colorImages: parsedColorImages,
+        };
+      });
     }
 
     if (!buyGalRes.error && Array.isArray(buyGalRes.data)) {
@@ -2453,7 +2639,291 @@ export const fetchLiveMediaAssetUsages = async (
   });
 };
 
-export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
+/**
+ * Unlinks a media asset from referencing products, Buy Page galleries, UK Used overrides,
+ * and (when requested) storefront/homepage/page/Learn More CMS records, then invalidates
+ * caches and broadcasts live storefront refreshes.
+ *
+ * Strictly preserves product `stock_quantity`, `price`, `available`, and unrelated galleries.
+ */
+export const unlinkMediaAssetReferences = async (
+  target: MediaItem,
+  options?: { onlyProductIds?: string[]; includeCms?: boolean }
+): Promise<{
+  unlinkedProducts: number;
+  unlinkedGalleries: number;
+  unlinkedCmsRecords: number;
+}> => {
+  await assertAdminAal2();
+  const urlMatches = createMediaUrlMatcher(target);
+  const onlyProductIdSet = options?.onlyProductIds?.length
+    ? new Set(options.onlyProductIds.map((id) => id.trim()))
+    : null;
+  const includeCms = options?.includeCms !== false && !onlyProductIdSet;
+  const now = new Date().toISOString();
+
+  let unlinkedProducts = 0;
+  let unlinkedGalleries = 0;
+  let unlinkedCmsRecords = 0;
+  const affectedSlugs: string[] = [];
+
+  if (supabase && !isLocalAdminActive()) {
+    const client = getSupabaseOrThrow();
+
+    // 1. Unlink from `public.products` (NEVER touches stock_quantity, price, or available!)
+    const { data: prodRows, error: prodFetchErr } = await client
+      .from("products")
+      .select("id, slug, images, primary_image, tags");
+
+    if (prodFetchErr) {
+      throw new Error(`Could not inspect products while unlinking image: ${prodFetchErr.message}`);
+    }
+
+    for (const row of prodRows || []) {
+      const prodId = String(row.id);
+      const prodSlug = String(row.slug || row.id);
+      if (onlyProductIdSet && !onlyProductIdSet.has(prodId) && !onlyProductIdSet.has(prodSlug)) {
+        continue;
+      }
+
+      const rawImages = Array.isArray(row.images)
+        ? (row.images as Array<{ src?: string; imagePresentation?: { processedImageUrl?: string } }>)
+        : [];
+      const nextImages = rawImages.filter(
+        (img) => !urlMatches(img?.src) && !urlMatches(img?.imagePresentation?.processedImageUrl)
+      );
+
+      const rawTags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
+      const nextTags = rawTags.filter((tag) => {
+        if (typeof tag !== "string" || !tag.startsWith("finish-img:")) return true;
+        const eqIdx = tag.indexOf("=");
+        if (eqIdx <= 11) return true;
+        let urlPart = tag.slice(eqIdx + 1);
+        try {
+          urlPart = decodeURIComponent(urlPart);
+        } catch {
+          // Keep raw value
+        }
+        return !urlMatches(urlPart);
+      });
+
+      const imagesChanged = nextImages.length !== rawImages.length;
+      const tagsChanged = nextTags.length !== rawTags.length;
+      if (!imagesChanged && !tagsChanged) continue;
+
+      const prevPrimary = typeof row.primary_image === "number" ? row.primary_image : 0;
+      const nextPrimary = nextImages.length > 0 ? Math.min(Math.max(0, prevPrimary), nextImages.length - 1) : 0;
+
+      const { error: prodUpdateErr } = await client
+        .from("products")
+        .update({
+          images: nextImages,
+          primary_image: nextPrimary,
+          tags: nextTags,
+          updated_at: now,
+        })
+        .eq("id", prodId);
+
+      if (prodUpdateErr) {
+        throw new Error(`Could not remove deleted image from product "${prodSlug}": ${prodUpdateErr.message}`);
+      }
+      unlinkedProducts += 1;
+      affectedSlugs.push(prodSlug);
+    }
+
+    // 2. Unlink from Buy Galleries (published + drafts)
+    const galRes = await removeImageUrlFromBuyGalleries(
+      urlMatches,
+      onlyProductIdSet
+        ? { onlySlugs: Array.from(new Set([...affectedSlugs, ...Array.from(onlyProductIdSet)])) }
+        : undefined
+    );
+    unlinkedGalleries = galRes.updatedGalleries;
+
+    // 3. Unlink from `shop_experience.ukUsedOverrides` (and when includeCms is true, all other storefront_content slices)
+    const { data: sfRows, error: sfErr } = await client
+      .from("storefront_content")
+      .select("key, config");
+
+    if (!sfErr && Array.isArray(sfRows)) {
+      for (const sfRow of sfRows) {
+        const key = String(sfRow.key);
+        if (key === "buy_galleries" || key === "buy_galleries_drafts") continue;
+        if (key === "shop_experience") {
+          const cfg = sfRow.config as ShopExperienceConfig | null;
+          if (cfg?.ukUsedOverrides && typeof cfg.ukUsedOverrides === "object") {
+            let overridesChanged = false;
+            const nextOverrides = { ...cfg.ukUsedOverrides };
+            for (const [ovKey, entry] of Object.entries(cfg.ukUsedOverrides)) {
+              if (
+                onlyProductIdSet &&
+                !onlyProductIdSet.has(ovKey) &&
+                !affectedSlugs.includes(ovKey)
+              ) {
+                continue;
+              }
+              const origImgs = Array.isArray(entry?.customImages) ? entry.customImages : [];
+              const nextImgs = origImgs.filter((img) => {
+                const processed = (
+                  img as { imagePresentation?: { processedImageUrl?: string } } | null | undefined
+                )?.imagePresentation?.processedImageUrl;
+                return !urlMatches(img?.src) && !urlMatches(processed);
+              });
+              if (nextImgs.length !== origImgs.length) {
+                overridesChanged = true;
+                nextOverrides[ovKey] = {
+                  ...entry,
+                  customImages: nextImgs,
+                  updatedAt: now,
+                };
+              }
+            }
+            if (overridesChanged) {
+              const nextCfg = { ...cfg, ukUsedOverrides: nextOverrides };
+              const { error: upErr } = await client.from("storefront_content").upsert({
+                key: "shop_experience",
+                config: nextCfg,
+                updated_at: now,
+              });
+              if (upErr) throw new Error(`Failed to sync shop_experience override: ${upErr.message}`);
+              writeLocal("buyandsell_cms_shop_experience_v1", nextCfg);
+              unlinkedCmsRecords += 1;
+            }
+          }
+          continue;
+        }
+
+        if (!includeCms) continue;
+        const stripped = stripMatchingMediaFromCmsTree(sfRow.config, urlMatches);
+        if (stripped.changed) {
+          const { error: upErr } = await client.from("storefront_content").upsert({
+            key,
+            config: stripped.value,
+            updated_at: now,
+          });
+          if (upErr) throw new Error(`Failed to clear deleted image from storefront slice "${key}": ${upErr.message}`);
+          unlinkedCmsRecords += 1;
+        }
+      }
+    }
+
+    // 4. Unlink from homepage_content, page_content, learn_more_published, learn_more_drafts when deleting globally
+    if (includeCms) {
+      const [hpRes, pageRes, lmPubRes, lmDraftRes] = await Promise.all([
+        client.from("homepage_content").select("id, content"),
+        client.from("page_content").select("page_key, content"),
+        client.from("learn_more_published").select("id, content"),
+        client.from("learn_more_drafts").select("id, content"),
+      ]);
+
+      if (!hpRes.error && Array.isArray(hpRes.data)) {
+        for (const row of hpRes.data) {
+          const stripped = stripMatchingMediaFromCmsTree(row.content, urlMatches);
+          if (stripped.changed) {
+            const { error: upErr } = await client
+              .from("homepage_content")
+              .update({ content: stripped.value, updated_at: now })
+              .eq("id", row.id);
+            if (upErr) throw new Error(`Failed to clear deleted image from homepage (${row.id}): ${upErr.message}`);
+            unlinkedCmsRecords += 1;
+          }
+        }
+      }
+
+      if (!pageRes.error && Array.isArray(pageRes.data)) {
+        for (const row of pageRes.data) {
+          const stripped = stripMatchingMediaFromCmsTree(row.content, urlMatches);
+          if (stripped.changed) {
+            const { error: upErr } = await client
+              .from("page_content")
+              .update({ content: stripped.value, updated_at: now })
+              .eq("page_key", row.page_key);
+            if (upErr) throw new Error(`Failed to clear deleted image from page "${row.page_key}": ${upErr.message}`);
+            unlinkedCmsRecords += 1;
+          }
+        }
+      }
+
+      if (!lmPubRes.error && Array.isArray(lmPubRes.data)) {
+        for (const row of lmPubRes.data) {
+          const stripped = stripMatchingMediaFromCmsTree(row.content, urlMatches);
+          if (stripped.changed) {
+            const { error: upErr } = await client
+              .from("learn_more_published")
+              .update({ content: stripped.value, updated_at: now })
+              .eq("id", row.id);
+            if (upErr) throw new Error(`Failed to clear deleted image from Learn More "${row.id}": ${upErr.message}`);
+            unlinkedCmsRecords += 1;
+          }
+        }
+      }
+
+      if (!lmDraftRes.error && Array.isArray(lmDraftRes.data)) {
+        for (const row of lmDraftRes.data) {
+          const stripped = stripMatchingMediaFromCmsTree(row.content, urlMatches);
+          if (stripped.changed) {
+            const { error: upErr } = await client
+              .from("learn_more_drafts")
+              .update({ content: stripped.value, updated_at: now })
+              .eq("id", row.id);
+            if (upErr) throw new Error(`Failed to clear deleted image from Learn More draft "${row.id}": ${upErr.message}`);
+            unlinkedCmsRecords += 1;
+          }
+        }
+      }
+    }
+  } else if (typeof localStorage !== "undefined") {
+    // Local/preview cache cleanup
+    try {
+      const rawProducts = localStorage.getItem("buyandsell-gh-products-v1");
+      if (rawProducts) {
+        const parsed = JSON.parse(rawProducts) as Product[];
+        if (Array.isArray(parsed)) {
+          const next = parsed.map((prod) => {
+            if (onlyProductIdSet && !onlyProductIdSet.has(prod.id) && !onlyProductIdSet.has(prod.slug)) {
+              return prod;
+            }
+            const nextImgs = (prod.images || []).filter(
+              (img) => !urlMatches(img?.src) && !urlMatches(img?.imagePresentation?.processedImageUrl)
+            );
+            if (nextImgs.length !== (prod.images || []).length) {
+              unlinkedProducts += 1;
+              return { ...prod, images: nextImgs, primaryImageIndex: 0 };
+            }
+            return prod;
+          });
+          localStorage.setItem("buyandsell-gh-products-v1", JSON.stringify(next));
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+    const galRes = await removeImageUrlFromBuyGalleries(
+      urlMatches,
+      onlyProductIdSet ? { onlySlugs: Array.from(onlyProductIdSet) } : undefined
+    );
+    unlinkedGalleries = galRes.updatedGalleries;
+  }
+
+  // Invalidate local caches and broadcast updates across all storefront tabs
+  invalidateBuyGalleriesCache();
+  if (unlinkedProducts > 0 || unlinkedGalleries > 0) {
+    broadcastPublishedUpdate("product");
+  }
+  if (unlinkedGalleries > 0 || unlinkedCmsRecords > 0) {
+    broadcastPublishedUpdate("storefront");
+    broadcastPublishedUpdate("homepage");
+    broadcastPublishedUpdate("learn-more");
+  }
+  broadcastPublishedUpdate("media", target.id);
+
+  return { unlinkedProducts, unlinkedGalleries, unlinkedCmsRecords };
+};
+
+export const deleteMediaItemPermanently = async (
+  id: string,
+  options?: DeleteMediaAssetOptions
+): Promise<DeleteMediaAssetResult> => {
   await assertAdminAal2();
   const current = await fetchMediaLibrary();
   const target = current.find((m) => m.id === id);
@@ -2462,23 +2932,61 @@ export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
     throw new Error(`Media asset with ID "${id}" was not found.`);
   }
 
-  // Safety Check: Live In-Use Protection across ALL products, galleries, drafts, pages, promotions & CMS slices
-  const usages = await fetchLiveMediaAssetUsages(target);
-  if (usages.length > 0) {
-    const locationsSummary = usages.map((u) => u.location).join("; ");
-    throw new Error(
-      `Cannot permanently delete "${target.title}": this asset is still referenced in ${usages.length} location${usages.length === 1 ? "" : "s"} (${locationsSummary}). Remove or replace those references first.`
-    );
+  let unlinkedProducts = 0;
+  let unlinkedGalleries = 0;
+  let unlinkedCmsRecords = 0;
+
+  if (options?.unlinkReferences) {
+    const unlinkRes = await unlinkMediaAssetReferences(target, {
+      onlyProductIds: options.onlyProductIds,
+      includeCms: options.includeCms,
+    });
+    unlinkedProducts = unlinkRes.unlinkedProducts;
+    unlinkedGalleries = unlinkRes.unlinkedGalleries;
+    unlinkedCmsRecords = unlinkRes.unlinkedCmsRecords;
+
+    // Re-check live usages after unlinking: if another unrelated product/CMS still uses it,
+    // protect those unrelated galleries and preserve Storage + Media Library record!
+    const remaining = await fetchLiveMediaAssetUsages(target);
+    if (remaining.length > 0) {
+      notifyListeners();
+      return {
+        unlinkedProducts,
+        unlinkedGalleries,
+        unlinkedCmsRecords,
+        deletedStorage: false,
+        deletedFromLibrary: false,
+        remainingUsages: remaining.length,
+      };
+    }
+  } else {
+    // Safety Check: Live In-Use Protection across ALL products, galleries, drafts, pages, promotions & CMS slices
+    const usages = await fetchLiveMediaAssetUsages(target);
+    if (usages.length > 0) {
+      const locationsSummary = usages.map((u) => u.location).join("; ");
+      throw new Error(
+        `Cannot permanently delete "${target.title}": this asset is still referenced in ${usages.length} location${usages.length === 1 ? "" : "s"} (${locationsSummary}). Remove or replace those references first.`
+      );
+    }
   }
 
   if (isLocalAdminActive()) {
     const updatedList = current.filter((m) => m.id !== id);
     writeLocal(CMS_STORAGE_KEY_MEDIA, updatedList);
     notifyListeners();
-    return;
+    broadcastPublishedUpdate("media", id);
+    return {
+      unlinkedProducts,
+      unlinkedGalleries,
+      unlinkedCmsRecords,
+      deletedStorage: true,
+      deletedFromLibrary: true,
+      remainingUsages: 0,
+    };
   }
 
   const client = getSupabaseOrThrow();
+  let deletedStorage = false;
 
   // Safe Storage Deletion: Remove managed uploads in product-images bucket (media/, uk-used/, <slug>/)
   // only when no other media_library record shares the same Storage path.
@@ -2503,6 +3011,8 @@ export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
             `Could not delete Storage file "${managedStoragePath}" (${removeErr.message}). The Media Library record was preserved so no orphaned file is left behind.`
           );
         }
+      } else {
+        deletedStorage = true;
       }
     }
   }
@@ -2538,6 +3048,16 @@ export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
   const updatedList = current.filter((m) => m.id !== id);
   writeLocal(CMS_STORAGE_KEY_MEDIA, updatedList);
   notifyListeners();
+  broadcastPublishedUpdate("media", id);
+
+  return {
+    unlinkedProducts,
+    unlinkedGalleries,
+    unlinkedCmsRecords,
+    deletedStorage,
+    deletedFromLibrary: true,
+    remainingUsages: 0,
+  };
 };
 
 export const deleteMediaItemById = deleteMediaItemPermanently;

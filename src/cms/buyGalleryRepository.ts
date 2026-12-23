@@ -751,6 +751,249 @@ export async function publishBuyGallery(
 }
 
 /**
+ * Invalidates in-memory Buy Gallery caches so subsequent reads fetch authoritative remote data.
+ */
+export function invalidateBuyGalleriesCache(): void {
+  publishedCache = null;
+  draftCache = null;
+  publishedLoaded = false;
+  publishedLoadPromise = null;
+}
+
+/**
+ * Transfers a product's published and draft Buy Page galleries when reclassified
+ * between Brand New <-> UK Used so existing galleries move cleanly without re-upload.
+ */
+export async function transferBuyGalleryConditionLane(
+  slug: string,
+  fromLane: VariantConditionLane,
+  toLane: VariantConditionLane,
+  targetVariantIds?: string[]
+): Promise<boolean> {
+  if (!slug || fromLane === toLane) return false;
+  const fromScopedKey = getConditionBuyGalleryKey(slug, fromLane);
+  const toScopedKey = getConditionBuyGalleryKey(slug, toLane);
+  const now = new Date().toISOString();
+
+  const remapItems = (items?: BuyGalleryItem[]): BuyGalleryItem[] | undefined => {
+    if (!Array.isArray(items)) return items;
+    return items.map((item) => ({
+      ...item,
+      conditionLane: toLane,
+      ...(targetVariantIds && targetVariantIds.length > 0
+        ? { variantIds: targetVariantIds }
+        : { variantIds: undefined }),
+    }));
+  };
+
+  const remapGallery = (gal: ProductBuyGallery): ProductBuyGallery => ({
+    ...gal,
+    slug,
+    conditionLane: toLane,
+    updatedAt: now,
+    items: remapItems(gal.items) ?? [],
+    finishItems: gal.finishItems
+      ? Object.fromEntries(
+          Object.entries(gal.finishItems).map(([k, list]) => [k, remapItems(list) ?? []])
+        )
+      : undefined,
+    colorVariantGalleries: gal.colorVariantGalleries
+      ? Object.fromEntries(
+          Object.entries(gal.colorVariantGalleries).map(([k, list]) => [k, remapItems(list) ?? []])
+        )
+      : undefined,
+  });
+
+  const transferMap = (
+    map: Record<string, ProductBuyGallery>
+  ): { next: Record<string, ProductBuyGallery>; changed: boolean } => {
+    const next = { ...map };
+    const sourceKey =
+      next[fromScopedKey]
+        ? fromScopedKey
+        : fromLane === "brand-new" && isLegacyBrandNewGallery(next[slug])
+          ? slug
+          : null;
+    if (!sourceKey || !next[sourceKey]) return { next, changed: false };
+    const moved = remapGallery(next[sourceKey]);
+    delete next[sourceKey];
+    next[toScopedKey] = moved;
+    return { next, changed: true };
+  };
+
+  let anyChanged = false;
+  const remoteWrite = Boolean(supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode());
+
+  for (const kind of ["published", "draft"] as const) {
+    const cmsKey = kind === "published" ? "buy_galleries" : "buy_galleries_drafts";
+    const storageKey = kind === "published" ? STORAGE_KEY_PUBLISHED : STORAGE_KEY_DRAFTS;
+    let currentMap: Record<string, ProductBuyGallery> = {};
+
+    if (remoteWrite && supabase) {
+      const { data, error } = await supabase
+        .from("storefront_content")
+        .select("config")
+        .eq("key", cmsKey)
+        .maybeSingle();
+      if (!error && data?.config && typeof data.config === "object" && !Array.isArray(data.config)) {
+        currentMap = data.config as Record<string, ProductBuyGallery>;
+      }
+    } else {
+      currentMap = readStorage<Record<string, ProductBuyGallery>>(storageKey, {});
+    }
+
+    const { next, changed } = transferMap(currentMap);
+    if (!changed) continue;
+    anyChanged = true;
+
+    if (remoteWrite && supabase) {
+      const { error } = await supabase.from("storefront_content").upsert({
+        key: cmsKey,
+        config: next,
+        updated_at: now,
+      });
+      if (error) {
+        throw new Error(`Failed to transfer Buy Gallery lane (${error.message}).`);
+      }
+    }
+    if (kind === "published") {
+      publishedCache = next;
+      publishedLoaded = true;
+    } else {
+      draftCache = next;
+    }
+    writeStorage(storageKey, next);
+  }
+
+  if (anyChanged) {
+    broadcastPublishedUpdate("product", slug);
+    broadcastPublishedUpdate("storefront");
+  }
+  return anyChanged;
+}
+
+/**
+ * Removes every Buy Gallery item matching `urlMatches` across published and draft Buy Galleries.
+ * Optionally scoped to `onlySlugs` so shared images on unrelated products remain untouched.
+ */
+export async function removeImageUrlFromBuyGalleries(
+  urlMatches: (candidate?: string | null) => boolean,
+  options?: { onlySlugs?: string[] }
+): Promise<{ updatedGalleries: number }> {
+  const allowedSlugSet = options?.onlySlugs?.length
+    ? new Set(options.onlySlugs.map((s) => s.trim().toLowerCase()))
+    : null;
+  const now = new Date().toISOString();
+  const remoteWrite = Boolean(supabase && isSupabaseConfigured() && !isOfflineLocalGalleryMode());
+  let updatedGalleries = 0;
+
+  const stripList = (list: BuyGalleryItem[] | undefined): { next: BuyGalleryItem[]; changed: boolean } => {
+    if (!Array.isArray(list)) return { next: [], changed: false };
+    const filtered = list.filter(
+      (it) => !urlMatches(it?.src) && !urlMatches(it?.imagePresentation?.processedImageUrl)
+    );
+    if (filtered.length === list.length) return { next: list, changed: false };
+    const reindexed = filtered.map((it, idx) => ({
+      ...it,
+      position: idx,
+      isMain: filtered.some((x) => x.isMain) ? Boolean(it.isMain) : idx === 0,
+    }));
+    return { next: reindexed, changed: true };
+  };
+
+  for (const kind of ["published", "draft"] as const) {
+    const cmsKey = kind === "published" ? "buy_galleries" : "buy_galleries_drafts";
+    const storageKey = kind === "published" ? STORAGE_KEY_PUBLISHED : STORAGE_KEY_DRAFTS;
+    let currentMap: Record<string, ProductBuyGallery> = {};
+
+    if (remoteWrite && supabase) {
+      const { data, error } = await supabase
+        .from("storefront_content")
+        .select("config")
+        .eq("key", cmsKey)
+        .maybeSingle();
+      if (!error && data?.config && typeof data.config === "object" && !Array.isArray(data.config)) {
+        currentMap = data.config as Record<string, ProductBuyGallery>;
+      }
+    } else {
+      currentMap = readStorage<Record<string, ProductBuyGallery>>(storageKey, {});
+    }
+
+    const nextMap: Record<string, ProductBuyGallery> = { ...currentMap };
+    let mapChanged = false;
+
+    for (const [key, gal] of Object.entries(currentMap)) {
+      if (!gal) continue;
+      const baseSlug = (gal.slug || key.split("::")[0] || "").trim().toLowerCase();
+      if (allowedSlugSet && !allowedSlugSet.has(baseSlug) && !allowedSlugSet.has(key.toLowerCase())) {
+        continue;
+      }
+
+      let galChanged = false;
+      const itemsRes = stripList(gal.items);
+      if (itemsRes.changed) galChanged = true;
+
+      let nextFinishItems = gal.finishItems;
+      if (gal.finishItems) {
+        const mappedFinish: Record<string, BuyGalleryItem[]> = {};
+        for (const [fKey, list] of Object.entries(gal.finishItems)) {
+          const res = stripList(list);
+          if (res.changed) galChanged = true;
+          if (res.next.length > 0) mappedFinish[fKey] = res.next;
+        }
+        nextFinishItems = Object.keys(mappedFinish).length > 0 ? mappedFinish : undefined;
+      }
+
+      let nextCvMap = gal.colorVariantGalleries;
+      if (gal.colorVariantGalleries) {
+        const mappedCv: Record<string, BuyGalleryItem[]> = {};
+        for (const [cvKey, list] of Object.entries(gal.colorVariantGalleries)) {
+          const res = stripList(list);
+          if (res.changed) galChanged = true;
+          if (res.next.length > 0) mappedCv[cvKey] = res.next;
+        }
+        nextCvMap = Object.keys(mappedCv).length > 0 ? mappedCv : undefined;
+      }
+
+      if (galChanged) {
+        mapChanged = true;
+        updatedGalleries += 1;
+        nextMap[key] = {
+          ...gal,
+          items: itemsRes.next,
+          finishItems: nextFinishItems,
+          colorVariantGalleries: nextCvMap,
+          updatedAt: now,
+        };
+      }
+    }
+
+    if (!mapChanged) continue;
+
+    if (remoteWrite && supabase) {
+      const { error } = await supabase.from("storefront_content").upsert({
+        key: cmsKey,
+        config: nextMap,
+        updated_at: now,
+      });
+      if (error) {
+        throw new Error(`Failed to remove deleted image from ${cmsKey} (${error.message}).`);
+      }
+    }
+
+    if (kind === "published") {
+      publishedCache = nextMap;
+      publishedLoaded = true;
+    } else {
+      draftCache = nextMap;
+    }
+    writeStorage(storageKey, nextMap);
+  }
+
+  return { updatedGalleries };
+}
+
+/**
  * Discard draft and revert to published
  */
 export async function discardDraftBuyGallery(slug: string, conditionLane?: VariantConditionLane): Promise<void> {

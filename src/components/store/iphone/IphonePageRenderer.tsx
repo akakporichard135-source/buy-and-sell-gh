@@ -27,6 +27,7 @@ import type {
   IphonePageSection,
 } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
+import { isBrandNewCardSuppressedByUkUsedTransfer } from "../../../catalog/conditionIsolation";
 import { isProductOrderable } from "../../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
@@ -89,8 +90,15 @@ export function IphonePageRenderer({
   );
 
   const visibleLineupCards = useMemo(
-    () => [...(config.lineupSection?.cards || [])].filter((c) => c.visible !== false).sort((a, b) => a.order - b.order),
-    [config.lineupSection?.cards]
+    () =>
+      [...(config.lineupSection?.cards || [])]
+        .filter((c) => {
+          if (c.visible === false) return false;
+          const matched = c.productSlug ? productsBySlug.get(c.productSlug) : undefined;
+          return !isBrandNewCardSuppressedByUkUsedTransfer(matched, activeProducts);
+        })
+        .sort((a, b) => a.order - b.order),
+    [config.lineupSection?.cards, productsBySlug, activeProducts]
   );
 
   const visibleWhyCards = useMemo(

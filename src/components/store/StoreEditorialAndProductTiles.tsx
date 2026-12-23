@@ -26,6 +26,7 @@ import {
 } from "../../catalog/productExperience";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { isProductOrderable } from "../../catalog/productCatalog";
+import { isBrandNewCardSuppressedByUkUsedTransfer } from "../../catalog/conditionIsolation";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
 import { getCardPriceDisplay } from "../../utils/productPricing";
@@ -437,7 +438,9 @@ export function buildMixedShelfEntries(
   const resolvedProducts: Array<{ item: MainStoreAccessoryItem; product: Product }> = [];
   for (const item of productItems) {
     const product = catalogProducts.find((p) => p.slug === item.id || p.id === item.id);
-    if (product) resolvedProducts.push({ item, product });
+    if (product && !isBrandNewCardSuppressedByUkUsedTransfer(product, catalogProducts)) {
+      resolvedProducts.push({ item, product });
+    }
   }
 
   const sortedEditorials = [...editorialTiles].sort(

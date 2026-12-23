@@ -2,10 +2,17 @@ import { MessageCircle, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
+import { useCms } from "../cms/CmsContext";
 import { isAppleCatalogueProduct } from "../catalog/catalogueDiscovery";
+import { isProductUkUsedOnly } from "../catalog/conditionIsolation";
 import { isProductUnavailable } from "../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { familyMatchesProduct, productBuyPath, type ProductFamilyKey } from "../catalog/productExperience";
+import {
+  classifyUkUsedCategory,
+  resolveUkUsedDestinationPath,
+  resolveVerifiedUkUsedImages,
+} from "../catalog/ukUsedMarketplace";
 import { getCardPriceDisplay } from "../utils/productPricing";
 import { normalizeDisplayBadge, productBadgeClass } from "../utils/productPresentation";
 import { resolveProductImage } from "../utils/productImages";
@@ -15,6 +22,7 @@ export function InstantSearch({ open, onClose }: { open: boolean; onClose: () =>
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const { activeProducts: products } = useProductCatalog();
+  const { shopExperience } = useCms();
 
   useEffect(() => {
     if (!open) return;
@@ -72,14 +80,18 @@ export function InstantSearch({ open, onClose }: { open: boolean; onClose: () =>
         {query.trim() && <div className="mt-4 grid gap-3">
           {results.length > 0 ? (
             results.map((product) => {
-              const image = resolveProductImage(product);
+              const isUkOnly = isProductUkUsedOnly(product);
+              const ukImages = isUkOnly ? resolveVerifiedUkUsedImages(product, shopExperience) : [];
+              const image = isUkOnly ? ukImages[0] : resolveProductImage(product);
               const stockLabel = normalizeDisplayBadge(product.stockStatus);
               const isApple = isAppleCatalogueProduct(product);
-              const resultType = isAppleCatalogueProduct(product) ? "Store" : "Marketplace";
+              const resultType = isUkOnly ? "UK Used" : isApple ? "Store" : "Marketplace";
               const family = (["iphone", "mac", "ipad", "watch", "airpods", "accessories"] as ProductFamilyKey[])
                 .find((f) => familyMatchesProduct(product, f)) ?? "accessories";
-              const buyPath = productBuyPath(family, product.slug);
-              const productPath = isApple ? buyPath : `/product/${product.slug}`;
+              const buyPath = isUkOnly
+                ? resolveUkUsedDestinationPath(product, classifyUkUsedCategory(product))
+                : productBuyPath(family, product.slug);
+              const productPath = isUkOnly ? buyPath : isApple ? buyPath : `/product/${product.slug}`;
               const action = getPublicPurchaseAction(product);
               const isEnquireOnly = action === "enquire";
               const actionLabel = action === "buy" ? "Buy" : action === "view-pricing" ? "View Pricing" : "Enquire on WhatsApp";
@@ -89,7 +101,7 @@ export function InstantSearch({ open, onClose }: { open: boolean; onClose: () =>
                 <Link className="instant-search-product-link" to={productPath} onClick={onClose}>
                   {image ? <img src={image.src} alt={image.alt} loading="lazy" /> : <span className="instant-search-empty-image">No image</span>}
                   <span>
-                    <b className={`instant-search-scope instant-search-scope-${resultType.toLowerCase()}`}>{resultType}</b>
+                    <b className={`instant-search-scope instant-search-scope-${resultType.toLowerCase().replace(/\s+/g, "-")}`}>{resultType}</b>
                     <strong>{product.name}</strong>
                     <small>
                       {[

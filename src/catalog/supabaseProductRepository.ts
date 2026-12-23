@@ -420,6 +420,62 @@ export const deleteProductVariant = async (variantId: string) => {
   if (error) throw error;
 };
 
+/**
+ * Synchronizes variant `condition` during a Brand New <-> UK Used classification transfer.
+ * Strictly updates ONLY `condition` and `updated_at` — NEVER modifies `stock_quantity`,
+ * `price`, `previous_price`, `stock_status`, `available`, or hardware metadata.
+ */
+export const syncProductVariantConditionsForLaneTransfer = async (
+  productId: string,
+  updates: Array<{ id: string; condition: ProductCondition }>
+): Promise<void> => {
+  if (updates.length === 0) return;
+  await assertAdminAal2();
+  const now = new Date().toISOString();
+
+  if (!supabase && isLocalAdminActive()) {
+    if (typeof localStorage !== "undefined") {
+      const current = readStoredProducts() ?? seedCatalog;
+      const updateMap = new Map(updates.map((u) => [u.id, u.condition]));
+      const next = current.map((prod) => {
+        if (prod.id !== productId) return prod;
+        return normalizeProduct(
+          {
+            ...prod,
+            variants: (prod.variants ?? []).map((v) =>
+              updateMap.has(v.id) ? { ...v, condition: updateMap.get(v.id)!, updatedAt: now } : v
+            ),
+            updatedAt: now,
+          },
+          true
+        );
+      });
+      localStorage.setItem(PRODUCT_CATALOG_STORAGE_KEY, JSON.stringify(next));
+    }
+    return;
+  }
+
+  const client = getSupabaseOrThrow();
+  // Group by target condition to minimize round-trips
+  const idsByCondition = new Map<ProductCondition, string[]>();
+  for (const entry of updates) {
+    const bucket = idsByCondition.get(entry.condition) ?? [];
+    bucket.push(entry.id);
+    idsByCondition.set(entry.condition, bucket);
+  }
+
+  for (const [condition, ids] of idsByCondition.entries()) {
+    const { error } = await client
+      .from("product_variants")
+      .update({ condition, updated_at: now })
+      .eq("product_id", productId)
+      .in("id", ids);
+    if (error) {
+      throw new Error(`Failed to synchronize variant condition lane (${error.message}).`);
+    }
+  }
+};
+
 export const updateVariantPriceAndStock = async (
   variantId: string,
   fields: {

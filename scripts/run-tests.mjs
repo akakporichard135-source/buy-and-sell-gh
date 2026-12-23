@@ -29,6 +29,7 @@ import { testAdminColourSimUpgrade } from "./test-admin-colour-sim-upgrade.mjs";
 import { testUkUsedMediaAndAllIphoneSim } from "./test-uk-used-media-and-all-iphone-sim.mjs";
 import { testIphoneAppleSimCompatibility } from "./test-iphone-apple-sim-compatibility.mjs";
 import { testIphoneOutOfStockUi } from "./test-iphone-out-of-stock-ui.mjs";
+import { testUkUsedSyncAndMediaDeletion } from "./test-uk-used-sync-and-media-deletion.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -672,7 +673,7 @@ try {
   const productFamilySource = await readFile(path.join(projectRoot, "src/pages/ProductFamilyPage.tsx"), "utf8");
   assert.doesNotMatch(productFamilySource, /<FamilyLocalNav/, "Product family pages omit duplicate page-specific navigation");
   const instantSearchSource = await readFile(path.join(projectRoot, "src/components/InstantSearch.tsx"), "utf8");
-  assert.match(instantSearchSource, /isAppleCatalogueProduct\(product\) \? "Store" : "Marketplace"/, "Search labels Store and Marketplace results distinctly");
+  assert.match(instantSearchSource, /isUkOnly \? "UK Used" : isApple \? "Store" : "Marketplace"/, "Search labels UK Used, Store, and Marketplace results distinctly");
   const storeDiscoverySource = await readFile(path.join(projectRoot, "src/components/StoreDiscovery.tsx"), "utf8");
   assert.match(storeDiscoverySource, /IntersectionObserver/, "Below-fold Store campaign video pauses outside the viewport");
   assert.match(storeDiscoverySource, /prefers-reduced-motion: reduce/, "Store campaign media respects reduced-motion preferences");
@@ -1914,6 +1915,7 @@ try {
   await testUkUsedMediaAndAllIphoneSim({ projectRoot, bundle, outdir });
   await testIphoneAppleSimCompatibility({ projectRoot, bundle, outdir });
   await testIphoneOutOfStockUi({ projectRoot, bundle, outdir });
+  await testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outdir });
   await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE);
 
   console.log("All tests passed");

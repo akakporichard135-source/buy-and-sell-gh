@@ -2,6 +2,7 @@ import { ArrowRight, PackageOpen, Search, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { isOthersProduct } from "../catalog/catalogueDiscovery";
+import { isProductUkUsedOnly } from "../catalog/conditionIsolation";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { SEO } from "../components/SEO";
 import { StoreProductCard } from "../components/StoreProductCard";
@@ -17,9 +18,10 @@ export function OthersPage() {
   const [selectedBrand, setSelectedBrand] = useState("All");
   const [sortBy, setSortBy] = useState<SortOption>("featured");
 
-  // 1. Filter all published products belonging to Others marketplace
+  // 1. Filter all published Brand New products belonging to Others marketplace
+  // (UK Used products live exclusively in the centralized /uk-used marketplace)
   const othersProducts = useMemo(() => {
-    return activeProducts.filter(isOthersProduct);
+    return activeProducts.filter((product) => isOthersProduct(product) && !isProductUkUsedOnly(product));
   }, [activeProducts]);
 
   // 2. Extract dynamic list of brands present in the Others marketplace

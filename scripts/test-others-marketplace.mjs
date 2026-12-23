@@ -123,12 +123,12 @@ export async function testOthersMarketplace() {
   console.log("\n[SCENARIO E] Verifying Instant Search integration for Others products...");
   const searchCode = fs.readFileSync(path.resolve("src/components/InstantSearch.tsx"), "utf-8");
   assert(
-    searchCode.includes('const productPath = isApple ? buyPath : `/product/${product.slug}`;'),
-    "InstantSearch must direct non-Apple/Others products to canonical /product/${slug}"
+    searchCode.includes('const productPath = isUkOnly ? buyPath : isApple ? buyPath : `/product/${product.slug}`;'),
+    "InstantSearch must direct non-Apple/Others products to canonical /product/${slug} and UK Used products to their UK Used route"
   );
   assert(
-    searchCode.includes('const resultType = isAppleCatalogueProduct(product) ? "Store" : "Marketplace";'),
-    "InstantSearch must label Others products as Marketplace"
+    searchCode.includes('const resultType = isUkOnly ? "UK Used" : isApple ? "Store" : "Marketplace";'),
+    "InstantSearch must label UK Used, Store, and Others/Marketplace products distinctly"
   );
   console.log("✓ InstantSearch routes Others products to /product/${slug} under Marketplace badge");
 

@@ -61,15 +61,16 @@ import {
 } from "../../catalog/productCatalog";
 import { getBrandOptions } from "../../catalog/storefrontTaxonomy";
 import { getBuyConfigurationError, getProductPurchaseAction, withProductPurchaseAction, type ProductPurchaseAction } from "../../catalog/productPurchaseAction";
-import { deleteProductVariant, getProductSectionFallback, uploadProductImage, uploadUkUsedProductImage, upsertProductVariants } from "../../catalog/supabaseProductRepository";
-import { getPublishedBuyGallerySync } from "../../cms/buyGalleryRepository";
+import { deleteProductVariant, getProductSectionFallback, syncProductVariantConditionsForLaneTransfer, uploadProductImage, uploadUkUsedProductImage, upsertProductVariants } from "../../catalog/supabaseProductRepository";
+import { getPublishedBuyGallerySync, transferBuyGalleryConditionLane } from "../../cms/buyGalleryRepository";
+import { broadcastPublishedUpdate } from "../../utils/imageVersioning";
 import { resolveColorGallery } from "../../utils/productColorGallery";
 import {
   findConditionCounterpart,
-  getCounterpartLaneForConditionChange,
   getConditionGradingNote,
   getInventoryLaneForCondition,
   getProductConditionLane,
+  prepareProductLaneTransfer,
   saveIsolatedCounterpartDraft,
   withConditionGradingNote,
   withInventoryLaneTag,
@@ -525,14 +526,58 @@ export function AdminProductManager() {
     }
   };
 
-  const blockSavedCrossLaneChange = (form: ProductFormState): boolean => {
-    const existing = products.find((product) => product.id === form.id);
-    if (!existing) return false;
-    const targetLane = getCounterpartLaneForConditionChange(existing, form.condition, form.inventoryLane);
-    if (!targetLane) return false;
-    requestCounterpartCreation(existing, targetLane, form.condition);
-    setActionError("A saved listing cannot change condition lanes. Create a separate counterpart draft to continue.");
-    return true;
+  const syncCrossLaneTransferBeforeSave = async (
+    candidate: Product,
+    existing: Product | undefined
+  ): Promise<{ product: Product; laneChanged: boolean; fromLane: InventoryConditionLane; toLane: InventoryConditionLane }> => {
+    const targetLane: InventoryConditionLane =
+      candidate.condition === "Brand New"
+        ? "brand-new"
+        : isUsedProductCondition(candidate.condition)
+          ? "uk-used"
+          : candidate.conditionLane ?? getProductConditionLane(candidate);
+
+    if (!existing) {
+      const plan = prepareProductLaneTransfer(candidate, targetLane, candidate.condition);
+      return {
+        product: plan.product,
+        laneChanged: false,
+        fromLane: targetLane,
+        toLane: targetLane,
+      };
+    }
+
+    const fromLane = getProductConditionLane(existing);
+    const laneChanged = fromLane !== targetLane;
+    const mergedForTransfer: Product = {
+      ...candidate,
+      variants: existing.variants ?? candidate.variants ?? [],
+    };
+    const plan = prepareProductLaneTransfer(mergedForTransfer, targetLane, candidate.condition);
+
+    if (plan.variantsToUpdate.length > 0) {
+      await syncProductVariantConditionsForLaneTransfer(plan.product.id, plan.variantsToUpdate);
+    }
+    if (laneChanged) {
+      const targetVariantIds = (plan.product.variants ?? [])
+        .filter((v) => getVariantConditionLane(v.condition) === targetLane)
+        .map((v) => v.id);
+      await transferBuyGalleryConditionLane(
+        plan.product.slug,
+        fromLane,
+        targetLane,
+        targetVariantIds
+      ).catch((err) => {
+        console.warn("Non-blocking Buy Gallery lane transfer warning:", err);
+      });
+    }
+
+    return {
+      product: plan.product,
+      laneChanged,
+      fromLane,
+      toLane: targetLane,
+    };
   };
 
   const startEdit = (product: Product) => {
@@ -571,7 +616,6 @@ export function AdminProductManager() {
 
   const handleSaveDraft = async () => {
     if (!editing || savingDraft || publishingLive) return;
-    if (blockSavedCrossLaneChange(editing)) return;
     setActionError("");
     setMessage("");
     setPublishedSuccessInfo(null);
@@ -589,6 +633,7 @@ export function AdminProductManager() {
 
     setSavingDraft(true);
     try {
+      const existing = products.find((product) => product.id === editing.id);
       const draftForm: ProductFormState = {
         ...editing,
         name: trimmedName,
@@ -601,9 +646,18 @@ export function AdminProductManager() {
       normalized.available = false;
       normalized.archived = false;
 
-      const saved = await saveProduct(normalized);
+      const transferred = await syncCrossLaneTransferBeforeSave(normalized, existing);
+      const saved = await saveProduct(transferred.product);
+      if (transferred.laneChanged) {
+        broadcastPublishedUpdate("storefront", saved.id);
+        broadcastPublishedUpdate("media", saved.id);
+      }
       setEditing(productToForm(saved));
-      setMessage(`"${saved.name}" saved as draft. You can access and publish it anytime under the Drafts tab.`);
+      setMessage(
+        transferred.laneChanged
+          ? `"${saved.name}" transferred to ${transferred.toLane === "uk-used" ? "UK Used" : "Brand New"} and saved as draft.`
+          : `"${saved.name}" saved as draft. You can access and publish it anytime under the Drafts tab.`
+      );
       setStatusTab("drafts");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to save draft.");
@@ -614,7 +668,6 @@ export function AdminProductManager() {
 
   const handlePublishLive = async () => {
     if (!editing || savingDraft || publishingLive) return;
-    if (blockSavedCrossLaneChange(editing)) return;
     setActionError("");
     setMessage("");
     setPublishedSuccessInfo(null);
@@ -630,6 +683,7 @@ export function AdminProductManager() {
       return;
     }
 
+    const existing = products.find((product) => product.id === editing.id);
     const publishForm: ProductFormState = {
       ...editing,
       name: trimmedName,
@@ -685,10 +739,21 @@ export function AdminProductManager() {
 
     setPublishingLive(true);
     try {
-      const saved = await saveProduct(normalized);
+      const transferred = await syncCrossLaneTransferBeforeSave(normalized, existing);
+      const saved = await saveProduct(transferred.product);
+      if (transferred.laneChanged) {
+        broadcastPublishedUpdate("storefront", saved.id);
+        broadcastPublishedUpdate("media", saved.id);
+      }
       setEditing(productToForm(saved));
       setPublishedSuccessInfo({ name: saved.name, slug: saved.slug });
-      setMessage(`"${saved.name}" has been published live to Buy & Sell GH!`);
+      setMessage(
+        transferred.laneChanged
+          ? transferred.toLane === "uk-used"
+            ? `"${saved.name}" moved to UK Used and published live on /uk-used! Automatically removed from Brand New storefronts.`
+            : `"${saved.name}" moved to Brand New and published live! Automatically removed from /uk-used.`
+          : `"${saved.name}" has been published live to Buy & Sell GH!`
+      );
       setStatusTab("published");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to publish product live.");
@@ -1799,7 +1864,7 @@ export function AdminProductManager() {
                   Create a separate {pendingCounterpartRequest.targetLane === "uk-used" ? "UK Used" : "Brand New"} draft?
                 </p>
                 <p className="mt-1 text-xs leading-relaxed">
-                  This saved listing cannot be reclassified in place. A separate unpublished draft will be saved with its own price, stock, variants, and empty image galleries. The current listing and its Storage assets will remain unchanged.
+                  A separate unpublished counterpart draft will be created with its own price, stock, variants, and empty image galleries while keeping this existing listing unchanged. To move this existing device instead, switch the condition lane below and click Publish Live.
                 </p>
                 {findConditionCounterpart(formToProduct(editing, products), products) && (
                   <p className="mt-2 text-xs font-semibold text-amber-900">
@@ -2022,11 +2087,24 @@ function ProductForm({
   const [selectedAppleModelTemplate, setSelectedAppleModelTemplate] = useState("");
   const [addingVariant, setAddingVariant] = useState(false);
   const [variantError, setVariantError] = useState("");
-  const imageAssignmentVariants = (existingProduct?.variants || []).filter((variant) =>
-    getVariantConditionLane(variant.condition) === imageAssignmentLane
+  const savedProductLane: InventoryConditionLane | null = existingProduct
+    ? getProductConditionLane(existingProduct)
+    : null;
+  const isPendingLaneTransfer = Boolean(
+    existingProduct && savedProductLane && form.inventoryLane !== savedProductLane
   );
-  const imageAssignmentLanes = (["brand-new", "uk-used"] as const).filter((lane) =>
-    (existingProduct?.variants || []).some((variant) => getVariantConditionLane(variant.condition) === lane)
+  const imageAssignmentVariants = (existingProduct?.variants || []).filter((variant) =>
+    isPendingLaneTransfer && imageAssignmentLane === form.inventoryLane
+      ? true
+      : getVariantConditionLane(variant.condition) === imageAssignmentLane
+  );
+  const imageAssignmentLanes = Array.from(
+    new Set<InventoryConditionLane>([
+      form.inventoryLane,
+      ...(["brand-new", "uk-used"] as const).filter((lane) =>
+        (existingProduct?.variants || []).some((variant) => getVariantConditionLane(variant.condition) === lane)
+      ),
+    ])
   );
   const getImageAssignmentVariantIds = () => {
     const candidates = imageAssignmentVariantId === "all"
@@ -2116,20 +2194,33 @@ function ProductForm({
     setImageAssignmentVariantId("all");
   }, [form.id, effectiveDefaultLane]);
 
+  const remapFormImagesForLane = (
+    images: ProductImage[],
+    targetLane: InventoryConditionLane
+  ): ProductImage[] => {
+    const allVariantIds = (existingProduct?.variants ?? []).map((v) => v.id);
+    return images.map((img) => ({
+      ...img,
+      conditionLane: targetLane,
+      ...(allVariantIds.length > 0 ? { variantIds: allVariantIds } : { variantIds: undefined }),
+    }));
+  };
+
   const changeLane = (targetLane: InventoryConditionLane) => {
-    if (existingProduct && targetLane !== getProductConditionLane(existingProduct)) {
-      onRequestCounterpart(targetLane);
-      return;
-    }
-    if (existingProduct) return;
+    if (form.inventoryLane === targetLane) return;
 
     const nextCondition = targetLane === "brand-new"
       ? (isUsedProductCondition(form.condition) ? "Brand New" : form.condition)
       : (form.condition === "Brand New" || form.condition === "To Confirm" ? "UK Used" : form.condition);
+    setActionError("");
+    setImageAssignmentLane(targetLane);
+    setSimMatrixLane(targetLane);
+    setNewVariantCondition(nextCondition);
     setForm({
       ...form,
       inventoryLane: targetLane,
       condition: nextCondition,
+      images: remapFormImagesForLane(form.images, targetLane),
       ...(targetLane === "uk-used"
         ? { batteryHealth: form.batteryHealth || "90%+ Verified in Accra", warranty: form.warranty || "3-Month Buy & Sell GH Inspection Warranty" }
         : { warranty: form.warranty || "1-Year Apple Limited Warranty" }),
@@ -2137,14 +2228,19 @@ function ProductForm({
   };
   const changeCondition = (nextCondition: Product["condition"]) => {
     const nextLane = getInventoryLaneForCondition(nextCondition, form.inventoryLane);
-    const crossLane = existingProduct
-      ? getCounterpartLaneForConditionChange(existingProduct, nextCondition, form.inventoryLane)
-      : null;
-    if (crossLane) {
-      onRequestCounterpart(crossLane, nextCondition);
-      return;
+    const laneSwitched = nextLane !== form.inventoryLane;
+    setActionError("");
+    if (laneSwitched) {
+      setImageAssignmentLane(nextLane);
+      setSimMatrixLane(nextLane);
     }
-    setForm({ ...form, condition: nextCondition, inventoryLane: nextLane });
+    setNewVariantCondition(nextCondition);
+    setForm({
+      ...form,
+      condition: nextCondition,
+      inventoryLane: nextLane,
+      images: laneSwitched ? remapFormImagesForLane(form.images, nextLane) : form.images,
+    });
   };
   const existingVariants = existingProduct?.variants ?? [];
   const familyOptions = useMemo(() => {
@@ -2748,6 +2844,33 @@ function ProductForm({
             />
           </div>
         </div>
+
+        {isPendingLaneTransfer && (
+          <div
+            data-testid="admin-lane-transfer-banner"
+            className="p-3 rounded-xl border border-amber-300 bg-amber-50/90 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <p className="font-bold">
+                Automatic Storefront Transfer Ready:{" "}
+                {savedProductLane === "brand-new" ? "Brand New → UK Used" : "UK Used → Brand New"}
+              </p>
+              <p className="text-[11px] text-amber-900 leading-relaxed">
+                Click <strong>Publish Live</strong> (or <strong>Save Draft</strong>) to transfer this device, its variants (preserving all prices &amp; stock quantities), and its existing images{" "}
+                {form.inventoryLane === "uk-used"
+                  ? "to /uk-used and automatically remove it from Brand New storefronts."
+                  : "back to Brand New storefronts and automatically remove it from /uk-used."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onRequestCounterpart(form.inventoryLane, form.condition)}
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 text-[11px] font-bold shrink-0 transition"
+            >
+              Create Separate Listing Instead
+            </button>
+          </div>
+        )}
       </div>
 
       {actionError && (

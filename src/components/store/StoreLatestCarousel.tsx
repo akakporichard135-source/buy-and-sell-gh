@@ -10,6 +10,7 @@ import {
 } from "../../catalog/productExperience";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { isProductOrderable } from "../../catalog/productCatalog";
+import { isBrandNewCardSuppressedByUkUsedTransfer } from "../../catalog/conditionIsolation";
 import { whatsappUrl } from "../../utils/whatsapp";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage } from "../../utils/productImages";
@@ -335,9 +336,14 @@ export function StoreLatestCarousel({
   const { mainStore } = useCms();
   const isMobile = useIsMobileViewport();
   const activeConfig = configOverride || mainStore;
-  const cards = activeConfig?.latestCards?.length
+  const rawCards = activeConfig?.latestCards?.length
     ? activeConfig.latestCards
     : defaultMainStoreConfig.latestCards;
+  // Automatically exclude Brand New showcase cards whose product was transferred to UK Used
+  const cards = rawCards.filter((card) => {
+    const matched = resolveCatalogProductForCard(card, products);
+    return !isBrandNewCardSuppressedByUkUsedTransfer(matched, products);
+  });
 
   const eyebrow =
     section?.eyebrow !== undefined && section.eyebrow !== ""

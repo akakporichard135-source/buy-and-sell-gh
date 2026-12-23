@@ -66,7 +66,7 @@ export function AdminMediaLibrary({
   isPicker = false,
   conditionLane,
 }: AdminMediaLibraryProps) {
-  const { products } = useProductCatalog();
+  const { products, refreshProducts } = useProductCatalog();
   const {
     media,
     homepage,
@@ -141,9 +141,10 @@ export function AdminMediaLibrary({
   // Delete confirmation modal state
   const [deleteConfirm, setDeleteConfirm] = useState<MediaItem | null>(null);
   const [liveDeleteUsages, setLiveDeleteUsages] = useState<MediaAssetUsage[] | null>(null);
+  const [selectedUnlinkProductIds, setSelectedUnlinkProductIds] = useState<string[]>([]);
   const [checkingDeleteUsages, setCheckingDeleteUsages] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isDeletingAction, setIsDeletingAction] = useState<"remove" | "delete" | null>(null);
+  const [isDeletingAction, setIsDeletingAction] = useState<"remove" | "unlink-selected" | "delete" | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
@@ -328,6 +329,36 @@ export function AdminMediaLibrary({
     shopExperience,
     settings,
   ]);
+
+  const deleteProductUsages = useMemo(() => {
+    const map = new Map<string, { productId: string; label: string }>();
+    for (const usage of deleteUsages) {
+      const pid = usage.productId || usage.productSlug;
+      if (!pid) continue;
+      if (!map.has(pid)) {
+        const matched = products.find((p) => p.id === pid || p.slug === pid);
+        map.set(pid, {
+          productId: matched?.id || pid,
+          label: matched?.name || usage.location,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [deleteUsages, products]);
+
+  const deleteNonProductUsages = useMemo(
+    () => deleteUsages.filter((u) => !u.productId && !u.productSlug),
+    [deleteUsages]
+  );
+
+  // Pre-select all referencing products whenever the delete dialog opens or live usages hydrate
+  useEffect(() => {
+    if (!deleteConfirm) {
+      setSelectedUnlinkProductIds([]);
+      return;
+    }
+    setSelectedUnlinkProductIds(deleteProductUsages.map((p) => p.productId));
+  }, [deleteConfirm?.id, deleteProductUsages.map((p) => p.productId).join(",")]);
 
   const selectedAssetUsages = useMemo(() => {
     if (!selectedAsset) return [];
@@ -548,19 +579,67 @@ export function AdminMediaLibrary({
     }
   };
 
-  const handleDeletePermanentlyClick = async () => {
+  const handleUnlinkSelectedProductsClick = async () => {
+    if (!deleteConfirm || selectedUnlinkProductIds.length === 0) return;
+    setIsDeleting(true);
+    setIsDeletingAction("unlink-selected");
+    setDeleteError("");
+    try {
+      const res = await deletePermanently(deleteConfirm.id, {
+        unlinkReferences: true,
+        onlyProductIds: selectedUnlinkProductIds,
+        includeCms: false,
+      });
+      await refreshProducts();
+      setSuccessMessage(
+        res.deletedFromLibrary
+          ? `Removed "${deleteConfirm.title}" from ${res.unlinkedProducts} product${res.unlinkedProducts === 1 ? "" : "s"} and permanently deleted the unreferenced asset.`
+          : `Removed "${deleteConfirm.title}" from the selected product${selectedUnlinkProductIds.length === 1 ? "" : "s"} and synced the storefront. Unrelated galleries and the shared Storage file remain protected.`
+      );
+      setDeleteConfirm(null);
+      if (res.deletedFromLibrary && selectedAsset?.id === deleteConfirm.id) setSelectedAsset(null);
+      setTimeout(() => setSuccessMessage(""), 5500);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to remove selected product image assignments."
+      );
+    } finally {
+      setIsDeleting(false);
+      setIsDeletingAction(null);
+    }
+  };
+
+  const handleDeletePermanentlyClick = async (unlinkAll = false) => {
     if (!deleteConfirm) return;
     setIsDeleting(true);
     setIsDeletingAction("delete");
     setDeleteError("");
     try {
-      await deletePermanently(deleteConfirm.id);
+      const res = await deletePermanently(deleteConfirm.id, {
+        unlinkReferences: unlinkAll,
+        includeCms: unlinkAll,
+      });
+      if (res.unlinkedProducts > 0 || res.unlinkedGalleries > 0) {
+        await refreshProducts();
+      }
+      const syncParts: string[] = [];
+      if (res.unlinkedProducts > 0) {
+        syncParts.push(`${res.unlinkedProducts} product${res.unlinkedProducts === 1 ? "" : "s"}`);
+      }
+      if (res.unlinkedGalleries > 0) {
+        syncParts.push(`${res.unlinkedGalleries} buy galler${res.unlinkedGalleries === 1 ? "y" : "ies"}`);
+      }
+      if (res.unlinkedCmsRecords > 0) {
+        syncParts.push(`${res.unlinkedCmsRecords} CMS record${res.unlinkedCmsRecords === 1 ? "" : "s"}`);
+      }
       setSuccessMessage(
-        `Permanently deleted "${deleteConfirm.title}" from Supabase and removed managed storage files.`
+        syncParts.length > 0
+          ? `Deleted "${deleteConfirm.title}" from ${syncParts.join(", ")}, synced the live storefront${res.deletedStorage ? ", and deleted the Storage file" : ""}.`
+          : `Permanently deleted "${deleteConfirm.title}" from Supabase${res.deletedStorage ? " and removed managed Storage files" : ""}.`
       );
       setDeleteConfirm(null);
       if (selectedAsset?.id === deleteConfirm.id) setSelectedAsset(null);
-      setTimeout(() => setSuccessMessage(""), 4500);
+      setTimeout(() => setSuccessMessage(""), 5500);
     } catch (err) {
       setDeleteError(
         err instanceof Error ? err.message : "Failed to permanently delete media asset."
@@ -1740,7 +1819,7 @@ export function AdminMediaLibrary({
             {deleteUsages.length > 0 && (
               <div
                 data-testid="media-delete-usages-warning"
-                className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2"
+                className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2.5"
               >
                 <div className="flex items-center gap-1.5 text-amber-950 font-bold text-xs">
                   <AlertTriangle size={15} className="text-amber-600 shrink-0" />
@@ -1749,17 +1828,51 @@ export function AdminMediaLibrary({
                     {deleteUsages.length === 1 ? "location" : "locations"}:
                   </span>
                 </div>
-                <ul className="text-xs text-amber-900 space-y-1.5 pl-1 max-h-36 overflow-y-auto">
-                  {deleteUsages.map((usage, idx) => (
-                    <li key={idx} className="flex items-start gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
-                      <span className="font-semibold">{usage.location}</span>
-                    </li>
-                  ))}
-                </ul>
+                {deleteProductUsages.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-amber-900">
+                      Select products to remove this image from (unchecked products stay protected):
+                    </p>
+                    <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+                      {deleteProductUsages.map((entry) => {
+                        const checked = selectedUnlinkProductIds.includes(entry.productId);
+                        return (
+                          <label
+                            key={entry.productId}
+                            className="flex items-center gap-2 text-xs text-amber-950 bg-white/80 border border-amber-200/80 rounded-lg px-2.5 py-1.5 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={isDeleting}
+                              onChange={(e) => {
+                                setSelectedUnlinkProductIds((prev) =>
+                                  e.target.checked
+                                    ? Array.from(new Set([...prev, entry.productId]))
+                                    : prev.filter((id) => id !== entry.productId)
+                                );
+                              }}
+                              className="rounded border-amber-400 text-amber-600"
+                            />
+                            <span className="font-semibold truncate">{entry.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {deleteNonProductUsages.length > 0 && (
+                  <ul className="text-xs text-amber-900 space-y-1 pl-1 max-h-24 overflow-y-auto">
+                    {deleteNonProductUsages.map((usage, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
+                        <span className="font-semibold">{usage.location}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <p className="text-[11px] text-amber-800 pt-1 border-t border-amber-200/60 leading-relaxed">
-                  <strong>Permanent deletion is disabled</strong> while this image is in use so your
-                  storefront never displays broken images.
+                  Removing an image synchronizes directly with your live website and clears stale caches so no broken image placeholders remain.
                 </p>
               </div>
             )}
@@ -1772,17 +1885,94 @@ export function AdminMediaLibrary({
             )}
 
             <div className="space-y-3 pt-2">
+              {deleteProductUsages.length > 0 && (
+                <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/40 hover:border-amber-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck size={14} className="text-amber-600" />
+                      <span>Remove from Selected Products &amp; Sync Website</span>
+                    </span>
+                    <p className="text-[11px] text-slate-600 leading-normal">
+                      Removes this image from {selectedUnlinkProductIds.length} selected product{selectedUnlinkProductIds.length === 1 ? "" : "s"} and refreshes the storefront. Unrelated products and shared Storage files stay protected.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="media-unlink-selected-products-btn"
+                    disabled={isDeleting || checkingDeleteUsages || selectedUnlinkProductIds.length === 0}
+                    onClick={() => void handleUnlinkSelectedProductsClick()}
+                    className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50"
+                  >
+                    {isDeletingAction === "unlink-selected" ? (
+                      <>
+                        <RefreshCw size={13} className="animate-spin" />
+                        <span>Syncing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 size={14} />
+                        <span>Remove Selected</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              <div className="p-3 rounded-xl border border-rose-200 bg-rose-50/40 hover:border-rose-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <Trash2 size={14} className="text-rose-600" />
+                    <span>
+                      {deleteUsages.length > 0
+                        ? "Delete Everywhere & Remove Asset"
+                        : "Delete Permanently"}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-bold">
+                      {deleteUsages.length > 0 ? "Syncs Website" : "Destructive"}
+                    </span>
+                  </span>
+                  <p className="text-[11px] text-slate-500 leading-normal">
+                    {deleteUsages.length > 0
+                      ? "Removes this image from all referencing products, galleries, and CMS sections, refreshes the storefront, and deletes the managed Storage file."
+                      : "Permanently deletes this record from Supabase and removes managed storage files."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid={
+                    deleteUsages.length > 0
+                      ? "media-delete-sync-everywhere-btn"
+                      : "media-delete-permanent-confirm-btn"
+                  }
+                  disabled={isDeleting || checkingDeleteUsages}
+                  onClick={() => void handleDeletePermanentlyClick(deleteUsages.length > 0)}
+                  className="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 bg-rose-600 hover:bg-rose-700 text-white shadow-sm disabled:opacity-50"
+                >
+                  {isDeletingAction === "delete" ? (
+                    <>
+                      <RefreshCw size={13} className="animate-spin" />
+                      <span>Deleting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 size={14} />
+                      <span>{deleteUsages.length > 0 ? "Delete Everywhere" : "Delete Permanently"}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
               <div className="p-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <FolderMinus size={14} className="text-slate-600" />
-                    <span>Remove from Library</span>
+                    <span>Hide from Library Only</span>
                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-medium">
-                      Safe
+                      Keep Live
                     </span>
                   </span>
                   <p className="text-[11px] text-slate-500 leading-normal">
-                    Hides this asset from the Media Library view without deleting any live file.
+                    Hides this entry from the Media Library list without removing it from live website pages.
                   </p>
                 </div>
                 <button
@@ -1794,67 +1984,12 @@ export function AdminMediaLibrary({
                   {isDeletingAction === "remove" ? (
                     <>
                       <RefreshCw size={13} className="animate-spin" />
-                      <span>Removing...</span>
+                      <span>Hiding...</span>
                     </>
                   ) : (
                     <>
                       <FolderMinus size={14} />
-                      <span>Remove</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div
-                className={`p-3 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                  deleteUsages.length > 0
-                    ? "border-slate-200 bg-slate-50/70 opacity-70"
-                    : "border-rose-200 bg-rose-50/40 hover:border-rose-300"
-                }`}
-              >
-                <div className="space-y-0.5">
-                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                    <Trash2
-                      size={14}
-                      className={deleteUsages.length > 0 ? "text-slate-400" : "text-rose-600"}
-                    />
-                    <span>Delete Permanently</span>
-                    {deleteUsages.length > 0 ? (
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
-                        Blocked (In Use)
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-bold">
-                        Destructive
-                      </span>
-                    )}
-                  </span>
-                  <p className="text-[11px] text-slate-500 leading-normal">
-                    {deleteUsages.length > 0
-                      ? "Unlink or replace this image in the CMS before permanently deleting it."
-                      : "Permanently deletes this record from Supabase and removes managed storage files."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  data-testid="media-delete-permanent-confirm-btn"
-                  disabled={isDeleting || checkingDeleteUsages || deleteUsages.length > 0}
-                  onClick={handleDeletePermanentlyClick}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 ${
-                    deleteUsages.length > 0 || checkingDeleteUsages
-                      ? "bg-slate-200 text-slate-400 cursor-not-allowed"
-                      : "bg-rose-600 hover:bg-rose-700 text-white shadow-sm"
-                  } disabled:opacity-50`}
-                >
-                  {isDeletingAction === "delete" ? (
-                    <>
-                      <RefreshCw size={13} className="animate-spin" />
-                      <span>Deleting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 size={14} />
-                      <span>Delete Permanently</span>
+                      <span>Hide Only</span>
                     </>
                   )}
                 </button>

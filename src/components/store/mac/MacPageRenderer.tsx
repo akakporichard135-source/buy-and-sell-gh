@@ -24,6 +24,7 @@ import type {
   MacPromoSplitCard,
 } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
+import { isBrandNewCardSuppressedByUkUsedTransfer } from "../../../catalog/conditionIsolation";
 import { familyMatchesProduct } from "../../../catalog/productExperience";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
@@ -223,11 +224,15 @@ export function MacPageRenderer({
 
   const filteredLineupCards = useMemo(() => {
     const cards = [...(config.lineupSection.cards || [])]
-      .filter((c) => c.visible !== false)
+      .filter((c) => {
+        if (c.visible === false) return false;
+        const matched = c.productSlug ? productBySlug.get(c.productSlug.toLowerCase()) : undefined;
+        return !isBrandNewCardSuppressedByUkUsedTransfer(matched, allProducts);
+      })
       .sort((a, b) => a.order - b.order);
     if (activeLineupTab === "all") return cards;
     return cards.filter((c) => c.category === activeLineupTab);
-  }, [config.lineupSection.cards, activeLineupTab]);
+  }, [config.lineupSection.cards, activeLineupTab, productBySlug, allProducts]);
 
   const visibleWhyCards = useMemo(
     () =>

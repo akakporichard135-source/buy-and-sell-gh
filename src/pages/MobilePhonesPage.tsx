@@ -10,6 +10,7 @@ import {
   type PhoneTabletCategoryKey,
 } from "../catalog/catalogueDiscovery";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
+import { isProductUkUsedOnly } from "../catalog/conditionIsolation";
 import { MarketplaceCatalogue } from "../components/MarketplaceCatalogue";
 import { SEO } from "../components/SEO";
 import type { Product } from "../types/product";
@@ -27,7 +28,13 @@ export function MobilePhonesPage() {
   const { activeProducts, backendStatus, error, loading, refreshProducts } = useProductCatalog();
   const [params] = useSearchParams();
   const selectedBrand = params.get("brand")?.trim() ?? "";
-  const marketplaceProducts = useMemo(() => backendStatus === "supabase" || backendStatus === "local-catalog" ? getPhoneTabletProducts(activeProducts) : [], [activeProducts, backendStatus]);
+  const marketplaceProducts = useMemo(
+    () =>
+      backendStatus === "supabase" || backendStatus === "local-catalog"
+        ? getPhoneTabletProducts(activeProducts).filter((p) => !isProductUkUsedOnly(p))
+        : [],
+    [activeProducts, backendStatus]
+  );
   const primaryBrands = useMemo(() => getPrimaryPhoneTabletBrands(marketplaceProducts), [marketplaceProducts]);
   const otherBrands = useMemo(() => getOtherPhoneTabletBrands(marketplaceProducts), [marketplaceProducts]);
   const showOtherBrands = params.get("view") === "others" && !selectedBrand && otherBrands.length > 0;

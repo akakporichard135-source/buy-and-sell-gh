@@ -20,6 +20,7 @@ import type {
   IpadPageSection,
 } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
+import { isBrandNewCardSuppressedByUkUsedTransfer } from "../../../catalog/conditionIsolation";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
 import { localCatalogueImageBySlug } from "../../../utils/catalogueProductImages";
@@ -203,9 +204,13 @@ export function IpadPageRenderer({
   const visibleLineupCards = useMemo(
     () =>
       [...(config.lineupSection.cards || [])]
-        .filter((c) => c.visible !== false)
+        .filter((c) => {
+          if (c.visible === false) return false;
+          const matched = c.productSlug ? productBySlug.get(c.productSlug.toLowerCase()) : undefined;
+          return !isBrandNewCardSuppressedByUkUsedTransfer(matched, allProducts);
+        })
         .sort((a, b) => a.order - b.order),
-    [config.lineupSection.cards]
+    [config.lineupSection.cards, productBySlug, allProducts]
   );
 
   const visibleWhyCards = useMemo(

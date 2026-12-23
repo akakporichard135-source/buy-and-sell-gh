@@ -12,6 +12,7 @@ import {
   type ElectronicsCategoryKey,
 } from "../catalog/catalogueDiscovery";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
+import { isProductUkUsedOnly } from "../catalog/conditionIsolation";
 import { MarketplaceCatalogue } from "../components/MarketplaceCatalogue";
 import { SEO } from "../components/SEO";
 
@@ -24,7 +25,10 @@ const categoryCards: Array<{ key: ElectronicsCategoryKey; description: string; i
 
 export function ElectronicsPage() {
   const { activeProducts, error, loading, refreshProducts } = useProductCatalog();
-  const products = useMemo(() => getElectronicsProducts(activeProducts), [activeProducts]);
+  const products = useMemo(
+    () => getElectronicsProducts(activeProducts).filter((p) => !isProductUkUsedOnly(p)),
+    [activeProducts]
+  );
   const brandCount = useMemo(() => getElectronicsBrands(products).length, [products]);
 
   return (

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { SEO } from "../SEO";
 import { buildProductVariantsJsonLd } from "../../utils/structuredData";
+import { useCms } from "../../cms/CmsContext";
 import { useBuyJourney } from "../../context/BuyJourneyContext";
 import { resolveConfiguredPrice, calculateTradeInBreakdown } from "../../utils/productPricing";
 import { ProductPromotionalBadge } from "../promotions/ProductPromotionalBadge";
@@ -8,6 +10,8 @@ import { whatsappUrl, productWhatsAppUrl, toAbsoluteProductImageUrl } from "../.
 import { isProductOrderable } from "../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { resolveProductAvailabilityDisplay } from "../../catalog/productAvailabilityStatus";
+import { buildConditionLaneProduct, getDefaultConditionLane, type VariantConditionLane } from "../../catalog/variantConditionLane";
+import { resolveVerifiedUkUsedImages } from "../../catalog/ukUsedMarketplace";
 import { isUsedProductCondition } from "../../utils/productImages";
 import { localCatalogueImageBySlug, missingCleanAccessoryImageSlugs } from "../../utils/catalogueProductImages";
 import { resolveColorOptions } from "../../utils/productColors";
@@ -35,10 +39,43 @@ export function GenericBuyExperience({
   family: ProductFamilyKey;
   slug: string;
 }) {
+  const [searchParams] = useSearchParams();
+  const { shopExperience } = useCms();
   const { addConfiguredItem, editingItem, customer } = useBuyJourney();
   const { storage: entryStorage, color: entryColor } = useBuyEntrySelection();
 
+  const requestedLane = searchParams.get("lane");
+  const activeLane: VariantConditionLane | undefined =
+    requestedLane === "uk-used" || requestedLane === "brand-new"
+      ? requestedLane
+      : product
+        ? getDefaultConditionLane(product)
+        : undefined;
+
   const effectiveProduct: Product | undefined = useMemo(() => {
+    if (product && activeLane === "uk-used") {
+      const verifiedImages = resolveVerifiedUkUsedImages(product, shopExperience);
+      if ((product.variants ?? []).length > 0) {
+        const laneView = buildConditionLaneProduct(product, "uk-used");
+        if (laneView) {
+          return {
+            ...laneView,
+            images: verifiedImages,
+            thumbnail: verifiedImages[0]?.src,
+            primaryImageIndex: 0,
+            colorImages: {},
+          };
+        }
+      }
+      return {
+        ...product,
+        conditionLane: "uk-used" as const,
+        images: verifiedImages,
+        thumbnail: verifiedImages[0]?.src,
+        primaryImageIndex: 0,
+        colorImages: {},
+      };
+    }
     if (slug === "airpods-pro-3") {
       return {
         ...(product ?? {
@@ -89,7 +126,7 @@ export function GenericBuyExperience({
       };
     }
     return product;
-  }, [product, slug]);
+  }, [product, slug, activeLane, shopExperience]);
 
   const storageOptions = useMemo(() => getSelectableStorageOptions(effectiveProduct), [effectiveProduct]);
   const colorOptions = useMemo(() => resolveColorOptions(effectiveProduct?.colors ?? []), [effectiveProduct?.colors]);
@@ -148,7 +185,7 @@ export function GenericBuyExperience({
   const hasMultipleColorOptions = colorOptions.length > 1;
   useEffect(() => {
     if (!effectiveProduct || colorOptions.length === 0) return;
-    const published = getPublishedBuyGallerySync(effectiveProduct.slug || slug);
+    const published = getPublishedBuyGallerySync(effectiveProduct.slug || slug, undefined, effectiveProduct.conditionLane);
     const urls = colorOptions.flatMap((c) =>
       resolveColorGallery({
         product: effectiveProduct,
