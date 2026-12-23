@@ -20,14 +20,20 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCms } from "../../cms/CmsContext";
+import { useProductCatalog } from "../../catalog/ProductCatalogContext";
+import { validateImageUploadFile } from "../../cms/imageUploadValidation";
 import {
   filterMediaItemsByLane,
   getMediaItemConditionLane,
   type MediaLibraryLaneFilter,
 } from "../../cms/mediaLane";
-import { getMediaAssetUsages } from "../../cms/supabaseCmsRepository";
+import {
+  fetchLiveMediaAssetUsages,
+  getMediaAssetUsages,
+  type MediaAssetUsage,
+} from "../../cms/supabaseCmsRepository";
 import type { MediaItem } from "../../cms/types";
 
 interface AdminMediaLibraryProps {
@@ -55,17 +61,18 @@ const CATEGORIES: Array<{ id: string; label: string }> = [
   { id: "other", label: "Other" },
 ];
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME_REGEX = /^image\/(jpeg|png|webp|avif)$/;
-
 export function AdminMediaLibrary({
   onSelect,
   isPicker = false,
   conditionLane,
 }: AdminMediaLibraryProps) {
+  const { products } = useProductCatalog();
   const {
     media,
     homepage,
+    homepageDraft,
+    homepageLegacyDraft,
+    pages,
     departments,
     mainStore,
     macPage,
@@ -133,10 +140,44 @@ export function AdminMediaLibrary({
 
   // Delete confirmation modal state
   const [deleteConfirm, setDeleteConfirm] = useState<MediaItem | null>(null);
+  const [liveDeleteUsages, setLiveDeleteUsages] = useState<MediaAssetUsage[] | null>(null);
+  const [checkingDeleteUsages, setCheckingDeleteUsages] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeletingAction, setIsDeletingAction] = useState<"remove" | "delete" | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
+
+  // Sync upload category to "product" automatically when browsing/uploading in the UK Used lane
+  useEffect(() => {
+    if (effectiveUploadLane === "uk-used") {
+      setUploadCategory("product");
+    }
+  }, [effectiveUploadLane]);
+
+  // Perform authoritative live usage check whenever the delete modal opens
+  useEffect(() => {
+    if (!deleteConfirm) {
+      setLiveDeleteUsages(null);
+      setCheckingDeleteUsages(false);
+      return;
+    }
+    let active = true;
+    setCheckingDeleteUsages(true);
+    setLiveDeleteUsages(null);
+    void fetchLiveMediaAssetUsages(deleteConfirm, products)
+      .then((usages) => {
+        if (active) setLiveDeleteUsages(usages);
+      })
+      .catch(() => {
+        if (active) setLiveDeleteUsages(null);
+      })
+      .finally(() => {
+        if (active) setCheckingDeleteUsages(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [deleteConfirm, products]);
 
   // Compute usage counts lazily: skip expensive 500+ asset deep scans in picker mode unless sorted by "in-use"
   const usageMap = useMemo(() => {
@@ -145,6 +186,10 @@ export function AdminMediaLibrary({
       return map;
     }
     const extraSlices = {
+      homepageDraft,
+      homepageLegacyDraft,
+      pages,
+      products,
       mainStore,
       macPage,
       ipadPage,
@@ -163,6 +208,10 @@ export function AdminMediaLibrary({
     sortMode,
     media,
     homepage,
+    homepageDraft,
+    homepageLegacyDraft,
+    pages,
+    products,
     departments,
     mainStore,
     macPage,
@@ -235,13 +284,89 @@ export function AdminMediaLibrary({
 
   const deleteUsages = useMemo(() => {
     if (!deleteConfirm) return [];
-    return usageMap.get(deleteConfirm.id) || [];
-  }, [deleteConfirm, usageMap]);
+    const cached = usageMap.get(deleteConfirm.id) || [];
+    const localComputed =
+      cached.length > 0
+        ? cached
+        : getMediaAssetUsages(deleteConfirm, homepage, departments, settings, {
+            homepageDraft,
+            homepageLegacyDraft,
+            pages,
+            products,
+            mainStore,
+            macPage,
+            ipadPage,
+            iphonePage,
+            watchPage,
+            airpodsPage,
+            accessoriesPage,
+            shopExperience,
+          });
+    if (!liveDeleteUsages) return localComputed;
+    const merged = new Map<string, MediaAssetUsage>();
+    for (const u of [...liveDeleteUsages, ...localComputed]) {
+      merged.set(`${u.type}:${u.location}`, u);
+    }
+    return Array.from(merged.values());
+  }, [
+    deleteConfirm,
+    liveDeleteUsages,
+    usageMap,
+    homepage,
+    homepageDraft,
+    homepageLegacyDraft,
+    pages,
+    products,
+    departments,
+    mainStore,
+    macPage,
+    ipadPage,
+    iphonePage,
+    watchPage,
+    airpodsPage,
+    accessoriesPage,
+    shopExperience,
+    settings,
+  ]);
 
   const selectedAssetUsages = useMemo(() => {
     if (!selectedAsset) return [];
-    return usageMap.get(selectedAsset.id) || [];
-  }, [selectedAsset, usageMap]);
+    return (
+      usageMap.get(selectedAsset.id) ||
+      getMediaAssetUsages(selectedAsset, homepage, departments, settings, {
+        homepageDraft,
+        homepageLegacyDraft,
+        pages,
+        products,
+        mainStore,
+        macPage,
+        ipadPage,
+        iphonePage,
+        watchPage,
+        airpodsPage,
+        accessoriesPage,
+        shopExperience,
+      })
+    );
+  }, [
+    selectedAsset,
+    usageMap,
+    homepage,
+    homepageDraft,
+    homepageLegacyDraft,
+    pages,
+    products,
+    departments,
+    mainStore,
+    macPage,
+    ipadPage,
+    iphonePage,
+    watchPage,
+    airpodsPage,
+    accessoriesPage,
+    shopExperience,
+    settings,
+  ]);
 
   const handleUploadFiles = async (fileList: FileList | File[] | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -251,22 +376,22 @@ export function AdminMediaLibrary({
     const rejected: string[] = [];
 
     for (const file of files) {
-      if (file.size > MAX_UPLOAD_BYTES) {
-        rejected.push(`"${file.name}" exceeds the 5MB limit`);
-      } else if (!file.type.match(ALLOWED_MIME_REGEX)) {
-        rejected.push(`"${file.name}" is not a JPG, PNG, WebP, or AVIF image`);
-      } else {
+      try {
+        await validateImageUploadFile(file, { label: `"${file.name}"` });
         validFiles.push(file);
+      } catch (err) {
+        rejected.push(err instanceof Error ? err.message : `"${file.name}" is not a valid image`);
       }
     }
 
     if (rejected.length > 0 && validFiles.length === 0) {
-      setUploadError(rejected.join("; ") + ".");
+      setUploadError(rejected.join(" "));
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
     setUploading(true);
-    setUploadError(rejected.length > 0 ? `Skipped: ${rejected.join("; ")}.` : "");
+    setUploadError(rejected.length > 0 ? `Skipped: ${rejected.join(" ")}` : "");
     const uploadedItems: MediaItem[] = [];
 
     try {
@@ -287,20 +412,24 @@ export function AdminMediaLibrary({
       }
 
       setCustomTitle("");
-      if (fileInputRef.current) fileInputRef.current.value = "";
 
       if (uploadedItems.length === 1) {
-        setSuccessMessage(`Uploaded "${uploadedItems[0].title}" to Supabase Media Library.`);
+        setSuccessMessage(
+          `Uploaded "${uploadedItems[0].title}" to ${effectiveUploadLane === "uk-used" ? "UK Used" : "Brand New"} Media Library.`
+        );
         if (isPicker && onSelect) {
           onSelect(uploadedItems[0]);
         }
       } else if (uploadedItems.length > 1) {
-        setSuccessMessage(`Uploaded ${uploadedItems.length} images to Supabase Media Library.`);
+        setSuccessMessage(
+          `Uploaded ${uploadedItems.length} images to ${effectiveUploadLane === "uk-used" ? "UK Used" : "Brand New"} Media Library.`
+        );
       }
       setTimeout(() => setSuccessMessage(""), 4500);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Failed to upload image asset.");
     } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setUploading(false);
       setUploadProgress(null);
     }
@@ -339,21 +468,21 @@ export function AdminMediaLibrary({
     setEditError("");
   };
 
-  const handleReplacementFileChange = (files: FileList | null) => {
+  const handleReplacementFileChange = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setEditError(`"${file.name}" exceeds 5MB limit. Please select a smaller optimized image.`);
-      return;
-    }
-    if (!file.type.match(ALLOWED_MIME_REGEX)) {
-      setEditError("Only JPG, PNG, WebP, and AVIF images are supported.");
+    try {
+      await validateImageUploadFile(file, { label: `"${file.name}"` });
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Only JPG, PNG, WebP, and AVIF images under 5MB are supported.");
+      if (replacementInputRef.current) replacementInputRef.current.value = "";
       return;
     }
     setEditError("");
     setReplacementFile(file);
     if (replacementPreview) URL.revokeObjectURL(replacementPreview);
     setReplacementPreview(URL.createObjectURL(file));
+    if (replacementInputRef.current) replacementInputRef.current.value = "";
   };
 
   const handleSaveEdit = async () => {
@@ -1079,6 +1208,7 @@ export function AdminMediaLibrary({
                         </button>
                         <button
                           type="button"
+                          data-testid={`media-delete-btn-${item.id}`}
                           onClick={() => {
                             setDeleteError("");
                             setDeleteConfirm(item);
@@ -1242,7 +1372,7 @@ export function AdminMediaLibrary({
                         type="file"
                         accept="image/jpeg,image/png,image/webp,image/avif"
                         className="hidden"
-                        onChange={(e) => handleReplacementFileChange(e.target.files)}
+                        onChange={(e) => void handleReplacementFileChange(e.target.files)}
                       />
                       <button
                         type="button"
@@ -1458,17 +1588,31 @@ export function AdminMediaLibrary({
                     </button>
                   )}
                   {!isPicker && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleOpenEdit(selectedAsset);
-                        setSelectedAsset(null);
-                      }}
-                      className="admin-btn admin-btn-secondary text-xs flex-1"
-                    >
-                      <Edit3 size={14} />
-                      <span>Edit / Replace</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleOpenEdit(selectedAsset);
+                          setSelectedAsset(null);
+                        }}
+                        className="admin-btn admin-btn-secondary text-xs flex-1"
+                      >
+                        <Edit3 size={14} />
+                        <span>Edit / Replace</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError("");
+                          setDeleteConfirm(selectedAsset);
+                          setSelectedAsset(null);
+                        }}
+                        className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition"
+                      >
+                        <Trash2 size={14} />
+                        <span>Delete</span>
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
@@ -1510,6 +1654,7 @@ export function AdminMediaLibrary({
           }}
         >
           <div
+            data-testid="media-delete-confirm-modal"
             className="w-full max-w-lg bg-white rounded-2xl shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
@@ -1585,8 +1730,18 @@ export function AdminMediaLibrary({
               </div>
             </div>
 
+            {checkingDeleteUsages && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-xs font-semibold flex items-center gap-2">
+                <RefreshCw size={14} className="animate-spin text-[#d4af37]" />
+                <span>Checking live references across products, galleries, Learn More pages, promotions, and CMS...</span>
+              </div>
+            )}
+
             {deleteUsages.length > 0 && (
-              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+              <div
+                data-testid="media-delete-usages-warning"
+                className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2"
+              >
                 <div className="flex items-center gap-1.5 text-amber-950 font-bold text-xs">
                   <AlertTriangle size={15} className="text-amber-600 shrink-0" />
                   <span>
@@ -1682,10 +1837,11 @@ export function AdminMediaLibrary({
                 </div>
                 <button
                   type="button"
-                  disabled={isDeleting || deleteUsages.length > 0}
+                  data-testid="media-delete-permanent-confirm-btn"
+                  disabled={isDeleting || checkingDeleteUsages || deleteUsages.length > 0}
                   onClick={handleDeletePermanentlyClick}
                   className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 ${
-                    deleteUsages.length > 0
+                    deleteUsages.length > 0 || checkingDeleteUsages
                       ? "bg-slate-200 text-slate-400 cursor-not-allowed"
                       : "bg-rose-600 hover:bg-rose-700 text-white shadow-sm"
                   } disabled:opacity-50`}

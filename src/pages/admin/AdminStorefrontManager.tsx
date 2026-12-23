@@ -363,7 +363,11 @@ export function AdminStorefrontManager() {
     | { type: "main-store-more"; index: number }
     | { type: "main-store-family"; index: number }
     | { type: "main-store-accessory"; index: number }
-    | { type: "custom-callback"; onSelect: (item: MediaItem) => void }
+    | {
+        type: "custom-callback";
+        onSelect: (item: MediaItem) => void;
+        conditionLane?: "brand-new" | "uk-used";
+      }
     | null
   >(null);
 
@@ -1329,8 +1333,15 @@ export function AdminStorefrontManager() {
             setShopExperienceConfigRaw(cmsShopExperience || defaultShopExperienceConfig);
           }}
           onUploadMedia={uploadMedia}
-          onOpenMediaPicker={(onSelect) =>
-            setMediaPickerTarget({ type: "custom-callback", onSelect })
+          onOpenMediaPicker={(
+            onSelect: (item: MediaItem) => void,
+            options?: { conditionLane?: "brand-new" | "uk-used" }
+          ) =>
+            setMediaPickerTarget({
+              type: "custom-callback",
+              onSelect,
+              conditionLane: options?.conditionLane,
+            })
           }
         />
       )}
@@ -1944,8 +1955,15 @@ export function AdminStorefrontManager() {
             setMacPageConfigRaw(cmsMacPage || defaultMacPageConfig);
           }}
           uploadMedia={uploadMedia}
-          onOpenMediaPicker={(onSelect) =>
-            setMediaPickerTarget({ type: "custom-callback", onSelect })
+          onOpenMediaPicker={(
+            onSelect: (item: MediaItem) => void,
+            options?: { conditionLane?: "brand-new" | "uk-used" }
+          ) =>
+            setMediaPickerTarget({
+              type: "custom-callback",
+              onSelect,
+              conditionLane: options?.conditionLane,
+            })
           }
           products={activeProducts}
         />
@@ -1975,8 +1993,15 @@ export function AdminStorefrontManager() {
             setIpadPageConfigRaw(cmsIpadPage || defaultIpadPageConfig);
           }}
           onUploadMedia={uploadMedia}
-          onOpenMediaPicker={(onSelect) =>
-            setMediaPickerTarget({ type: "custom-callback", onSelect })
+          onOpenMediaPicker={(
+            onSelect: (item: MediaItem) => void,
+            options?: { conditionLane?: "brand-new" | "uk-used" }
+          ) =>
+            setMediaPickerTarget({
+              type: "custom-callback",
+              onSelect,
+              conditionLane: options?.conditionLane,
+            })
           }
         />
       )}
@@ -2005,8 +2030,15 @@ export function AdminStorefrontManager() {
             setIphonePageConfigRaw(cmsIphonePage || defaultIphonePageConfig);
           }}
           onUploadMedia={uploadMedia}
-          onOpenMediaPicker={(onSelect) =>
-            setMediaPickerTarget({ type: "custom-callback", onSelect })
+          onOpenMediaPicker={(
+            onSelect: (item: MediaItem) => void,
+            options?: { conditionLane?: "brand-new" | "uk-used" }
+          ) =>
+            setMediaPickerTarget({
+              type: "custom-callback",
+              onSelect,
+              conditionLane: options?.conditionLane,
+            })
           }
         />
       )}
@@ -2035,8 +2067,15 @@ export function AdminStorefrontManager() {
             setWatchPageConfigRaw(cmsWatchPage || defaultWatchPageConfig);
           }}
           onUploadMedia={uploadMedia}
-          onOpenMediaPicker={(onSelect) =>
-            setMediaPickerTarget({ type: "custom-callback", onSelect })
+          onOpenMediaPicker={(
+            onSelect: (item: MediaItem) => void,
+            options?: { conditionLane?: "brand-new" | "uk-used" }
+          ) =>
+            setMediaPickerTarget({
+              type: "custom-callback",
+              onSelect,
+              conditionLane: options?.conditionLane,
+            })
           }
         />
       )}
@@ -2065,8 +2104,15 @@ export function AdminStorefrontManager() {
             setAirpodsPageConfigRaw(cmsAirpodsPage || defaultAirpodsPageConfig);
           }}
           onUploadMedia={uploadMedia}
-          onOpenMediaPicker={(onSelect) =>
-            setMediaPickerTarget({ type: "custom-callback", onSelect })
+          onOpenMediaPicker={(
+            onSelect: (item: MediaItem) => void,
+            options?: { conditionLane?: "brand-new" | "uk-used" }
+          ) =>
+            setMediaPickerTarget({
+              type: "custom-callback",
+              onSelect,
+              conditionLane: options?.conditionLane,
+            })
           }
         />
       )}
@@ -2095,8 +2141,15 @@ export function AdminStorefrontManager() {
             setAccessoriesPageConfigRaw(cmsAccessoriesPage || defaultAccessoriesPageConfig);
           }}
           onUploadMedia={uploadMedia}
-          onOpenMediaPicker={(onSelect) =>
-            setMediaPickerTarget({ type: "custom-callback", onSelect })
+          onOpenMediaPicker={(
+            onSelect: (item: MediaItem) => void,
+            options?: { conditionLane?: "brand-new" | "uk-used" }
+          ) =>
+            setMediaPickerTarget({
+              type: "custom-callback",
+              onSelect,
+              conditionLane: options?.conditionLane,
+            })
           }
         />
       )}
@@ -2765,7 +2818,9 @@ export function AdminStorefrontManager() {
                     : mediaPickerTarget.type === "main-store-family"
                     ? "Select Image for Main Store Product Family Strip"
                     : mediaPickerTarget.type === "custom-callback"
-                    ? "Select Image for Store Shelf Card"
+                    ? mediaPickerTarget.conditionLane === "uk-used"
+                      ? "Select UK Used Photo from Media Library"
+                      : "Select Image for Store Shelf Card"
                     : "Select Image for Main Store Accessory Card"}
                 </h3>
               </div>
@@ -2779,7 +2834,15 @@ export function AdminStorefrontManager() {
             </div>
 
             <div className="flex-1 overflow-y-auto pt-4 pr-1">
-              <AdminMediaLibrary isPicker onSelect={handleMediaPickerSelect} />
+              <AdminMediaLibrary
+                isPicker
+                conditionLane={
+                  mediaPickerTarget.type === "custom-callback"
+                    ? mediaPickerTarget.conditionLane
+                    : undefined
+                }
+                onSelect={handleMediaPickerSelect}
+              />
             </div>
           </div>
         </div>

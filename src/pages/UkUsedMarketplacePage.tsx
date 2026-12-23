@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   BatteryCharging,
@@ -9,11 +9,12 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Store,
   X,
 } from "lucide-react";
 import { useCms } from "../cms/CmsContext";
+import { fetchAllPublishedBuyGalleries } from "../cms/buyGalleryRepository";
+import { subscribeToPublishedUpdates } from "../utils/imageVersioning";
 import {
   resolveEffectiveImageUrl,
   resolveImageFrameStyle,
@@ -50,6 +51,37 @@ export function UkUsedMarketplacePage() {
   const { shopExperience } = useCms();
   const isMobile = useIsMobileViewport();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [galleryVersion, setGalleryVersion] = useState(0);
+
+  // Hydrate published Buy Page galleries so UK Used gallery publishes appear immediately on /uk-used
+  useEffect(() => {
+    let active = true;
+    void fetchAllPublishedBuyGalleries()
+      .then(() => {
+        if (active) setGalleryVersion((v) => v + 1);
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+    const unsub = subscribeToPublishedUpdates((ev) => {
+      if (
+        ev.type === "product" ||
+        ev.type === "storefront" ||
+        ev.type === "shop-experience" ||
+        ev.type === "media"
+      ) {
+        void fetchAllPublishedBuyGalleries(true)
+          .then(() => {
+            if (active) setGalleryVersion((v) => v + 1);
+          })
+          .catch(() => {});
+      }
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
 
   const rawCategory = (searchParams.get("category") || "all").toLowerCase() as UkUsedCategoryFilter;
   const activeCategory: UkUsedCategoryFilter = VALID_CATEGORIES.has(rawCategory) ? rawCategory : "all";
@@ -79,10 +111,10 @@ export function UkUsedMarketplacePage() {
   };
 
   // Dynamically aggregate ONLY published UK Used listings with verified assigned UK Used photos
-  const allVerifiedListings = useMemo(
-    () => buildUkUsedMarketplaceListings(activeProducts, shopExperience),
-    [activeProducts, shopExperience]
-  );
+  const allVerifiedListings = useMemo(() => {
+    void galleryVersion;
+    return buildUkUsedMarketplaceListings(activeProducts, shopExperience);
+  }, [activeProducts, shopExperience, galleryVersion]);
 
   const categoryCounts = useMemo(
     () => countUkUsedListingsByCategory(allVerifiedListings),
@@ -144,10 +176,17 @@ export function UkUsedMarketplacePage() {
             </div>
 
             <div className="bsg-ukused-hero-actions">
-              <Link to="/pre-order" className="bsg-ukused-btn-gold">
-                <Sparkles size={15} aria-hidden="true" />
-                <span>Request a UK Used Device</span>
-              </Link>
+              {allVerifiedListings.length > 0 ? (
+                <a href="#uk-used-catalog" className="bsg-ukused-btn-gold">
+                  <ShoppingBag size={15} aria-hidden="true" />
+                  <span>Browse UK Used ({allVerifiedListings.length})</span>
+                </a>
+              ) : (
+                <Link to="/store" className="bsg-ukused-btn-gold">
+                  <Store size={15} aria-hidden="true" />
+                  <span>Browse Brand New Store</span>
+                </Link>
+              )}
               <Link to="/sell-or-trade" className="bsg-ukused-btn-outline">
                 <span>Trade In &amp; Upgrade</span>
               </Link>
@@ -288,7 +327,7 @@ export function UkUsedMarketplacePage() {
       </div>
 
       {/* 3. Main Marketplace Grid / Clean Empty States */}
-      <section className="bsg-ukused-catalog-section" aria-labelledby="uk-used-results-heading">
+      <section className="bsg-ukused-catalog-section" id="uk-used-catalog" aria-labelledby="uk-used-results-heading">
         <div className="bsg-ukused-container">
           {!loading && !error && allVerifiedListings.length > 0 && (
             <div className="bsg-ukused-results-meta">
@@ -343,9 +382,9 @@ export function UkUsedMarketplacePage() {
                 Buy &amp; Sell GH never shows placeholder boxes or Brand New stock photos for UK Used devices. Every UK Used listing appears here automatically as soon as its actual unit photographs, grading, and pricing are published by our Accra team.
               </p>
               <div className="bsg-ukused-empty-actions">
-                <Link to="/pre-order" className="bsg-ukused-btn-gold">
-                  <Sparkles size={15} aria-hidden="true" />
-                  <span>Request a UK Used Device</span>
+                <Link to="/store" className="bsg-ukused-btn-gold">
+                  <Store size={15} aria-hidden="true" />
+                  <span>Browse Brand New Store</span>
                 </Link>
                 <a
                   href={whatsappUrl(
@@ -358,9 +397,12 @@ export function UkUsedMarketplacePage() {
                   <MessageCircle size={15} aria-hidden="true" />
                   <span>Ask on WhatsApp</span>
                 </a>
-                <Link to="/store" className="bsg-ukused-btn-outline">
-                  <Store size={15} aria-hidden="true" />
-                  <span>Explore Brand New Store</span>
+                <Link
+                  to="/pre-order?condition=UK%20Used"
+                  className="bsg-ukused-btn-outline"
+                  data-testid="uk-used-secondary-sourcing-link"
+                >
+                  <span>Custom Sourcing Request</span>
                 </Link>
               </div>
             </div>
@@ -374,14 +416,14 @@ export function UkUsedMarketplacePage() {
                 {activeCategory !== "all" ? `“${activeCategoryLabel}”` : "your current filters"}.
               </h2>
               <p>
-                Try switching to All Devices, clearing your search, or send a direct request to our Dome Pillar 2 team to source the exact unit you need.
+                Try switching to All Devices, clearing your search, or send a custom sourcing request to our Dome Pillar 2 team.
               </p>
               <div className="bsg-ukused-empty-actions">
                 <button type="button" className="bsg-ukused-btn-gold" onClick={resetFilters}>
                   Show all {allVerifiedListings.length} UK Used listings
                 </button>
-                <Link to="/pre-order" className="bsg-ukused-btn-outline">
-                  Request this device
+                <Link to="/pre-order?condition=UK%20Used" className="bsg-ukused-btn-outline">
+                  Custom Sourcing Request
                 </Link>
               </div>
             </div>

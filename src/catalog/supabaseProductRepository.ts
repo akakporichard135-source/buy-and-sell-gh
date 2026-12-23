@@ -1,10 +1,15 @@
 import { getSupabaseOrThrow, productImagesBucket, supabase } from "../lib/supabase";
 import { assertAdminAal2, isLocalAdminActive } from "../admin/adminAuthorization";
 import type { MainWebsiteSection, Product, ProductCondition, ProductImage, ProductVariant } from "../types/product";
-import { normalizeProduct } from "./productCatalog";
+import { PRODUCT_CATALOG_STORAGE_KEY, normalizeProduct, readStoredProducts, seedCatalog } from "./productCatalog";
 import { getEffectiveCondition } from "./shopClassification";
 import { normalizeColorList, normalizeDisplayColorName } from "../utils/productColors";
 import { normalizeVariantSimMetadata, validateVariantHardwareMetadata } from "./variantHardwareMetadata";
+import {
+  formatStorageUploadError,
+  validateImageUploadFile,
+} from "../cms/imageUploadValidation";
+import { broadcastPublishedUpdate } from "../utils/imageVersioning";
 
 export interface VariantRow {
   id: string;
@@ -370,8 +375,33 @@ export const fetchProductBySlug = async (slug: string) => {
 
 export const upsertProductVariants = async (variants: ProductVariant[]) => {
   await assertAdminAal2();
-  const client = getSupabaseOrThrow();
   const rows = variants.map(variantToRow);
+  if (!supabase && isLocalAdminActive()) {
+    const mapped = rows.map((row) => rowToVariant(row as VariantRow));
+    if (typeof localStorage !== "undefined") {
+      const current = readStoredProducts() ?? seedCatalog;
+      const byProductId = new Map<string, ProductVariant[]>();
+      for (const variant of mapped) {
+        const list = byProductId.get(variant.productId) ?? [];
+        list.push(variant);
+        byProductId.set(variant.productId, list);
+      }
+      const nextProducts = current.map((prod) => {
+        const incoming = byProductId.get(prod.id);
+        if (!incoming) return prod;
+        const nextVariants = [...(prod.variants ?? [])];
+        for (const v of incoming) {
+          const idx = nextVariants.findIndex((existing) => existing.id === v.id);
+          if (idx >= 0) nextVariants[idx] = v;
+          else nextVariants.push(v);
+        }
+        return normalizeProduct({ ...prod, variants: nextVariants, updatedAt: new Date().toISOString() }, true);
+      });
+      localStorage.setItem(PRODUCT_CATALOG_STORAGE_KEY, JSON.stringify(nextProducts));
+    }
+    return mapped;
+  }
+  const client = getSupabaseOrThrow();
   const { data, error } = await client
     .from("product_variants")
     .upsert(rows, { onConflict: "id" })
@@ -498,12 +528,9 @@ export const markProductOutOfStockById = (productId: string) => updateProductFie
 
 export const uploadProductImage = async (file: File, productId: string, onProgress?: (progress: number) => void): Promise<ProductImage> => {
   await assertAdminAal2();
-  const client = getSupabaseOrThrow();
-  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
-  const maxBytes = 5 * 1024 * 1024;
-  if (!allowedTypes.includes(file.type)) throw new Error("Use JPEG, PNG, WebP or AVIF product images only.");
-  if (file.size > maxBytes) throw new Error("Product image must be 5MB or smaller.");
-  if (!(await hasValidImageSignature(file))) throw new Error("The selected file does not contain a valid supported image.");
+  const { mime, extension } = await validateImageUploadFile(file, {
+    label: `Product image "${file.name}"`,
+  });
 
   onProgress?.(10);
   const alt = file.name.replace(/\.[^.]+$/, "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "Product image";
@@ -515,9 +542,9 @@ export const uploadProductImage = async (file: File, productId: string, onProgre
       reader.readAsDataURL(file);
     });
     onProgress?.(100);
-    return { id: `local-product-image:${Date.now()}`, src: dataUrl, alt };
+    return { id: `local-product-image:${Date.now()}`, src: dataUrl, alt, conditionLane: "brand-new" };
   }
-  const extension = imageExtensions[file.type as keyof typeof imageExtensions];
+  const client = getSupabaseOrThrow();
   const safeBaseName = file.name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "product-image";
   const safeName = `${safeBaseName}.${extension}`;
   const safeProductId = productId.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "") || "product";
@@ -525,19 +552,49 @@ export const uploadProductImage = async (file: File, productId: string, onProgre
   const { error } = await client.storage.from(productImagesBucket).upload(path, file, {
     cacheControl: "31536000",
     upsert: false,
-    contentType: file.type,
+    contentType: mime,
   });
-  if (error) throw error;
+  if (error) throw formatStorageUploadError(error, "product image");
   onProgress?.(90);
   const { data } = client.storage.from(productImagesBucket).getPublicUrl(path);
   onProgress?.(100);
-  return { id: path, src: data.publicUrl, alt };
+  return { id: path, src: data.publicUrl, alt, conditionLane: "brand-new" };
 };
+
+const CMS_MEDIA_CACHE_KEY = "buyandsell_cms_media_v1";
+
+function appendMediaItemToLocalCache(record: {
+  id: string;
+  title: string;
+  filename: string;
+  url: string;
+  storagePath: string;
+  fileSize: number;
+  mimeType: string;
+  category: string;
+  alt: string;
+  fit: string;
+  position: string;
+  createdAt: string;
+  updatedAt: string;
+}) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const raw = localStorage.getItem(CMS_MEDIA_CACHE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Array<{ id?: string; url?: string }>) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    const filtered = list.filter((entry) => entry?.id !== record.id && entry?.url !== record.url);
+    localStorage.setItem(CMS_MEDIA_CACHE_KEY, JSON.stringify([record, ...filtered]));
+  } catch {
+    // Non-blocking in non-browser/private storage environments
+  }
+}
 
 /**
  * Dedicated UK Used photograph uploader.
  * Strictly stores photographs inside `uk-used/<product-slug>/...` in the product-images bucket
- * so Brand New image files and assignments are NEVER touched or overwritten.
+ * and registers each upload in `media_library` so it immediately appears in the UK Used Media Library
+ * while Brand New image files and assignments are NEVER touched or overwritten.
  */
 export const uploadUkUsedProductImage = async (
   file: File,
@@ -545,15 +602,16 @@ export const uploadUkUsedProductImage = async (
   onProgress?: (progress: number) => void
 ): Promise<ProductImage> => {
   await assertAdminAal2();
-  const client = getSupabaseOrThrow();
-  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
-  const maxBytes = 5 * 1024 * 1024;
-  if (!allowedTypes.includes(file.type)) throw new Error("Use JPEG, PNG, WebP or AVIF photographs only.");
-  if (file.size > maxBytes) throw new Error("UK Used photograph must be 5MB or smaller.");
-  if (!(await hasValidImageSignature(file))) throw new Error("The selected file does not contain a valid supported image.");
+  const { mime, extension } = await validateImageUploadFile(file, {
+    label: `UK Used photo "${file.name}"`,
+  });
 
   onProgress?.(10);
   const alt = file.name.replace(/\.[^.]+$/, "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120) || "UK Used product photo";
+  const safeSlug = productSlugOrId.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "") || "unit";
+  const nowIso = new Date().toISOString();
+  const mediaId = `media-uk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
   if (isLocalAdminActive()) {
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -561,34 +619,81 @@ export const uploadUkUsedProductImage = async (
       reader.onerror = () => reject(new Error("Could not read uploaded UK Used photograph."));
       reader.readAsDataURL(file);
     });
+    const localPath = `uk-used/${safeSlug}/${Date.now()}-${file.name}`;
+    appendMediaItemToLocalCache({
+      id: mediaId,
+      title: `${safeSlug.replace(/-/g, " ")} — ${alt}`.slice(0, 120),
+      filename: file.name,
+      url: dataUrl,
+      storagePath: localPath,
+      fileSize: file.size,
+      mimeType: mime,
+      category: "product",
+      alt,
+      fit: "contain",
+      position: "center",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    broadcastPublishedUpdate("media", mediaId);
     onProgress?.(100);
-    return { id: `local-uk-used-image:${Date.now()}`, src: dataUrl, alt };
+    return { id: localPath, src: dataUrl, alt, conditionLane: "uk-used" };
   }
-  const extension = imageExtensions[file.type as keyof typeof imageExtensions];
+
+  const client = getSupabaseOrThrow();
   const safeBaseName = file.name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "uk-used-photo";
-  const safeSlug = productSlugOrId.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "") || "unit";
   const path = `uk-used/${safeSlug}/${Date.now()}-${safeBaseName}.${extension}`;
   const { error } = await client.storage.from(productImagesBucket).upload(path, file, {
     cacheControl: "31536000",
     upsert: false,
-    contentType: file.type,
+    contentType: mime,
   });
-  if (error) throw error;
-  onProgress?.(90);
+  if (error) throw formatStorageUploadError(error, "UK Used photograph");
+  onProgress?.(80);
   const { data } = client.storage.from(productImagesBucket).getPublicUrl(path);
+
+  // Register directly in media_library under uk-used/... so the photo immediately appears in UK Used Media Library
+  try {
+    const { error: mediaErr } = await client.from("media_library").upsert({
+      id: mediaId,
+      title: alt,
+      filename: file.name,
+      url: data.publicUrl,
+      storage_path: path,
+      file_size: file.size,
+      mime_type: mime,
+      category: "product",
+      alt,
+      fit: "contain",
+      position: "center",
+      updated_at: nowIso,
+    });
+    if (mediaErr) {
+      console.warn("UK Used image uploaded to Storage, but media_library registration returned an error:", mediaErr.message);
+    } else {
+      appendMediaItemToLocalCache({
+        id: mediaId,
+        title: alt,
+        filename: file.name,
+        url: data.publicUrl,
+        storagePath: path,
+        fileSize: file.size,
+        mimeType: mime,
+        category: "product",
+        alt,
+        fit: "contain",
+        position: "center",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      broadcastPublishedUpdate("media", mediaId);
+    }
+  } catch (regErr) {
+    console.warn("UK Used image uploaded to Storage, but media_library registration threw:", regErr);
+  }
+
   onProgress?.(100);
-  return { id: path, src: data.publicUrl, alt };
-};
-
-const imageExtensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" } as const;
-
-const hasValidImageSignature = async (file: File) => {
-  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  if (file.type === "image/jpeg") return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (file.type === "image/png") return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value);
-  if (file.type === "image/webp") return String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
-  if (file.type === "image/avif") return String.fromCharCode(...bytes.slice(4, 8)) === "ftyp" && ["avif", "avis"].includes(String.fromCharCode(...bytes.slice(8, 12)));
-  return false;
+  return { id: path, src: data.publicUrl, alt, conditionLane: "uk-used" };
 };
 
 export const removeProductImage = async (publicUrlOrPath: string) => {

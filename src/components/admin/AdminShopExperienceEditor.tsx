@@ -54,6 +54,9 @@ import type {
 import type { MainWebsiteSection, Product, ProductImage } from "../../types/product";
 import { formatGhs } from "../../utils/format";
 import { resolveProductImage } from "../../utils/productImages";
+import { isStandaloneUkUsedProduct } from "../../catalog/ukUsedMarketplace";
+import { isVerifiedUkUsedMediaItem } from "../../cms/mediaLane";
+import { validateImageUploadFile } from "../../cms/imageUploadValidation";
 import { AppleShopExperience } from "../shop/AppleShopExperience";
 import { AdminImagePresentationControls } from "./AdminImagePresentationControls";
 
@@ -76,7 +79,10 @@ interface AdminShopExperienceEditorProps {
     category?: MediaItem["category"],
     customTitle?: string
   ) => Promise<MediaItem>;
-  onOpenMediaPicker: (onSelect: (item: MediaItem) => void) => void;
+  onOpenMediaPicker: (
+    onSelect: (item: MediaItem) => void,
+    options?: { conditionLane?: "brand-new" | "uk-used" }
+  ) => void;
 }
 
 const SHOP_CATEGORIES: Array<{
@@ -334,8 +340,19 @@ export function AdminShopExperienceEditor({
   };
 
   const isClassifiedUkUsedImage = (product: Product, image: UkUsedProductOverride["customImages"][number]) => {
-    const allowed = new Set(getVariantsForConditionLane(product, "uk-used").map((variant) => variant.id));
-    return image.conditionLane === "uk-used" && Boolean(image.variantIds?.length) && image.variantIds!.every((id) => allowed.has(id));
+    const ukUsedVariants = getVariantsForConditionLane(product, "uk-used");
+    if (ukUsedVariants.length === 0) {
+      return image.conditionLane === "uk-used" && isStandaloneUkUsedProduct(product);
+    }
+    const allowed = new Set(ukUsedVariants.map((variant) => variant.id));
+    if (image.conditionLane === "uk-used" && Boolean(image.variantIds?.length)) {
+      return image.variantIds!.every((id) => allowed.has(id));
+    }
+    return (
+      image.conditionLane === "uk-used" &&
+      !image.variantIds?.length &&
+      getVariantsForConditionLane(product, "brand-new").length === 0
+    );
   };
 
   // Independent UK Used image upload (NEVER overwrites Brand New image paths!)
@@ -345,7 +362,8 @@ export function AdminShopExperienceEditor({
     replacePrimary = false
   ) => {
     const variantIds = getUkUsedImageTargetIds(product);
-    if (variantIds.length === 0) {
+    const standalone = isStandaloneUkUsedProduct(product);
+    if (variantIds.length === 0 && !standalone) {
       setErrorMessage("Select at least one recorded UK Used variant before uploading or assigning a photo.");
       return;
     }
@@ -353,6 +371,7 @@ export function AdminShopExperienceEditor({
     setErrorMessage("");
     setStatusMessage("");
     try {
+      await validateImageUploadFile(file, { label: `UK Used photo "${file.name}"` });
       const uploaded = await uploadUkUsedProductImage(file, product.slug || product.id);
       setOverrideFor(product, (prev) => {
         const list = [...(prev.customImages || [])];
@@ -361,7 +380,7 @@ export function AdminShopExperienceEditor({
           src: uploaded.src,
           alt: `${product.name} — UK Used real photo`,
           conditionLane: "uk-used" as const,
-          variantIds,
+          variantIds: variantIds.length > 0 ? variantIds : undefined,
         };
         const primaryIndex = list.findIndex((image) => isClassifiedUkUsedImage(product, image));
         if (replacePrimary && primaryIndex >= 0) {
@@ -372,7 +391,7 @@ export function AdminShopExperienceEditor({
         return { ...prev, customImages: list };
       });
       setStatusMessage(
-        `Uploaded independent UK Used photo for ${product.name}. Brand New photos were untouched. Click "Publish Shop & UK Used" to push live.`
+        `Uploaded independent UK Used photo for ${product.name} and added it to the UK Used Media Library. Brand New photos were untouched. Click "Publish Shop & UK Used" to push live.`
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "UK Used image upload failed.");
@@ -1293,7 +1312,7 @@ export function AdminShopExperienceEditor({
                           <input
                             type="file"
                             accept="image/jpeg,image/png,image/webp,image/avif"
-                            disabled={uploadingKey !== null || ukUsedVariants.length === 0}
+                            disabled={uploadingKey !== null || (ukUsedVariants.length === 0 && !isStandaloneUkUsedProduct(product))}
                             className="hidden"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
@@ -1314,7 +1333,7 @@ export function AdminShopExperienceEditor({
                             <input
                               type="file"
                               accept="image/jpeg,image/png,image/webp,image/avif"
-                              disabled={uploadingKey !== null || ukUsedVariants.length === 0}
+                              disabled={uploadingKey !== null || (ukUsedVariants.length === 0 && !isStandaloneUkUsedProduct(product))}
                               className="hidden"
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
@@ -1327,37 +1346,41 @@ export function AdminShopExperienceEditor({
 
                         <button
                           type="button"
-                          disabled={ukUsedVariants.length === 0}
+                          disabled={ukUsedVariants.length === 0 && !isStandaloneUkUsedProduct(product)}
                           onClick={() =>
-                            onOpenMediaPicker((item) => {
-                              const pathIsUkUsed = (item.storagePath || "").replace(/^\/+/, "").startsWith("uk-used/");
-                              const variantIds = getUkUsedImageTargetIds(product);
-                              if (!pathIsUkUsed || variantIds.length === 0) {
-                                setErrorMessage("Choose an asset in the UK Used Storage folder and select a recorded UK Used variant.");
-                                return;
-                              }
-                              setOverrideFor(product, (prev) => ({
-                                ...prev,
-                                customImages: [
-                                  ...(prev.customImages || []),
-                                  {
-                                    id: `uk-used-${crypto.randomUUID()}`,
-                                    src: item.url,
-                                    alt: item.alt || `${product.name} — UK Used`,
-                                    conditionLane: "uk-used",
-                                    variantIds,
-                                  },
-                                ],
-                              }));
-                              setStatusMessage(
-                                `Assigned "${item.title}" to the selected UK Used variant(s) for ${product.name}.`
-                              );
-                            })
+                            onOpenMediaPicker(
+                              (item) => {
+                                const isUkAsset = isVerifiedUkUsedMediaItem(item);
+                                const variantIds = getUkUsedImageTargetIds(product);
+                                const standalone = isStandaloneUkUsedProduct(product);
+                                if (!isUkAsset || (variantIds.length === 0 && !standalone)) {
+                                  setErrorMessage("Choose a verified UK Used image from the UK Used Media Library.");
+                                  return;
+                                }
+                                setOverrideFor(product, (prev) => ({
+                                  ...prev,
+                                  customImages: [
+                                    ...(prev.customImages || []),
+                                    {
+                                      id: `uk-used-${crypto.randomUUID()}`,
+                                      src: item.url,
+                                      alt: item.alt || `${product.name} — UK Used`,
+                                      conditionLane: "uk-used",
+                                      variantIds: variantIds.length > 0 ? variantIds : undefined,
+                                    },
+                                  ],
+                                }));
+                                setStatusMessage(
+                                  `Assigned "${item.title}" to UK Used for ${product.name}. Click "Publish Shop & UK Used" to push live.`
+                                );
+                              },
+                              { conditionLane: "uk-used" }
+                            )
                           }
                           className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[0.7rem] flex items-center gap-1"
                         >
                           <ImageIcon size={12} />
-                          <span>Media Library</span>
+                          <span>UK Used Media Library</span>
                         </button>
 
                         {classifiedCustomImages.length > 0 && (

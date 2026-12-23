@@ -155,8 +155,9 @@ export const MOBILE_NAV_SECTIONS: MobileNavSection[] = [
       { label: "UK Used Apple Watch", to: "/uk-used?category=watch", group: "primary" },
       { label: "UK Used AirPods", to: "/uk-used?category=airpods", group: "primary" },
       { label: "Other UK Used Devices", to: "/uk-used?category=other", group: "primary" },
-      { label: "Request a UK Used Device", to: "/pre-order", group: "secondary" },
+      { label: "Inspection & Grading Standards", to: "/uk-used#uk-used-standards", group: "secondary" },
       { label: "Trade In & Upgrade", to: "/sell-or-trade", group: "secondary" },
+      { label: "Custom UK Used Sourcing", to: "/pre-order?condition=UK%20Used", group: "secondary" },
     ],
   },
   {

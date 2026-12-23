@@ -15,6 +15,7 @@ import { resolveColorGallery, type ColorGalleryImage } from "../utils/productCol
 import { buildColorVariantId, normalizeColorKey } from "../utils/variantSelection";
 import { localCatalogueImageBySlug } from "../utils/catalogueProductImages";
 import { getProductImagesForConditionLane, getUnambiguousProductConditionLane, getVariantConditionLane, type VariantConditionLane } from "../catalog/variantConditionLane";
+import { isUsedProductCondition } from "../utils/productImages";
 
 export interface BuyGalleryItem {
   id: string;
@@ -261,6 +262,13 @@ export function getAllPublishedBuyGalleriesSync(): Record<string, ProductBuyGall
   return publishedCache || {};
 }
 
+export function getAllDraftBuyGalleriesSync(): Record<string, ProductBuyGallery> {
+  if (!draftCache) {
+    draftCache = readStorage<Record<string, ProductBuyGallery>>(STORAGE_KEY_DRAFTS, {});
+  }
+  return draftCache || {};
+}
+
 /**
  * Hydrates an existing published/draft ProductBuyGallery with verified studio
  * colour galleries for any product colour that has not yet been customized by Admin.
@@ -466,12 +474,24 @@ function validateConditionGallery(gallery: ProductBuyGallery, product?: Product)
   const lane = gallery.conditionLane ?? product?.conditionLane;
   if (!lane) return gallery;
   if (!product) throw new Error("A product is required to validate condition-specific image assignments.");
-  const laneVariants = (product.variants || []).filter((variant) => getVariantConditionLane(variant.condition) === lane);
-  if (laneVariants.length === 0) throw new Error(`Cannot save ${lane === "uk-used" ? "UK Used" : "Brand New"} images without a matching recorded product variant.`);
+  const allVariants = product.variants || [];
+  const laneVariants = allVariants.filter((variant) => getVariantConditionLane(variant.condition) === lane);
+  const isStandaloneUkUsed =
+    lane === "uk-used" &&
+    allVariants.length === 0 &&
+    (isUsedProductCondition(product.condition) ||
+      product.tags?.includes("inventory:uk-used") === true ||
+      product.category === "UK Used Devices");
+  if (laneVariants.length === 0 && !isStandaloneUkUsed) {
+    throw new Error(`Cannot save ${lane === "uk-used" ? "UK Used" : "Brand New"} images without a matching recorded product variant.`);
+  }
   const allowedIds = new Set(laneVariants.map((variant) => variant.id));
   const normalizeItem = (item: BuyGalleryItem): BuyGalleryItem => {
     if (item.conditionLane && item.conditionLane !== lane) throw new Error("Image condition does not match the selected gallery lane.");
     if (lane === "uk-used" && item.conditionLane !== "uk-used") throw new Error("Unclassified legacy images cannot be assigned to UK Used. Upload or explicitly classify a UK Used image first.");
+    if (isStandaloneUkUsed) {
+      return { ...item, conditionLane: "uk-used", variantIds: undefined };
+    }
     const variantIds = item.variantIds?.length ? item.variantIds : Array.from(allowedIds);
     if (variantIds.length === 0 || variantIds.some((id) => !allowedIds.has(id))) {
       throw new Error("Every image assignment must target variants in the selected condition lane.");
@@ -629,8 +649,9 @@ export async function publishBuyGallery(
   writeStorage(STORAGE_KEY_PUBLISHED, publishedMap);
 
   // 4. Synchronize the Product record only when a universal gallery provides
-  // images. Empty/finish-only galleries must not clear the product's existing
-  // general-purpose image assignments or primary selection.
+  // images. Empty/finish-only galleries must not clear or overwrite the product's
+  // existing general-purpose image assignments or primary selection (finish-only
+  // UK Used galleries are read directly from buy_galleries by /uk-used).
   const hasFinishAssignments = Object.values(normalizedFinishItems).some((items) => items.length > 0)
     || Object.values(normalizedColorGalleries).some((items) => items.length > 0);
   const shouldSyncLaneClear = conditionLane === "uk-used" && sortedItems.length === 0 && !hasFinishAssignments;

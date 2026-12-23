@@ -199,6 +199,8 @@ function PublicShell() {
           <Route path="/others" element={<OthersPage />} />
           <Route path="/uk-used" element={<UkUsedMarketplacePage />} />
           <Route path="/uk-used-devices" element={<Navigate to="/uk-used" replace />} />
+          <Route path="/shop/uk-used" element={<Navigate to="/uk-used" replace />} />
+          <Route path="/category/uk-used-devices" element={<Navigate to="/uk-used" replace />} />
           <Route path="/mobile-phones" element={<Navigate to="/phones-tablets" replace />} />
           <Route path="/electronics" element={<ElectronicsPage />} />
           <Route path="/mac-mini" element={<MacLaunchPage product="mac-mini" />} />

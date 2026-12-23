@@ -671,7 +671,7 @@ export function buildDesktopMegaMenu(
             items: [
               { label: "Inspection & Grading Standards", to: "/uk-used#uk-used-standards" },
               { label: "Trade In & Upgrade", to: "/sell-or-trade" },
-              { label: "Request a UK Used Device", to: "/pre-order" },
+              { label: "Custom UK Used Sourcing", to: "/pre-order?condition=UK%20Used" },
               { label: "Installment Plans", to: "/installment" },
             ],
           },

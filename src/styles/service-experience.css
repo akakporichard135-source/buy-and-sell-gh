@@ -4,22 +4,300 @@
   color: #1d1d1f;
 }
 
-.preorder-hero,
+.sourcing-container {
+  width: min(100%, 76rem);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+.sourcing-header {
+  background: linear-gradient(180deg, #ffffff 0%, #fcfbf7 100%);
+  border-bottom: 1px solid rgba(216, 167, 45, 0.22);
+  padding: clamp(2.25rem, 4.5vw, 3.75rem) 0 clamp(1.5rem, 3vw, 2.25rem);
+}
+
+.sourcing-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem 2.5rem;
+}
+
+.sourcing-header-copy {
+  max-width: 42rem;
+}
+
+.sourcing-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+  padding: 0.32rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 167, 45, 0.38);
+  background: #fbf5e6;
+  color: #8f650e;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sourcing-header h1 {
+  margin: 0;
+  color: #1d1d1f;
+  font-size: clamp(2rem, 4.2vw, 3.35rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
+}
+
+.sourcing-subtitle {
+  margin: 0.9rem 0 0;
+  color: #52525b;
+  font-size: clamp(0.95rem, 1.5vw, 1.06rem);
+  line-height: 1.6;
+}
+
+.sourcing-quick-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.sourcing-pill-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.58rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #1d1d1f;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.sourcing-pill-link:hover {
+  border-color: #d8a72d;
+  background: #fbf5e6;
+  color: #6b4b08;
+}
+
+.sourcing-trust-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid rgba(29, 29, 31, 0.08);
+}
+
+.sourcing-trust-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #52525b;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.sourcing-trust-badge svg {
+  color: #b17d12;
+  flex-shrink: 0;
+}
+
+.sourcing-workspace {
+  padding: clamp(2rem, 4vw, 3.25rem) 0 clamp(3.5rem, 6vw, 5.5rem);
+  background: #ffffff;
+}
+
+.sourcing-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(18.5rem, 0.75fr);
+  align-items: start;
+  gap: clamp(1.75rem, 3.5vw, 3rem);
+}
+
+.sourcing-form-shell {
+  border: 1px solid rgba(29, 29, 31, 0.1);
+  border-top: 3px solid #d8a72d;
+  border-radius: 1.25rem;
+  background: #ffffff;
+  padding: clamp(1.25rem, 2.8vw, 2.25rem);
+  box-shadow: 0 12px 32px -24px rgba(17, 17, 19, 0.25);
+}
+
+.sourcing-form-shell > form {
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.sourcing-form-intro {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid rgba(29, 29, 31, 0.08);
+}
+
+.sourcing-form-step-tag {
+  display: inline-block;
+  margin-bottom: 0.4rem;
+  color: #8f650e;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sourcing-form-intro h2 {
+  margin: 0;
+  color: #1d1d1f;
+  font-size: clamp(1.3rem, 2.2vw, 1.65rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sourcing-form-intro p {
+  margin: 0.45rem 0 0;
+  color: #6e6e73;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.sourcing-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.05rem 1.15rem;
+}
+
+.sourcing-form-span-2 {
+  grid-column: 1 / -1;
+}
+
+.sourcing-sidebar {
+  position: sticky;
+  top: 6.25rem;
+  display: grid;
+  gap: 1.1rem;
+}
+
+.sourcing-card {
+  border: 1px solid rgba(29, 29, 31, 0.1);
+  border-radius: 1.15rem;
+  background: #ffffff;
+  padding: 1.35rem;
+}
+
+.sourcing-card-gold {
+  border-color: rgba(216, 167, 45, 0.35);
+  background: linear-gradient(180deg, #fdfaf1 0%, #ffffff 100%);
+}
+
+.sourcing-card-subtle {
+  background: #fafafa;
+}
+
+.sourcing-card-eyebrow {
+  margin: 0 0 0.45rem;
+  color: #8f650e;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sourcing-card h2 {
+  margin: 0;
+  color: #1d1d1f;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.sourcing-card h3 {
+  margin: 0;
+  color: #1d1d1f;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.sourcing-card-copy {
+  margin: 0.5rem 0 0;
+  color: #52525b;
+  font-size: 0.87rem;
+  line-height: 1.55;
+}
+
+.sourcing-steps-list {
+  display: grid;
+  gap: 0.9rem;
+  margin: 1.15rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sourcing-steps-list li {
+  display: grid;
+  grid-template-columns: 1.65rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.7rem;
+  color: #3f3f46;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.sourcing-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 999px;
+  background: #fbf2d9;
+  border: 1px solid rgba(216, 167, 45, 0.45);
+  color: #8f650e;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.sourcing-sidebar-links {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.sourcing-sidebar-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.62rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(29, 29, 31, 0.08);
+  background: #ffffff;
+  color: #1d1d1f;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.sourcing-sidebar-link:hover {
+  border-color: #d8a72d;
+  background: #fbf5e6;
+  color: #6b4b08;
+}
+
 .contact-experience-hero {
   width: min(100%, 86rem);
   margin-inline: auto;
 }
 
-.preorder-hero {
-  display: grid;
-  min-height: 38rem;
-  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
-  align-items: center;
-  gap: clamp(2rem, 5vw, 5rem);
-  padding: clamp(4rem, 8vw, 8rem) 1rem;
-}
-
-.preorder-hero h1,
 .contact-experience-hero h1 {
   max-width: 12ch;
   margin: 0;
@@ -27,19 +305,12 @@
   line-height: 0.92;
 }
 
-.preorder-hero p:last-child,
 .contact-experience-hero > p:last-child {
   max-width: 42rem;
   margin: 1.25rem 0 0;
   color: #6e6e73;
   font-size: 1.08rem;
   line-height: 1.6;
-}
-
-.preorder-hero > img {
-  width: 100%;
-  max-height: 34rem;
-  object-fit: contain;
 }
 
 .service-request-layout,
@@ -150,26 +421,15 @@
   border-top: 1px solid rgba(29, 29, 31, 0.12);
 }
 
-@media (max-width: 800px) {
-  .preorder-hero,
+@media (max-width: 860px) {
+  .sourcing-workspace-grid,
   .service-request-layout,
   .contact-experience-layout {
     grid-template-columns: 1fr;
   }
 
-  .preorder-hero {
-    min-height: auto;
-    padding-block: 4.5rem;
-    text-align: center;
-  }
-
-  .preorder-hero h1,
-  .preorder-hero p:last-child {
-    margin-inline: auto;
-  }
-
-  .preorder-hero > img {
-    max-height: 25rem;
+  .sourcing-sidebar {
+    position: static;
   }
 
   .service-guidance {
@@ -180,8 +440,17 @@
   }
 }
 
+@media (max-width: 600px) {
+  .sourcing-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sourcing-header h1 {
+    font-size: clamp(1.85rem, 8vw, 2.4rem);
+  }
+}
+
 @media (max-width: 480px) {
-  .preorder-hero h1,
   .contact-experience-hero h1 {
     font-size: clamp(2.55rem, 11vw, 3.5rem);
   }

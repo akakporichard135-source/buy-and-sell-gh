@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Plus, Save, Smartphone } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, Plus, Save, Smartphone } from "lucide-react";
 import type { Product, ProductCondition, ProductVariant, SimConfiguration } from "../../types/product";
 import { getVariantConditionLane, type VariantConditionLane } from "../../catalog/variantConditionLane";
 import { validateVariantHardwareMetadata } from "../../catalog/variantHardwareMetadata";
+import { getIphoneSimCompatibility } from "../../catalog/iphoneSimCompatibility";
 import { upsertProductVariants } from "../../catalog/supabaseProductRepository";
 import { normalizeSpecToken } from "../../utils/variantSelection";
 import { formatGhs } from "../../utils/format";
@@ -27,7 +28,7 @@ interface CellDraft {
   available: boolean;
 }
 
-const QUICK_STORAGE_PRESETS = ["128GB", "256GB", "512GB", "1TB", "2TB"];
+const QUICK_STORAGE_PRESETS = ["64GB", "128GB", "256GB", "512GB", "1TB", "2TB"];
 
 function findMatrixVariant(
   variants: ProductVariant[],
@@ -62,10 +63,12 @@ function buildInitialDraft(variant?: ProductVariant): CellDraft {
 }
 
 /**
- * Storage × SIM (Physical SIM vs eSIM) Pricing Matrix for iPhone products.
+ * Storage × SIM (Physical SIM vs eSIM) Pricing Matrix for EVERY iPhone product (Brand New & UK Used).
+ * Enforces verified Apple hardware compatibility (e.g. eSIM-only on iPhone Air; Physical SIM-only on
+ * iPhone 11–13; independent Physical SIM + eSIM on iPhone 14–18, Duo, and newly created models).
  * Maps every cell directly onto an exact `product_variants` row using Migration 033 hardware
  * metadata (`sim_configuration`, `region_of_sale`, `apple_model_identifier`) — never duplicating
- * product models and never inventing prices or stock.
+ * product models and never inventing or copying prices across SIM types.
  */
 export function AdminIphoneSimPricingMatrix({
   product,
@@ -75,6 +78,8 @@ export function AdminIphoneSimPricingMatrix({
   backendStatus,
   onRefresh,
 }: AdminIphoneSimPricingMatrixProps) {
+  const compatibility = useMemo(() => getIphoneSimCompatibility(product), [product]);
+
   const laneVariants = useMemo(
     () =>
       (product.variants ?? []).filter(
@@ -83,19 +88,25 @@ export function AdminIphoneSimPricingMatrix({
     [product.variants, conditionLane]
   );
 
+  const unclassifiedVariants = useMemo(
+    () => laneVariants.filter((variant) => !variant.simConfiguration),
+    [laneVariants]
+  );
+
   const hasDualPhysicalExisting = useMemo(
     () => laneVariants.some((variant) => variant.simConfiguration === "dual-physical-sim"),
     [laneVariants]
   );
 
   const [physicalSimKind, setPhysicalSimKind] = useState<PhysicalSimKind>(
-    hasDualPhysicalExisting ? "dual-physical-sim" : "nano-sim-esim"
+    hasDualPhysicalExisting ? "dual-physical-sim" : compatibility.defaultPhysicalSimKind
   );
   const [finishScope, setFinishScope] = useState<string>("");
   const [customStorageInput, setCustomStorageInput] = useState("");
   const [extraStorages, setExtraStorages] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, CellDraft>>({});
   const [savingCellKey, setSavingCellKey] = useState<string | null>(null);
+  const [classifyingVariantId, setClassifyingVariantId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -123,6 +134,35 @@ export function AdminIphoneSimPricingMatrix({
     extraStorages.forEach(add);
     return out;
   }, [storageTiers, laneVariants, extraStorages]);
+
+  const activeSimColumns = useMemo(() => {
+    const cols: Array<{
+      simConfig: SimConfiguration;
+      testSuffix: "physical" | "esim";
+      columnHeader: string;
+      regionPlaceholder: string;
+    }> = [];
+    if (compatibility.supportsPhysicalSim) {
+      cols.push({
+        simConfig: physicalSimKind,
+        testSuffix: "physical",
+        columnHeader:
+          physicalSimKind === "dual-physical-sim"
+            ? "Physical SIM (Dual Physical SIM)"
+            : "Physical SIM (Nano-SIM + eSIM)",
+        regionPlaceholder: physicalSimKind === "dual-physical-sim" ? "Region (HK/CN)" : "Region (GB/EU)",
+      });
+    }
+    if (compatibility.supportsEsimOnly) {
+      cols.push({
+        simConfig: "esim-only",
+        testSuffix: "esim",
+        columnHeader: "eSIM Only",
+        regionPlaceholder: "Region (US)",
+      });
+    }
+    return cols;
+  }, [compatibility.supportsPhysicalSim, compatibility.supportsEsimOnly, physicalSimKind]);
 
   const getCellKey = (storage: string, simConfig: SimConfiguration) =>
     `${normalizeSpecToken(storage)}::${simConfig}::${normalizeSpecToken(finishScope)}`;
@@ -161,6 +201,58 @@ export function AdminIphoneSimPricingMatrix({
     setCustomStorageInput("");
   };
 
+  const handleAssignLegacyVariantSim = async (
+    variant: ProductVariant,
+    targetSim: SimConfiguration
+  ) => {
+    if (import.meta.env.PROD && backendStatus !== "supabase") {
+      setErrorMsg("Supabase is required to update production variant SIM classification.");
+      return;
+    }
+    if (!compatibility.allowedSimConfigurations.includes(targetSim)) {
+      setErrorMsg(`${product.name} hardware does not support ${targetSim}.`);
+      return;
+    }
+    const existingCollision = laneVariants.find(
+      (candidate) =>
+        candidate.id !== variant.id &&
+        normalizeSpecToken(candidate.storage) === normalizeSpecToken(variant.storage) &&
+        normalizeSpecToken(candidate.finish) === normalizeSpecToken(variant.finish) &&
+        candidate.simConfiguration === targetSim
+    );
+    if (existingCollision) {
+      setErrorMsg(
+        `A ${variant.storage || "Standard"} variant is already assigned to ${targetSim === "esim-only" ? "eSIM Only" : "Physical SIM"}. Edit or remove the duplicate row first.`
+      );
+      return;
+    }
+
+    setClassifyingVariantId(variant.id);
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      await upsertProductVariants([
+        {
+          ...variant,
+          simConfiguration: targetSim,
+          simConfigurationDescription: undefined,
+        },
+      ]);
+      await onRefresh();
+      setStatusMsg(
+        `Assigned existing ${variant.storage || variant.title} variant (${variant.price > 0 ? formatGhs(variant.price) : "Unpriced"}) to ${
+          targetSim === "esim-only" ? "eSIM Only" : "Physical SIM"
+        } without duplicating or changing its price.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not classify existing variant SIM type."
+      );
+    } finally {
+      setClassifyingVariantId(null);
+    }
+  };
+
   const handleSaveCell = async (
     storage: string,
     simConfig: SimConfiguration,
@@ -168,6 +260,11 @@ export function AdminIphoneSimPricingMatrix({
   ) => {
     if (import.meta.env.PROD && backendStatus !== "supabase") {
       setErrorMsg("Supabase is required to save production variant pricing.");
+      return;
+    }
+
+    if (!compatibility.allowedSimConfigurations.includes(simConfig)) {
+      setErrorMsg(`${product.name} does not support ${simConfig} hardware.`);
       return;
     }
 
@@ -274,36 +371,54 @@ export function AdminIphoneSimPricingMatrix({
   return (
     <div
       data-testid="admin-iphone-sim-pricing-matrix"
+      data-sim-compatibility={
+        compatibility.supportsPhysicalSim && compatibility.supportsEsimOnly
+          ? "both"
+          : compatibility.supportsEsimOnly
+            ? "esim-only"
+            : "physical-only"
+      }
       className="md:col-span-2 rounded-xl border border-amber-200 bg-white p-4 space-y-3 shadow-2xs"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-        <div className="space-y-0.5">
-          <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-            <Smartphone size={14} className="text-[#d4af37]" />
-            <span>
-              iPhone Physical SIM vs eSIM Storage Pricing Matrix (
-              {conditionLane === "uk-used" ? "UK Used" : "Brand New"})
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+              <Smartphone size={14} className="text-[#d4af37]" />
+              <span>
+                iPhone Physical SIM vs eSIM Storage Pricing Matrix (
+                {conditionLane === "uk-used" ? "UK Used" : "Brand New"})
+              </span>
+            </h4>
+            <span
+              data-testid="sim-matrix-hardware-badge"
+              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200"
+            >
+              {compatibility.hardwareSummary}
             </span>
-          </h4>
-          <p className="text-[11px] text-slate-600">
-            Configure independent Ghana Cedi prices and stock for Physical SIM and eSIM per storage capacity on this single model. Unconfigured cells remain unavailable to customers (no guessed or automatic pricing).
+          </div>
+          <p className="text-[11px] text-slate-600 flex items-start gap-1.5">
+            <Info size={13} className="text-amber-600 shrink-0 mt-0.5" />
+            <span>{compatibility.hardwareNote}</span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <label className="flex items-center gap-1.5 font-semibold text-slate-700">
-            <span>Physical SIM type:</span>
-            <select
-              aria-label="Physical SIM hardware type"
-              data-testid="sim-matrix-physical-kind"
-              value={physicalSimKind}
-              onChange={(e) => setPhysicalSimKind(e.target.value as PhysicalSimKind)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold"
-            >
-              <option value="nano-sim-esim">Physical SIM (Nano-SIM + eSIM)</option>
-              <option value="dual-physical-sim">Physical SIM (Dual Physical SIM)</option>
-            </select>
-          </label>
+          {compatibility.supportsPhysicalSim && (
+            <label className="flex items-center gap-1.5 font-semibold text-slate-700">
+              <span>Physical SIM type:</span>
+              <select
+                aria-label="Physical SIM hardware type"
+                data-testid="sim-matrix-physical-kind"
+                value={physicalSimKind}
+                onChange={(e) => setPhysicalSimKind(e.target.value as PhysicalSimKind)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold"
+              >
+                <option value="nano-sim-esim">Physical SIM (Nano-SIM + eSIM)</option>
+                <option value="dual-physical-sim">Physical SIM (Dual Physical SIM)</option>
+              </select>
+            </label>
+          )}
 
           {availableFinishScopes.length > 0 && (
             <label className="flex items-center gap-1.5 font-semibold text-slate-700">
@@ -325,6 +440,70 @@ export function AdminIphoneSimPricingMatrix({
           )}
         </div>
       </div>
+
+      {/* Unclassified legacy variants helper (lets Admin assign existing rows in place without duplicating or copying prices) */}
+      {unclassifiedVariants.length > 0 && (
+        <div
+          data-testid="sim-matrix-unclassified-banner"
+          className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2"
+        >
+          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
+            <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+            <span>
+              {unclassifiedVariants.length} existing {conditionLane === "uk-used" ? "UK Used" : "Brand New"} storage variant
+              {unclassifiedVariants.length === 1 ? "" : "s"} need SIM classification
+            </span>
+          </div>
+          <p className="text-[11px] text-amber-900">
+            Assign each existing variant to its real SIM hardware type below (updates the existing row in place without copying prices to the other SIM column):
+          </p>
+          <div className="space-y-1.5">
+            {unclassifiedVariants.map((variant) => {
+              const busy = classifyingVariantId === variant.id;
+              return (
+                <div
+                  key={variant.id}
+                  data-testid={`sim-unclassified-row-${variant.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-[11px]"
+                >
+                  <div className="font-semibold text-slate-800">
+                    <span>{variant.storage || variant.title}</span>
+                    {variant.finish ? <span className="text-slate-500"> · {variant.finish}</span> : null}
+                    <span className="text-slate-500">
+                      {" "}
+                      · {variant.price > 0 ? formatGhs(variant.price) : "Missing Price"} · Stock {variant.stockQuantity}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {compatibility.supportsPhysicalSim && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        data-testid={`assign-sim-physical-${variant.id}`}
+                        onClick={() => void handleAssignLegacyVariantSim(variant, physicalSimKind)}
+                        className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-[#b4830c] text-white font-bold text-[10px] transition disabled:opacity-50"
+                      >
+                        {busy ? "Saving..." : "Assign as Physical SIM"}
+                      </button>
+                    )}
+                    {compatibility.supportsEsimOnly && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        data-testid={`assign-sim-esim-${variant.id}`}
+                        onClick={() => void handleAssignLegacyVariantSim(variant, "esim-only")}
+                        className="px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold text-[10px] transition disabled:opacity-50"
+                      >
+                        {busy ? "Saving..." : "Assign as eSIM Only"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Add Storage Tier Quick Row */}
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -363,7 +542,7 @@ export function AdminIphoneSimPricingMatrix({
 
       {orderedStorages.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
-          Click a storage preset above (e.g. <strong>+ 128GB</strong>, <strong>+ 256GB</strong>, <strong>+ 512GB</strong>) or add Storage Tiers below to configure Physical SIM and eSIM prices.
+          Click a storage preset above (e.g. <strong>+ 128GB</strong>, <strong>+ 256GB</strong>, <strong>+ 512GB</strong>) or add Storage Tiers below to configure SIM pricing.
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -371,29 +550,15 @@ export function AdminIphoneSimPricingMatrix({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/90 text-slate-600 uppercase tracking-wider text-[10px]">
                 <th className="py-2 px-2.5 font-extrabold w-24">Storage</th>
-                <th className="py-2 px-2.5 font-extrabold">
-                  {physicalSimKind === "dual-physical-sim"
-                    ? "Physical SIM (Dual Physical SIM)"
-                    : "Physical SIM (Nano-SIM + eSIM)"}
-                </th>
-                <th className="py-2 px-2.5 font-extrabold">eSIM Only</th>
+                {activeSimColumns.map((col) => (
+                  <th key={col.simConfig} className="py-2 px-2.5 font-extrabold">
+                    {col.columnHeader}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {orderedStorages.map((storage) => {
-                const physicalVar = findMatrixVariant(
-                  laneVariants,
-                  storage,
-                  physicalSimKind,
-                  finishScope
-                );
-                const esimVar = findMatrixVariant(
-                  laneVariants,
-                  storage,
-                  "esim-only",
-                  finishScope
-                );
-
                 return (
                   <tr
                     key={storage}
@@ -407,18 +572,39 @@ export function AdminIphoneSimPricingMatrix({
                       </div>
                     </td>
 
-                    {(
-                      [
-                        { simConfig: physicalSimKind, existing: physicalVar, testSuffix: "physical" },
-                        { simConfig: "esim-only" as SimConfiguration, existing: esimVar, testSuffix: "esim" },
-                      ] as const
-                    ).map(({ simConfig, existing, testSuffix }) => {
+                    {activeSimColumns.map(({ simConfig, testSuffix, regionPlaceholder }) => {
+                      const existing = findMatrixVariant(
+                        laneVariants,
+                        storage,
+                        simConfig,
+                        finishScope
+                      );
                       const cellKey = getCellKey(storage, simConfig);
                       const draft = getCellDraft(storage, simConfig, existing);
                       const isSaving = savingCellKey === cellKey;
                       const isLive = Boolean(
                         existing && existing.available && existing.stockQuantity > 0 && existing.price > 0
                       );
+                      const isMissingPrice = Boolean(existing && existing.price <= 0);
+                      const isOutOfStock = Boolean(existing && existing.price > 0 && existing.stockQuantity <= 0);
+
+                      const badgeLabel = isLive
+                        ? `Live · ${formatGhs(existing!.price)} (Qty ${existing!.stockQuantity})`
+                        : isMissingPrice
+                          ? "Missing Price (Unavailable)"
+                          : isOutOfStock
+                            ? `Out of Stock · ${formatGhs(existing!.price)}`
+                            : existing
+                              ? "Hidden / Inactive"
+                              : "Not Configured (Unavailable)";
+
+                      const badgeTone = isLive
+                        ? "bg-emerald-100 text-emerald-800"
+                        : isMissingPrice
+                          ? "bg-amber-100 text-amber-900"
+                          : isOutOfStock
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-slate-200/80 text-slate-600";
 
                       return (
                         <td
@@ -430,24 +616,14 @@ export function AdminIphoneSimPricingMatrix({
                             className={`rounded-lg border p-2.5 space-y-2 ${
                               isLive
                                 ? "border-emerald-200 bg-emerald-50/25"
-                                : "border-slate-200 bg-slate-50/50"
+                                : isMissingPrice
+                                  ? "border-amber-200 bg-amber-50/25"
+                                  : "border-slate-200 bg-slate-50/50"
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                  isLive
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : existing
-                                      ? "bg-amber-100 text-amber-800"
-                                      : "bg-slate-200/80 text-slate-600"
-                                }`}
-                              >
-                                {isLive
-                                  ? `Live · ${formatGhs(existing!.price)} (Qty ${existing!.stockQuantity})`
-                                  : existing
-                                    ? "Saved (Unavailable)"
-                                    : "Not Configured"}
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${badgeTone}`}>
+                                {badgeLabel}
                               </span>
                               <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 cursor-pointer">
                                 <input
@@ -513,7 +689,7 @@ export function AdminIphoneSimPricingMatrix({
                                 aria-label={`${storage} ${testSuffix} region`}
                                 type="text"
                                 maxLength={2}
-                                placeholder="Region (GB/US)"
+                                placeholder={regionPlaceholder}
                                 value={draft.regionOfSale}
                                 onChange={(e) =>
                                   updateCellDraft(storage, simConfig, existing, {
@@ -525,7 +701,7 @@ export function AdminIphoneSimPricingMatrix({
                               <input
                                 aria-label={`${storage} ${testSuffix} model ID`}
                                 type="text"
-                                placeholder="Model (A3106)"
+                                placeholder="Model (optional)"
                                 value={draft.appleModelIdentifier}
                                 onChange={(e) =>
                                   updateCellDraft(storage, simConfig, existing, {

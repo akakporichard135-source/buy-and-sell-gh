@@ -28,11 +28,14 @@ import {
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAdminAuth } from "../../admin/AdminAuth";
+import { isLocalAdminActive } from "../../admin/adminAuthorization";
 import { AdminMediaLibrary } from "./AdminMediaLibrary";
 import { AdminBuyPageGallery } from "../../components/admin/AdminBuyPageGallery";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
 import { AdminIphoneSimPricingMatrix } from "../../components/admin/AdminIphoneSimPricingMatrix";
+import { isIphoneCatalogProduct } from "../../catalog/iphoneSimCompatibility";
 import { SwipeableProductGallery } from "../../components/buy/SwipeableProductGallery";
+import { validateImageUploadFile } from "../../cms/imageUploadValidation";
 import { getMediaItemConditionLane, isVerifiedUkUsedMediaItem } from "../../cms/mediaLane";
 import { autoMatchUploadedImageInBrowser } from "../../cms/autoBackgroundMatch";
 import {
@@ -1969,11 +1972,26 @@ function ProductForm({
   onOpenBuyGallery?: () => void;
 }) {
   const { refreshProducts } = useProductCatalog();
+  const { shopExperience } = useCms();
+  const existingProduct = products.find((p) => p.id === form.id);
+  const existingHasUkUsedVariants = (existingProduct?.variants || []).some(
+    (variant) => getVariantConditionLane(variant.condition) === "uk-used"
+  );
+  const existingHasBrandNewVariants = (existingProduct?.variants || []).some(
+    (variant) => getVariantConditionLane(variant.condition) === "brand-new"
+  );
+  const effectiveDefaultLane: InventoryConditionLane =
+    existingHasUkUsedVariants && !existingHasBrandNewVariants
+      ? "uk-used"
+      : existingHasBrandNewVariants && !existingHasUkUsedVariants
+        ? "brand-new"
+        : form.inventoryLane;
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
-  const [imageAssignmentLane, setImageAssignmentLane] = useState<InventoryConditionLane>(form.inventoryLane);
+  const [imageAssignmentLane, setImageAssignmentLane] = useState<InventoryConditionLane>(effectiveDefaultLane);
   const [imageAssignmentVariantId, setImageAssignmentVariantId] = useState("all");
   const [imageAssignmentColorFinish, setImageAssignmentColorFinish] = useState("");
+  const [simMatrixLane, setSimMatrixLane] = useState<InventoryConditionLane>(effectiveDefaultLane);
   const [showProductPreview, setShowProductPreview] = useState(false);
   const [previewSelectedColor, setPreviewSelectedColor] = useState("");
   const [previewGalleryIndex, setPreviewGalleryIndex] = useState(0);
@@ -1998,7 +2016,6 @@ function ProductForm({
   const [selectedAppleModelTemplate, setSelectedAppleModelTemplate] = useState("");
   const [addingVariant, setAddingVariant] = useState(false);
   const [variantError, setVariantError] = useState("");
-  const existingProduct = products.find((p) => p.id === form.id);
   const imageAssignmentVariants = (existingProduct?.variants || []).filter((variant) =>
     getVariantConditionLane(variant.condition) === imageAssignmentLane
   );
@@ -2015,11 +2032,19 @@ function ProductForm({
   const laneImageEntries = form.images.map((img, index) => ({ img, index }))
     .filter(({ img }) => imageLaneOf(img) === imageAssignmentLane);
   const isStandaloneCategory = !["iPhone", "Mac", "iPad", "Watch"].includes(form.mainWebsiteSection);
+  const isStandaloneUkUsedListing =
+    imageAssignmentLane === "uk-used" &&
+    (existingProduct?.variants?.length ?? 0) === 0;
   const canAssignImagesNow =
     imageAssignmentVariants.length > 0 ||
+    isStandaloneUkUsedListing ||
     (isStandaloneCategory && (existingProduct?.variants?.length ?? 0) === 0);
-  const isIphoneProduct =
-    form.mainWebsiteSection === "iPhone" || form.category === "iPhones";
+  const isIphoneProduct = isIphoneCatalogProduct({
+    category: form.category,
+    mainWebsiteSection: form.mainWebsiteSection,
+    slug: form.slug,
+    name: form.name,
+  });
   const formColorList = useMemo(
     () => normalizeColorList(textToList(form.colors)),
     [form.colors]
@@ -2080,9 +2105,10 @@ function ProductForm({
   };
 
   useEffect(() => {
-    setImageAssignmentLane(form.inventoryLane);
+    setImageAssignmentLane(effectiveDefaultLane);
+    setSimMatrixLane(effectiveDefaultLane);
     setImageAssignmentVariantId("all");
-  }, [form.id, form.inventoryLane]);
+  }, [form.id, effectiveDefaultLane]);
 
   const changeLane = (targetLane: InventoryConditionLane) => {
     if (existingProduct && targetLane !== getProductConditionLane(existingProduct)) {
@@ -2338,19 +2364,20 @@ function ProductForm({
 
   const handleFileUpload = async (files: FileList | null) => {
     if (!files?.length) return;
-    if (backendStatus !== "supabase") {
+    if (backendStatus !== "supabase" && !isLocalAdminActive()) {
       setActionError("Connect Supabase Storage before uploading production product images.");
       return;
     }
-    const MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
     const fileArray = Array.from(files);
     for (const file of fileArray) {
-      if (file.size > MAX_SIZE_BYTES) {
-        setActionError(`"${file.name}" exceeds the 5MB size limit. Please upload images under 5MB.`);
-        return;
-      }
-      if (!file.type.match(/^image\/(jpeg|png|webp|avif)$/)) {
-        setActionError(`"${file.name}" is not a supported format. Please upload JPG, PNG, WebP, or AVIF.`);
+      try {
+        await validateImageUploadFile(file, { label: `"${file.name}"` });
+      } catch (validationErr) {
+        setActionError(
+          validationErr instanceof Error
+            ? validationErr.message
+            : `"${file.name}" is not a supported JPG, PNG, WebP, or AVIF image under 5MB.`
+        );
         return;
       }
     }
@@ -2366,10 +2393,9 @@ function ProductForm({
       const nextImages = [...form.images];
       let latestMatchSummary = "";
       for (const file of fileArray) {
-        if (nextImages.some((image) => image.alt === file.name.replace(/\.[^.]+$/, ""))) continue;
         const image = imageAssignmentLane === "uk-used"
-          ? await uploadUkUsedProductImage(file, form.slug || form.id, setUploadProgress)
-          : await uploadProductImage(file, form.id || form.slug, setUploadProgress);
+          ? await uploadUkUsedProductImage(file, form.slug || form.id || "uk-used", setUploadProgress)
+          : await uploadProductImage(file, form.id || form.slug || "product", setUploadProgress);
         let matchedPresentation = image.imagePresentation;
         try {
           const autoMatch = await autoMatchUploadedImageInBrowser({
@@ -2385,7 +2411,7 @@ function ProductForm({
         }
         nextImages.push({
           ...image,
-          alt: `${form.name || "Product"}${imageAssignmentColorFinish ? ` in ${imageAssignmentColorFinish}` : ""} image`,
+          alt: `${form.name || "Product"}${imageAssignmentColorFinish ? ` in ${imageAssignmentColorFinish}` : ""}${imageAssignmentLane === "uk-used" ? " (UK Used)" : ""} image`,
           imagePresentation: matchedPresentation,
           conditionLane: imageAssignmentLane,
           colorFinish: imageAssignmentColorFinish || undefined,
@@ -2393,9 +2419,12 @@ function ProductForm({
         });
       }
       update("images", withStableProductImageIds(form.id || form.slug, nextImages));
-      if (latestMatchSummary) {
-        setMessage(`Uploaded image(s). Auto Background Match: ${latestMatchSummary}`);
-      }
+      const laneLabel = imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New";
+      setMessage(
+        latestMatchSummary
+          ? `Uploaded ${fileArray.length} ${laneLabel} photo${fileArray.length === 1 ? "" : "s"}. Auto Background Match: ${latestMatchSummary}`
+          : `Uploaded ${fileArray.length} ${laneLabel} photo${fileArray.length === 1 ? "" : "s"}. Save Draft or Publish Live to persist to the catalogue.`
+      );
     } catch (uploadFailure) {
       setActionError(
         uploadFailure instanceof Error ? uploadFailure.message : "Image upload failed."
@@ -2424,8 +2453,8 @@ function ProductForm({
           ...formToProduct(form, products),
           variants: existingVariants,
         };
-        const readiness = getUkUsedAdminPublishReadiness(previewDraftProduct);
-        const verifiedUkImages = resolveVerifiedUkUsedImages(previewDraftProduct);
+        const readiness = getUkUsedAdminPublishReadiness(previewDraftProduct, shopExperience);
+        const verifiedUkImages = resolveVerifiedUkUsedImages(previewDraftProduct, shopExperience);
         const previewImg = verifiedUkImages[0];
         return (
           <div
@@ -3062,14 +3091,37 @@ function ProductForm({
           )}
 
           {existingProduct && isIphoneProduct && (
-            <AdminIphoneSimPricingMatrix
-              product={existingProduct}
-              storageTiers={formStorageList}
-              conditionLane={form.inventoryLane}
-              defaultCondition={form.condition}
-              backendStatus={backendStatus}
-              onRefresh={refreshProducts}
-            />
+            <div className="md:col-span-2 space-y-2">
+              {existingHasBrandNewVariants && existingHasUkUsedVariants && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-600">SIM Pricing Lane:</span>
+                  {(["brand-new", "uk-used"] as const).map((lane) => (
+                    <button
+                      key={lane}
+                      type="button"
+                      onClick={() => setSimMatrixLane(lane)}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                        simMatrixLane === lane
+                          ? lane === "uk-used"
+                            ? "bg-amber-600 text-white"
+                            : "bg-slate-900 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {lane === "uk-used" ? "UK Used" : "Brand New"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <AdminIphoneSimPricingMatrix
+                product={existingProduct}
+                storageTiers={formStorageList}
+                conditionLane={simMatrixLane}
+                defaultCondition={simMatrixLane === "uk-used" ? "UK Used" : form.condition}
+                backendStatus={backendStatus}
+                onRefresh={refreshProducts}
+              />
+            </div>
           )}
 
           {existingProduct && (
@@ -3575,15 +3627,17 @@ function ProductForm({
               <option value="all">
                 {imageAssignmentVariants.length > 0
                   ? `All ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variants`
-                  : isStandaloneCategory
-                    ? "Standalone product (no variants required)"
-                    : `No ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variants yet`}
+                  : isStandaloneUkUsedListing
+                    ? "UK Used listing (attaches to UK Used gallery)"
+                    : isStandaloneCategory
+                      ? "Standalone product (no variants required)"
+                      : `No ${imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variants yet`}
               </option>
               {imageAssignmentVariants.map((variant) => (
                 <option key={variant.id} value={variant.id}>{variant.title} · {variant.condition}</option>
               ))}
             </select>
-            {imageAssignmentVariants.length === 0 && !isStandaloneCategory && (
+            {imageAssignmentVariants.length === 0 && !canAssignImagesNow && (
               <span className="block text-rose-700">Add a recorded {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} variant above before assigning {imageAssignmentLane === "uk-used" ? "UK Used" : "Brand New"} images.</span>
             )}
           </label>
@@ -3694,9 +3748,7 @@ function ProductForm({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => imageAssignmentLane === "brand-new" && update("primaryImageIndex", idx)}
-                        disabled={imageAssignmentLane === "uk-used"}
-                        title={imageAssignmentLane === "uk-used" ? "UK Used gallery primary is managed in the condition-specific Buy Gallery." : undefined}
+                        onClick={() => update("primaryImageIndex", idx)}
                         className={`font-semibold ${
                           form.primaryImageIndex === idx ? "text-[#d4af37]" : "text-slate-400 hover:text-slate-700"
                         }`}
@@ -3800,10 +3852,14 @@ function ProductForm({
             </span>
             <input
               type="file"
+              data-testid="admin-product-image-upload-input"
               accept="image/jpeg,image/png,image/webp,image/avif"
               multiple
-              disabled={backendStatus !== "supabase" || uploading || !canAssignImagesNow}
-              onChange={(e) => void handleFileUpload(e.target.files)}
+              disabled={(backendStatus !== "supabase" && !isLocalAdminActive()) || uploading || !canAssignImagesNow}
+              onChange={(e) => {
+                void handleFileUpload(e.target.files);
+                e.target.value = "";
+              }}
               className="hidden"
             />
           </label>

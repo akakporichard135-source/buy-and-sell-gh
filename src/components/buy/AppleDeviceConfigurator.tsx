@@ -529,8 +529,14 @@ export function AppleDeviceConfigurator({
       const storOk = matchesDimension(v.storage, selectedStorage, storageOptions.length > 0);
       const connOk = matchesDimension(v.connectivity, selectedConnectivity, connectivityOptions.length > 0);
       const simOk = matchesDimension(v.simConfiguration, selectedSimConfiguration, simConfigurationOptions.length > 0);
-      const regionOk = matchesDimension(v.regionOfSale?.toUpperCase(), selectedRegionOfSale, regionOfSaleOptions.length > 0);
-      const hardwareModelOk = matchesDimension(v.appleModelIdentifier?.toUpperCase(), selectedAppleModelIdentifier, appleModelIdentifierOptions.length > 0);
+      const regionOk =
+        !selectedRegionOfSale
+          ? !v.regionOfSale || regionOfSaleOptions.length <= 1
+          : matchesDimension(v.regionOfSale?.toUpperCase(), selectedRegionOfSale, regionOfSaleOptions.length > 0);
+      const hardwareModelOk =
+        !selectedAppleModelIdentifier
+          ? !v.appleModelIdentifier || appleModelIdentifierOptions.length <= 1
+          : matchesDimension(v.appleModelIdentifier?.toUpperCase(), selectedAppleModelIdentifier, appleModelIdentifierOptions.length > 0);
       const sizeOk =
         !variants.some((x) => x.screenSize) ? true : matchesDimension(v.screenSize, effectiveSize, true);
       const finishOk = !hasFinishVariants || (Boolean(v.finish?.trim()) && matchesDimension(v.finish, selectedColor, true));
@@ -1523,7 +1529,10 @@ export function AppleDeviceConfigurator({
                             (!v.chip || !selectedChip || normalizeSpecToken(v.chip) === normalizeSpecToken(selectedChip)) &&
                             (!v.memory || !selectedMemory || normalizeSpecToken(v.memory) === normalizeSpecToken(selectedMemory)) &&
                             (!v.connectivity || !selectedConnectivity || normalizeSpecToken(v.connectivity) === normalizeSpecToken(selectedConnectivity)) &&
-                            (!v.simConfiguration || !selectedSimConfiguration || normalizeSpecToken(v.simConfiguration) === normalizeSpecToken(selectedSimConfiguration)) &&
+                            (simConfigurationOptions.length === 0 || !selectedSimConfiguration
+                              ? true
+                              : Boolean(v.simConfiguration) &&
+                                normalizeSpecToken(v.simConfiguration) === normalizeSpecToken(selectedSimConfiguration)) &&
                             (!v.finish || !selectedColor || normalizeSpecToken(v.finish) === normalizeSpecToken(selectedColor))
                         );
 
@@ -1539,14 +1548,17 @@ export function AppleDeviceConfigurator({
                           const matchedForCap = availableVariants.find(
                             (v) =>
                               (!v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(cap)) &&
+                              Boolean(v.simConfiguration) &&
                               normalizeSpecToken(v.simConfiguration) === normalizeSpecToken(selectedSimConfiguration)
                           );
-                          if (matchedForCap?.regionOfSale) {
-                            setSelectedRegionOfSale(matchedForCap.regionOfSale.toUpperCase());
-                          }
-                          if (matchedForCap?.appleModelIdentifier) {
-                            setSelectedAppleModelIdentifier(matchedForCap.appleModelIdentifier.toUpperCase());
-                          }
+                          setSelectedRegionOfSale(
+                            matchedForCap?.regionOfSale ? matchedForCap.regionOfSale.toUpperCase() : ""
+                          );
+                          setSelectedAppleModelIdentifier(
+                            matchedForCap?.appleModelIdentifier
+                              ? matchedForCap.appleModelIdentifier.toUpperCase()
+                              : ""
+                          );
                         }
                       }}
                     >
@@ -1619,18 +1631,20 @@ export function AppleDeviceConfigurator({
                       data-sim-available={simAvailableForSelection ? "true" : "false"}
                       onClick={() => {
                         setSelectedSimConfiguration(simConfiguration);
-                        // Align region / model identifier automatically only when switching SIM changes the hardware SKU
+                        // Always synchronize region / model identifier to the exact matching SKU (clearing stale values from the previous SIM variant)
                         const matchedForSim = availableVariants.find(
                           (v) =>
                             v.simConfiguration === simConfiguration &&
                             (!selectedStorage || !v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(selectedStorage))
                         );
-                        if (matchedForSim?.regionOfSale) {
-                          setSelectedRegionOfSale(matchedForSim.regionOfSale.toUpperCase());
-                        }
-                        if (matchedForSim?.appleModelIdentifier) {
-                          setSelectedAppleModelIdentifier(matchedForSim.appleModelIdentifier.toUpperCase());
-                        }
+                        setSelectedRegionOfSale(
+                          matchedForSim?.regionOfSale ? matchedForSim.regionOfSale.toUpperCase() : ""
+                        );
+                        setSelectedAppleModelIdentifier(
+                          matchedForSim?.appleModelIdentifier
+                            ? matchedForSim.appleModelIdentifier.toUpperCase()
+                            : ""
+                        );
                       }}
                     >
                       <div>

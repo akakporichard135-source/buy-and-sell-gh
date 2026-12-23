@@ -148,6 +148,8 @@ export function resolveVerifiedUkUsedImages(
 ): ProductImage[] {
   const hasVariants = (product.variants ?? []).length > 0;
   const ukUsedVariants = hasVariants ? getVariantsForConditionLane(product, "uk-used") : [];
+  const brandNewVariants = hasVariants ? getVariantsForConditionLane(product, "brand-new") : [];
+  const isPureUkUsedProduct = hasVariants && ukUsedVariants.length > 0 && brandNewVariants.length === 0;
   const ukUsedVariantIds = new Set(ukUsedVariants.map((variant) => variant.id));
 
   if (hasVariants && ukUsedVariants.length === 0) {
@@ -161,7 +163,14 @@ export function resolveVerifiedUkUsedImages(
     if (!isValidProductImage(image)) return false;
     if (image.conditionLane !== "uk-used") return false;
     if (hasVariants) {
-      return isImageAssignedToConditionLane(image, product, "uk-used");
+      if (isImageAssignedToConditionLane(image, product, "uk-used")) return true;
+      // On pure UK Used products (zero Brand New variants), accept explicitly UK Used-classified
+      // images even if variantIds was omitted (e.g. uploaded before adding variants), while still
+      // rejecting images whose variantIds point to unknown/non-UK-Used variants.
+      if (isPureUkUsedProduct && (!image.variantIds || image.variantIds.length === 0)) {
+        return true;
+      }
+      return false;
     }
     return true;
   };
@@ -184,7 +193,9 @@ export function resolveVerifiedUkUsedImages(
 
   // 2. Explicit UK Used images recorded on the product itself
   const productImages = hasVariants
-    ? getProductImagesForConditionLane(product, "uk-used")
+    ? (isPureUkUsedProduct
+        ? (product.images ?? []).filter((image) => image.conditionLane === "uk-used")
+        : getProductImagesForConditionLane(product, "uk-used"))
     : (product.images ?? []);
   for (const image of productImages) {
     if (isEligibleImage(image)) pushUnique(image);
@@ -202,8 +213,11 @@ export function resolveVerifiedUkUsedImages(
       if (!item?.src?.trim()) continue;
       if (item.conditionLane !== "uk-used") continue;
       if (hasVariants) {
-        if (!item.variantIds?.length) continue;
-        if (!item.variantIds.every((id) => ukUsedVariantIds.has(id))) continue;
+        if (item.variantIds?.length) {
+          if (!item.variantIds.every((id) => ukUsedVariantIds.has(id))) continue;
+        } else if (!isPureUkUsedProduct) {
+          continue;
+        }
       }
       const candidate: ProductImage = {
         id: item.id,

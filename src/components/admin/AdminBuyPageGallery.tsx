@@ -23,7 +23,10 @@ import {
 import React, { useEffect, useMemo, useState } from "react";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { buildProductImageLaneView, getVariantsForConditionLane, type VariantConditionLane } from "../../catalog/variantConditionLane";
+import { isStandaloneUkUsedProduct } from "../../catalog/ukUsedMarketplace";
 import { uploadProductImage, uploadUkUsedProductImage } from "../../catalog/supabaseProductRepository";
+import { validateImageUploadFile } from "../../cms/imageUploadValidation";
+import { isVerifiedUkUsedMediaItem } from "../../cms/mediaLane";
 import { useCms } from "../../cms/CmsContext";
 import {
   buildDefaultBuyGallery,
@@ -343,14 +346,27 @@ export function AdminBuyPageGallery({
   const activeColorVariantId =
     activeFinish !== "all" ? buildColorVariantId(slug, activeFinish) : undefined;
 
+  const isStandaloneUkUsed = isUkUsed && (product.variants || []).length === 0 && isStandaloneUkUsedProduct(product);
+
   const getTargetVariantIds = (): string[] => {
     let candidates = laneVariants;
     if (activeFinish !== "all") {
-      candidates = candidates.filter((variant) => normalizeColorKey(variant.finish || "") === normalizeColorKey(activeFinish));
+      const exactFinishMatches = candidates.filter(
+        (variant) => normalizeColorKey(variant.finish || "") === normalizeColorKey(activeFinish)
+      );
+      if (exactFinishMatches.length > 0) {
+        candidates = exactFinishMatches;
+      } else {
+        // Storage-tiered variants with no explicit finish (e.g. UK Used & standard iPhone variants)
+        // apply across all colour tabs instead of blocking uploads.
+        const sharedFinishMatches = candidates.filter((variant) => !(variant.finish || "").trim());
+        candidates = sharedFinishMatches.length > 0 ? sharedFinishMatches : candidates;
+      }
     }
     if (targetVariantId !== "all") candidates = candidates.filter((variant) => variant.id === targetVariantId);
     return candidates.map((variant) => variant.id);
   };
+  const canAssignGalleryImages = getTargetVariantIds().length > 0 || isStandaloneUkUsed;
 
   // Items for active finish or universal gallery
   const displayItems = useMemo(() => {
@@ -672,20 +688,21 @@ export function AdminBuyPageGallery({
   // --------------------------------------------------------------------------
   const handleFileUpload = async (files: FileList | null, replaceTarget?: BuyGalleryItem) => {
     if (!files || files.length === 0) return;
-    const allowed = ["image/jpeg", "image/png", "image/webp", "image/avif"];
     const fileList = replaceTarget ? [files[0]] : Array.from(files);
 
     for (const f of fileList) {
-      if (!allowed.includes(f.type)) {
-        setErrorMessage("Please select JPG, PNG, WebP, or AVIF image files only.");
+      try {
+        await validateImageUploadFile(f, { label: `"${f.name}"` });
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "Please select JPG, PNG, WebP, or AVIF image files under 5MB.");
         return;
       }
     }
 
     const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} ${isUkUsed ? "UK Used" : "Brand New"} Buy Page Stage`;
     const assignmentVariantIds = getTargetVariantIds();
-    if (assignmentVariantIds.length === 0) {
-      setErrorMessage("Select a recorded variant in this condition lane before assigning an image. The chosen finish must match a variant finish.");
+    if (assignmentVariantIds.length === 0 && !isStandaloneUkUsed) {
+      setErrorMessage("Add or select a recorded variant in this condition lane before assigning an image.");
       return;
     }
 
@@ -725,7 +742,7 @@ export function AdminBuyPageGallery({
                   src: uploaded.src,
                   imagePresentation: matchedPresentation,
                   conditionLane: activeLane,
-                  variantIds: assignmentVariantIds,
+                  variantIds: assignmentVariantIds.length > 0 ? assignmentVariantIds : undefined,
                   uploadedAt: new Date().toISOString(),
                 }
               : it
@@ -775,7 +792,7 @@ export function AdminBuyPageGallery({
             colorFinish: activeFinish !== "all" ? activeFinish : undefined,
             colorVariantId: activeColorVariantId,
             conditionLane: activeLane,
-            variantIds: assignmentVariantIds,
+            variantIds: assignmentVariantIds.length > 0 ? assignmentVariantIds : undefined,
             imagePresentation: matchedPresentation,
             uploadedAt: new Date().toISOString(),
           });
@@ -800,14 +817,14 @@ export function AdminBuyPageGallery({
   };
 
   const handleMediaSelect = async (item: MediaItem) => {
-    const pathIsUkUsed = (item.storagePath || "").replace(/^\/+/, "").startsWith("uk-used/");
-    if ((isUkUsed && !pathIsUkUsed) || (!isUkUsed && pathIsUkUsed)) {
+    const isUkAsset = isVerifiedUkUsedMediaItem(item);
+    if ((isUkUsed && !isUkAsset) || (!isUkUsed && isUkAsset)) {
       setErrorMessage("The selected Media Library asset does not match the chosen condition lane. Use a condition-specific upload or a matching asset.");
       return;
     }
     const assignmentVariantIds = getTargetVariantIds();
-    if (assignmentVariantIds.length === 0) {
-      setErrorMessage("Select a recorded variant in this condition lane before assigning an image.");
+    if (assignmentVariantIds.length === 0 && !isStandaloneUkUsed) {
+      setErrorMessage("Add or select a recorded variant in this condition lane before assigning an image.");
       return;
     }
     const destinationLabel = `${product.name}${activeFinish !== "all" ? ` (${activeFinish})` : ""} ${isUkUsed ? "UK Used" : "Brand New"} Buy Page Stage`;
@@ -838,7 +855,7 @@ export function AdminBuyPageGallery({
                 title: item.title || it.title,
                 imagePresentation: matchedPresentation ?? it.imagePresentation,
                 conditionLane: activeLane,
-                variantIds: assignmentVariantIds,
+                variantIds: assignmentVariantIds.length > 0 ? assignmentVariantIds : undefined,
                 uploadedAt: new Date().toISOString(),
               }
             : it
@@ -861,7 +878,7 @@ export function AdminBuyPageGallery({
         colorFinish: activeFinish !== "all" ? activeFinish : undefined,
         colorVariantId: activeColorVariantId,
         conditionLane: activeLane,
-        variantIds: assignmentVariantIds,
+        variantIds: assignmentVariantIds.length > 0 ? assignmentVariantIds : undefined,
         imagePresentation: matchedPresentation,
         uploadedAt: new Date().toISOString(),
       };
@@ -1196,7 +1213,8 @@ export function AdminBuyPageGallery({
               </option>
             ))}
           </select>
-          {laneVariants.length === 0 && <span className="text-rose-700">No matching condition variants; add a classified variant before assigning photos.</span>}
+          {laneVariants.length === 0 && !isStandaloneUkUsed && <span className="text-rose-700">No matching condition variants; add a classified variant before assigning photos.</span>}
+          {isStandaloneUkUsed && <span className="text-amber-800">Standalone UK Used listing (no variants required).</span>}
         </div>
 
         <div className="buy-gallery-finish-bar">
@@ -1495,7 +1513,7 @@ export function AdminBuyPageGallery({
                   type="file"
                   multiple
                   accept="image/jpeg,image/png,image/webp,image/avif"
-                  disabled={uploading || getTargetVariantIds().length === 0}
+                  disabled={uploading || !canAssignGalleryImages}
                   onChange={(e) => {
                     void handleFileUpload(e.target.files);
                     e.target.value = "";
@@ -1677,7 +1695,10 @@ export function AdminBuyPageGallery({
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   disabled={uploading}
-                  onChange={(e) => void handleFileUpload(e.target.files, itemToReplace)}
+                  onChange={(e) => {
+                    void handleFileUpload(e.target.files, itemToReplace);
+                    e.target.value = "";
+                  }}
                   className="hidden"
                 />
               </label>

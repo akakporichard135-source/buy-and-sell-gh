@@ -4,7 +4,18 @@ import { CATEGORY_DEPARTMENTS } from "../components/store/category/categoryData"
 import { broadcastPublishedUpdate } from "../utils/imageVersioning";
 import { getAllVerifiedColorGalleryAssets } from "../utils/productColorGallery";
 import { normalizeDisplayColorName } from "../utils/productColors";
-import { getAllPublishedBuyGalleriesSync } from "./buyGalleryRepository";
+import {
+  getAllDraftBuyGalleriesSync,
+  getAllPublishedBuyGalleriesSync,
+  type ProductBuyGallery,
+} from "./buyGalleryRepository";
+import {
+  extractManagedProductImagesStoragePath,
+  formatStorageUploadError,
+  validateImageUploadFile,
+} from "./imageUploadValidation";
+import { getMediaItemConditionLane } from "./mediaLane";
+import type { Product } from "../types/product";
 import {
   inferLegacyMediaAttributesForUrl,
   repairHomepageCampaignActions,
@@ -1418,11 +1429,26 @@ export const recordDeletedMediaId = async (id: string): Promise<void> => {
 
 export interface MediaAssetUsage {
   location: string;
-  type: "hero" | "tile" | "flyer" | "storefront" | "brand" | "settings" | "learn-more" | "product-gallery";
+  type: "hero" | "tile" | "flyer" | "storefront" | "brand" | "settings" | "learn-more" | "product-gallery" | "product" | "promotion" | "page";
   identifier: string;
 }
 
+export interface PromotionUsageRecord {
+  id?: string;
+  title?: string;
+  name?: string;
+  banner_image?: string | null;
+  bannerImage?: string | null;
+  image?: string | null;
+  image_url?: string | null;
+  flyer_image?: string | null;
+  flyerImage?: string | null;
+}
+
 export interface ExtraCmsUsageSlices {
+  homepageDraft?: HomepageContent | null;
+  homepageLegacyDraft?: HomepageContent | null;
+  pages?: PageContentRegistry | null;
   mainStore?: MainStoreConfig | null;
   macPage?: MacPageConfig | null;
   ipadPage?: IpadPageConfig | null;
@@ -1431,6 +1457,12 @@ export interface ExtraCmsUsageSlices {
   airpodsPage?: AirpodsPageConfig | null;
   accessoriesPage?: AccessoriesPageConfig | null;
   shopExperience?: ShopExperienceConfig | null;
+  products?: Array<Pick<Product, "id" | "slug" | "name" | "images" | "colorImages" | "thumbnail">> | null;
+  buyGalleriesPublished?: Record<string, ProductBuyGallery> | null;
+  buyGalleriesDrafts?: Record<string, ProductBuyGallery> | null;
+  learnMorePublished?: LearnMoreContent[] | null;
+  learnMoreDrafts?: LearnMoreContent[] | null;
+  promotions?: PromotionUsageRecord[] | null;
 }
 
 export const getMediaAssetUsages = (
@@ -1443,17 +1475,61 @@ export const getMediaAssetUsages = (
   const usages: MediaAssetUsage[] = [];
   if (!item) return usages;
 
-  const cleanUrl = (u?: string) => (u || "").trim().toLowerCase();
-  const itemUrl = cleanUrl(item.url);
-  const itemFilename = (item.filename || "").toLowerCase();
+  const normalizeComparableUrl = (raw?: string | null): string => {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return "";
+    const withoutQuery = trimmed.split("?")[0].split("#")[0];
+    try {
+      return decodeURIComponent(withoutQuery).toLowerCase();
+    } catch {
+      return withoutQuery.toLowerCase();
+    }
+  };
 
-  const urlMatches = (candidate?: string) => {
+  const extractPathname = (raw?: string | null): string => {
+    const cleaned = normalizeComparableUrl(raw);
+    if (!cleaned) return "";
+    try {
+      if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+        return new URL(cleaned).pathname.replace(/\/+$/, "");
+      }
+    } catch {
+      // Fall through to relative normalization
+    }
+    return cleaned.startsWith("/") ? cleaned.replace(/\/+$/, "") : `/${cleaned.replace(/\/+$/, "")}`;
+  };
+
+  const itemUrl = normalizeComparableUrl(item.url);
+  const itemPathname = extractPathname(item.url);
+  const itemStoragePath = (
+    extractManagedProductImagesStoragePath(item.storagePath, item.url) || ""
+  ).toLowerCase();
+
+  const urlMatches = (candidate?: string | null) => {
     if (!candidate) return false;
-    const c = cleanUrl(candidate);
-    if (c === itemUrl) return true;
-    if (itemUrl.length > 5 && c.endsWith(itemUrl)) return true;
-    if (c.length > 5 && itemUrl.endsWith(c)) return true;
-    if (itemFilename && itemFilename.length > 5 && c.includes(itemFilename)) return true;
+    const c = normalizeComparableUrl(candidate);
+    if (!c) return false;
+    if (itemUrl && c === itemUrl) return true;
+
+    const candidateStoragePath = (
+      extractManagedProductImagesStoragePath(undefined, candidate) || ""
+    ).toLowerCase();
+    if (itemStoragePath && candidateStoragePath && itemStoragePath === candidateStoragePath) {
+      return true;
+    }
+    if (itemStoragePath && c === itemStoragePath) {
+      return true;
+    }
+
+    const candidatePathname = extractPathname(candidate);
+    if (
+      itemPathname &&
+      candidatePathname &&
+      itemPathname.length > 5 &&
+      candidatePathname === itemPathname
+    ) {
+      return true;
+    }
     return false;
   };
 
@@ -1693,17 +1769,17 @@ export const getMediaAssetUsages = (
     });
   }
 
-  // 6. Learn More Pages (Published overrides + Bundled Editorial & Mac Studio pages)
+  // 6. Learn More Pages (Published overrides, Drafts, + Bundled Editorial & Mac Studio pages)
   const seenLearnMoreIds = new Set<string>();
-  const inspectLearnMoreContent = (content: LearnMoreContent) => {
+  const inspectLearnMoreContent = (content: LearnMoreContent, scopeLabel = "") => {
     const slots = extractAllLearnMoreImages(content);
     for (const slot of slots) {
       if (urlMatches(slot.url) || (slot.mobileUrl && urlMatches(slot.mobileUrl))) {
-        const usageId = `lm-${content.story.slug}-${slot.id}`;
+        const usageId = `lm-${scopeLabel || "pub"}-${content.story.slug}-${slot.id}`;
         if (seenLearnMoreIds.has(usageId)) continue;
         seenLearnMoreIds.add(usageId);
         usages.push({
-          location: `Learn More [${content.story.name}] — ${slot.sectionGroup}: ${slot.roleLabel}`,
+          location: `Learn More${scopeLabel ? ` ${scopeLabel}` : ""} [${content.story.name}] — ${slot.sectionGroup}: ${slot.roleLabel}`,
           type: "learn-more",
           identifier: usageId,
         });
@@ -1724,41 +1800,96 @@ export const getMediaAssetUsages = (
       ? mergeLearnMoreWithBundled(cachedMacStudio, "mac-studio")
       : { kind: "mac-studio", story: macStudioStory, sections: [] }
   );
+  for (const lmPub of extraSlices?.learnMorePublished || []) {
+    if (lmPub?.story?.slug) inspectLearnMoreContent(lmPub);
+  }
+  for (const lmDraft of extraSlices?.learnMoreDrafts || []) {
+    if (lmDraft?.story?.slug) inspectLearnMoreContent(lmDraft, "(Draft)");
+  }
 
-  // 7. Product Buy Page Colour Galleries (Published CMS + Verified Studio Colour Sets)
-  const seenProductUsageIds = new Set<string>();
-  const publishedBuyGalleries = getAllPublishedBuyGalleriesSync();
-  for (const [prodSlug, gal] of Object.entries(publishedBuyGalleries)) {
-    const prodLabel = gal.productName || prodSlug;
-    for (const it of gal.items || []) {
-      if (urlMatches(it.src)) {
-        const uid = `pg-${prodSlug}-universal`;
-        if (!seenProductUsageIds.has(uid)) {
-          seenProductUsageIds.add(uid);
-          usages.push({
-            location: `Product Buy Gallery [${prodLabel}]${it.colorFinish ? ` — ${it.colorFinish}` : ""}`,
-            type: "product-gallery",
-            identifier: uid,
-          });
-        }
-      }
-    }
-    for (const [cvKey, list] of Object.entries(gal.colorVariantGalleries || {})) {
-      if (list.some((it) => urlMatches(it.src))) {
-        const rawFinish = list[0]?.colorFinish || cvKey.split("::").pop()?.replace(/-/g, " ") || "Colour";
-        const finishLabel = normalizeDisplayColorName(rawFinish) || rawFinish;
-        const uid = `pg-${prodSlug}-${cvKey}`;
-        if (!seenProductUsageIds.has(uid)) {
-          seenProductUsageIds.add(uid);
-          usages.push({
-            location: `Product Buy Gallery [${prodLabel}] — Finish: ${finishLabel}`,
-            type: "product-gallery",
-            identifier: uid,
-          });
-        }
-      }
+  // 6b. Homepage Drafts & CMS Pages (page_content)
+  const scanHomepageDraft = (draftLabel: string, draftObj?: HomepageContent | null) => {
+    if (!draftObj) return;
+    scanCategoryPageImages(draftLabel, {
+      heroes: draftObj.heroes,
+      tiles: draftObj.tiles,
+      serviceFlyers: draftObj.serviceFlyers,
+      customSections: draftObj.customSections,
+      sections: draftObj.sections,
+    });
+  };
+  scanHomepageDraft("Homepage Draft", extraSlices?.homepageDraft);
+  scanHomepageDraft("Homepage Legacy Draft", extraSlices?.homepageLegacyDraft);
+
+  if (extraSlices?.pages) {
+    for (const [pageKey, pageData] of Object.entries(extraSlices.pages)) {
+      if (!pageData) continue;
+      scanCategoryPageImages(`CMS Page [${pageKey}]`, pageData);
     }
   }
+
+  if (settings && typeof settings === "object") {
+    scanCategoryPageImages("Site Settings", settings);
+  }
+
+  // 7. Product Buy Page Colour Galleries (Published CMS, Draft CMS, + Verified Studio Colour Sets)
+  const seenProductUsageIds = new Set<string>();
+  const inspectBuyGalleriesMap = (
+    galleriesMap: Record<string, ProductBuyGallery> | null | undefined,
+    scopeLabel: string
+  ) => {
+    if (!galleriesMap) return;
+    for (const [prodSlug, gal] of Object.entries(galleriesMap)) {
+      if (!gal) continue;
+      const prodLabel = gal.productName || prodSlug;
+      const laneTag = gal.conditionLane === "uk-used" ? " (UK Used)" : "";
+      for (const it of gal.items || []) {
+        if (urlMatches(it.src) || urlMatches(it.imagePresentation?.processedImageUrl)) {
+          const uid = `pg-${scopeLabel}-${prodSlug}-universal`;
+          if (!seenProductUsageIds.has(uid)) {
+            seenProductUsageIds.add(uid);
+            usages.push({
+              location: `Product Buy Gallery${scopeLabel ? ` ${scopeLabel}` : ""} [${prodLabel}${laneTag}]${it.colorFinish ? ` — ${it.colorFinish}` : ""}`,
+              type: "product-gallery",
+              identifier: uid,
+            });
+          }
+        }
+      }
+      for (const [fKey, list] of Object.entries(gal.finishItems || {})) {
+        if (list.some((it) => urlMatches(it.src) || urlMatches(it.imagePresentation?.processedImageUrl))) {
+          const finishLabel = normalizeDisplayColorName(fKey) || fKey;
+          const uid = `pg-${scopeLabel}-${prodSlug}-finish-${fKey}`;
+          if (!seenProductUsageIds.has(uid)) {
+            seenProductUsageIds.add(uid);
+            usages.push({
+              location: `Product Buy Gallery${scopeLabel ? ` ${scopeLabel}` : ""} [${prodLabel}${laneTag}] — Finish: ${finishLabel}`,
+              type: "product-gallery",
+              identifier: uid,
+            });
+          }
+        }
+      }
+      for (const [cvKey, list] of Object.entries(gal.colorVariantGalleries || {})) {
+        if (list.some((it) => urlMatches(it.src) || urlMatches(it.imagePresentation?.processedImageUrl))) {
+          const rawFinish = list[0]?.colorFinish || cvKey.split("::").pop()?.replace(/-/g, " ") || "Colour";
+          const finishLabel = normalizeDisplayColorName(rawFinish) || rawFinish;
+          const uid = `pg-${scopeLabel}-${prodSlug}-${cvKey}`;
+          if (!seenProductUsageIds.has(uid)) {
+            seenProductUsageIds.add(uid);
+            usages.push({
+              location: `Product Buy Gallery${scopeLabel ? ` ${scopeLabel}` : ""} [${prodLabel}${laneTag}] — Finish: ${finishLabel}`,
+              type: "product-gallery",
+              identifier: uid,
+            });
+          }
+        }
+      }
+    }
+  };
+
+  inspectBuyGalleriesMap(extraSlices?.buyGalleriesPublished ?? getAllPublishedBuyGalleriesSync(), "");
+  inspectBuyGalleriesMap(extraSlices?.buyGalleriesDrafts ?? getAllDraftBuyGalleriesSync(), "(Draft)");
 
   for (const asset of getAllVerifiedColorGalleryAssets()) {
     if (urlMatches(asset.src)) {
@@ -1772,6 +1903,76 @@ export const getMediaAssetUsages = (
           identifier: uid,
         });
       }
+    }
+  }
+
+  // 8. Catalogue Products & Variant-Assigned Product Images
+  for (const prod of extraSlices?.products || []) {
+    if (!prod) continue;
+    const prodName = prod.name || prod.slug || prod.id;
+    const seenForProduct = new Set<string>();
+
+    if (urlMatches(prod.thumbnail)) {
+      const uid = `prod-${prod.id}-thumb`;
+      if (!seenForProduct.has(uid)) {
+        seenForProduct.add(uid);
+        usages.push({
+          location: `Product [${prodName}] — Primary Thumbnail`,
+          type: "product",
+          identifier: uid,
+        });
+      }
+    }
+
+    for (const img of prod.images || []) {
+      if (urlMatches(img?.src) || urlMatches(img?.imagePresentation?.processedImageUrl)) {
+        const laneText = img.conditionLane === "uk-used" ? "UK Used" : "Brand New";
+        const variantCount = Array.isArray(img.variantIds) ? img.variantIds.length : 0;
+        const finishSuffix = img.colorFinish ? ` · ${img.colorFinish}` : "";
+        const variantSuffix = variantCount > 0 ? ` (${variantCount} variant${variantCount === 1 ? "" : "s"})` : "";
+        const uid = `prod-${prod.id}-img-${img.conditionLane || "brand-new"}-${img.colorFinish || "all"}`;
+        if (!seenForProduct.has(uid)) {
+          seenForProduct.add(uid);
+          usages.push({
+            location: `Product [${prodName}] — ${laneText} Gallery${finishSuffix}${variantSuffix}`,
+            type: "product",
+            identifier: uid,
+          });
+        }
+      }
+    }
+
+    for (const [colorName, colorSrc] of Object.entries(prod.colorImages || {})) {
+      if (urlMatches(colorSrc)) {
+        const uid = `prod-${prod.id}-color-${colorName}`;
+        if (!seenForProduct.has(uid)) {
+          seenForProduct.add(uid);
+          usages.push({
+            location: `Product [${prodName}] — Colour Image (${colorName})`,
+            type: "product",
+            identifier: uid,
+          });
+        }
+      }
+    }
+  }
+
+  // 9. Promotions & Campaign Flyers
+  for (const promo of extraSlices?.promotions || []) {
+    if (!promo) continue;
+    if (
+      urlMatches(promo.banner_image) ||
+      urlMatches(promo.bannerImage) ||
+      urlMatches(promo.image) ||
+      urlMatches(promo.image_url) ||
+      urlMatches(promo.flyer_image) ||
+      urlMatches(promo.flyerImage)
+    ) {
+      usages.push({
+        location: `Promotion Campaign: "${promo.title || promo.name || promo.id || "Promotion"}"`,
+        type: "promotion",
+        identifier: `promo-${promo.id || promo.title || "item"}`,
+      });
     }
   }
 
@@ -2085,6 +2286,22 @@ export const saveMediaItem = async (item: MediaItem): Promise<MediaItem> => {
   return item;
 };
 
+/**
+ * Registers an already-uploaded Storage image (such as a UK Used product photo uploaded
+ * from Product Manager, Buy Gallery, or Shop Experience Editor) into `media_library` so
+ * it immediately appears in the lane-isolated Admin Media Library.
+ */
+export const registerUploadedMediaRecord = async (item: MediaItem): Promise<MediaItem> => {
+  if (isLocalAdminActive()) {
+    const current = getInitialMediaLibrary();
+    const filtered = current.filter((m) => m.id !== item.id && m.url !== item.url);
+    writeLocal(CMS_STORAGE_KEY_MEDIA, [item, ...filtered]);
+    notifyListeners();
+    return item;
+  }
+  return saveMediaItem(item);
+};
+
 export const removeMediaItemFromLibrary = async (id: string): Promise<void> => {
   await assertAdminAal2();
   const client = getSupabaseOrThrow();
@@ -2129,9 +2346,115 @@ export const removeMediaItemFromLibrary = async (id: string): Promise<void> => {
   notifyListeners();
 };
 
+/**
+ * Queries live Supabase tables and published/draft CMS slices to verify every reference
+ * to a media asset before permanent deletion (products, variants, buy galleries,
+ * homepage, drafts, storefront slices, Learn More pages, CMS pages, and promotions).
+ */
+export const fetchLiveMediaAssetUsages = async (
+  item: MediaItem,
+  fallbackProducts?: Product[] | null
+): Promise<MediaAssetUsage[]> => {
+  const [homepage, homepageDraft, homepageLegacyDraft, storefrontSlices, settings, pages] =
+    await Promise.all([
+      fetchHomepageContent().catch(() => getInitialHomepageContent()),
+      fetchHomepageDraft().catch(() => getInitialHomepageDraft()),
+      fetchHomepageLegacyDraft().catch(() => getInitialHomepageLegacyDraft()),
+      fetchAllPublicStorefrontSlices().catch(() => getInitialPublicStorefrontSlices()),
+      fetchSiteSettings().catch(() => getInitialSiteSettings()),
+      fetchPageContent().catch(() => getInitialPageContent()),
+    ]);
+
+  let liveProducts: Array<Pick<Product, "id" | "slug" | "name" | "images" | "colorImages" | "thumbnail">> = fallbackProducts ? [...fallbackProducts] : [];
+  let buyGalleriesPublished: Record<string, ProductBuyGallery> | null = null;
+  let buyGalleriesDrafts: Record<string, ProductBuyGallery> | null = null;
+  let learnMorePublished: LearnMoreContent[] = [];
+  let learnMoreDrafts: LearnMoreContent[] = [];
+  let promotions: PromotionUsageRecord[] = [];
+
+  if (supabase && !isLocalAdminActive()) {
+    const [
+      productsRes,
+      buyGalRes,
+      lmPubRes,
+      lmDraftRes,
+      promosRes,
+    ] = await Promise.all([
+      supabase.from("products").select("id, slug, name, images, color_images"),
+      supabase
+        .from("storefront_content")
+        .select("key, config")
+        .in("key", ["buy_galleries", "buy_galleries_drafts"]),
+      supabase.from("learn_more_published").select("id, content"),
+      supabase.from("learn_more_drafts").select("id, content"),
+      supabase.from("promotions").select("*"),
+    ]);
+
+    if (!productsRes.error && Array.isArray(productsRes.data)) {
+      liveProducts = productsRes.data.map((row) => ({
+        id: String(row.id),
+        slug: String(row.slug || row.id),
+        name: String(row.name || row.slug || row.id),
+        images: Array.isArray(row.images) ? (row.images as Product["images"]) : [],
+        colorImages:
+          row.color_images && typeof row.color_images === "object"
+            ? (row.color_images as Record<string, string>)
+            : {},
+      }));
+    }
+
+    if (!buyGalRes.error && Array.isArray(buyGalRes.data)) {
+      for (const row of buyGalRes.data) {
+        if (row.key === "buy_galleries" && row.config && typeof row.config === "object") {
+          buyGalleriesPublished = row.config as Record<string, ProductBuyGallery>;
+        } else if (
+          row.key === "buy_galleries_drafts" &&
+          row.config &&
+          typeof row.config === "object"
+        ) {
+          buyGalleriesDrafts = row.config as Record<string, ProductBuyGallery>;
+        }
+      }
+    }
+
+    if (!lmPubRes.error && Array.isArray(lmPubRes.data)) {
+      learnMorePublished = lmPubRes.data
+        .map((row) => row?.content as LearnMoreContent)
+        .filter((content) => Boolean(content?.story?.slug));
+    }
+    if (!lmDraftRes.error && Array.isArray(lmDraftRes.data)) {
+      learnMoreDrafts = lmDraftRes.data
+        .map((row) => row?.content as LearnMoreContent)
+        .filter((content) => Boolean(content?.story?.slug));
+    }
+    if (!promosRes.error && Array.isArray(promosRes.data)) {
+      promotions = promosRes.data as PromotionUsageRecord[];
+    }
+  }
+
+  return getMediaAssetUsages(item, homepage, storefrontSlices.departments, settings, {
+    homepageDraft,
+    homepageLegacyDraft,
+    pages,
+    mainStore: storefrontSlices.mainStore,
+    macPage: storefrontSlices.macPage,
+    ipadPage: storefrontSlices.ipadPage,
+    iphonePage: storefrontSlices.iphonePage,
+    watchPage: storefrontSlices.watchPage,
+    airpodsPage: storefrontSlices.airpodsPage,
+    accessoriesPage: storefrontSlices.accessoriesPage,
+    shopExperience: storefrontSlices.shopExperience,
+    products: liveProducts,
+    buyGalleriesPublished,
+    buyGalleriesDrafts,
+    learnMorePublished,
+    learnMoreDrafts,
+    promotions,
+  });
+};
+
 export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
   await assertAdminAal2();
-  const client = getSupabaseOrThrow();
   const current = await fetchMediaLibrary();
   const target = current.find((m) => m.id === id);
 
@@ -2139,50 +2462,52 @@ export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
     throw new Error(`Media asset with ID "${id}" was not found.`);
   }
 
-  // Safety Check: In-Use Protection across ALL published CMS slices
-  const [homepage, storefrontSlices, settings] = await Promise.all([
-    fetchHomepageContent(),
-    fetchAllPublicStorefrontSlices(),
-    fetchSiteSettings(),
-  ]);
-
-  const usages = getMediaAssetUsages(
-    target,
-    homepage,
-    storefrontSlices.departments,
-    settings,
-    {
-      mainStore: storefrontSlices.mainStore,
-      macPage: storefrontSlices.macPage,
-      ipadPage: storefrontSlices.ipadPage,
-      iphonePage: storefrontSlices.iphonePage,
-      watchPage: storefrontSlices.watchPage,
-      airpodsPage: storefrontSlices.airpodsPage,
-      accessoriesPage: storefrontSlices.accessoriesPage,
-      shopExperience: storefrontSlices.shopExperience,
-    }
-  );
+  // Safety Check: Live In-Use Protection across ALL products, galleries, drafts, pages, promotions & CMS slices
+  const usages = await fetchLiveMediaAssetUsages(target);
   if (usages.length > 0) {
-    const locationsSummary = usages.map((u) => u.location).join(", ");
+    const locationsSummary = usages.map((u) => u.location).join("; ");
     throw new Error(
-      `Cannot delete "${target.title}" permanently: this asset is actively used on the live website in ${locationsSummary}. To delete permanently, replace or unlink it first, or use "Remove from Library" to safely hide it from this view.`
+      `Cannot permanently delete "${target.title}": this asset is still referenced in ${usages.length} location${usages.length === 1 ? "" : "s"} (${locationsSummary}). Remove or replace those references first.`
     );
   }
 
-  // Safe Storage Deletion: Only remove managed uploads from storage, and only if not shared
-  if (target.storagePath && target.storagePath.startsWith("media/")) {
-    const isShared = current.some((m) => m.id !== id && m.storagePath === target.storagePath);
+  if (isLocalAdminActive()) {
+    const updatedList = current.filter((m) => m.id !== id);
+    writeLocal(CMS_STORAGE_KEY_MEDIA, updatedList);
+    notifyListeners();
+    return;
+  }
+
+  const client = getSupabaseOrThrow();
+
+  // Safe Storage Deletion: Remove managed uploads in product-images bucket (media/, uk-used/, <slug>/)
+  // only when no other media_library record shares the same Storage path.
+  const managedStoragePath = extractManagedProductImagesStoragePath(target.storagePath, target.url);
+  if (managedStoragePath) {
+    const normalizedTargetPath = managedStoragePath.toLowerCase();
+    const isShared = current.some((m) => {
+      if (m.id === id) return false;
+      const otherPath = extractManagedProductImagesStoragePath(m.storagePath, m.url);
+      return Boolean(otherPath && otherPath.toLowerCase() === normalizedTargetPath);
+    });
     if (!isShared) {
       const { error: removeErr } = await client.storage
         .from(productImagesBucket)
-        .remove([target.storagePath]);
+        .remove([managedStoragePath]);
       if (removeErr) {
-        console.warn("Storage removal warning:", removeErr.message);
+        const lowerMsg = (removeErr.message || "").toLowerCase();
+        const isAlreadyMissing =
+          lowerMsg.includes("not found") || lowerMsg.includes("no such");
+        if (!isAlreadyMissing) {
+          throw new Error(
+            `Could not delete Storage file "${managedStoragePath}" (${removeErr.message}). The Media Library record was preserved so no orphaned file is left behind.`
+          );
+        }
       }
     }
   }
 
-  // Delete from Supabase media_library table with verification
+  // Delete from Supabase media_library table with read-back verification
   const { data: existingRow } = await client
     .from("media_library")
     .select("id")
@@ -2207,7 +2532,7 @@ export const deleteMediaItemPermanently = async (id: string): Promise<void> => {
     }
   }
 
-  // Record deleted ID to prevent resurrection from defaultMediaItems
+  // Record deleted ID to prevent resurrection from defaultMediaItems / derived catalogs
   await recordDeletedMediaId(id);
 
   const updatedList = current.filter((m) => m.id !== id);
@@ -2259,28 +2584,9 @@ export const uploadMediaAsset = async (
   conditionLane?: "brand-new" | "uk-used"
 ): Promise<MediaItem> => {
   await assertAdminAal2();
-  const client = getSupabaseOrThrow();
-
-  const maxBytes = 5 * 1024 * 1024; // 5 MB
-  if (file.size > maxBytes) {
-    throw new Error("Image file exceeds the 5MB upload limit.");
-  }
-
-  const verifiedMime = await detectVerifiedImageMime(file);
-  if (!verifiedMime) {
-    throw new Error(
-      "Only authentic JPEG, PNG, WebP and AVIF image files are allowed."
-    );
-  }
-  if (
-    file.type &&
-    file.type !== "application/octet-stream" &&
-    file.type !== "image/x-png" &&
-    file.type !== "image/jpg" &&
-    file.type !== verifiedMime
-  ) {
-    throw new Error("Invalid image header signature. Please choose an authentic image file.");
-  }
+  const { mime: verifiedMime, extension: ext } = await validateImageUploadFile(file, {
+    label: `"${file.name}"`,
+  });
 
   if (isLocalAdminActive()) {
     const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -2301,7 +2607,7 @@ export const uploadMediaAsset = async (
       storagePath: localStoragePath,
       fileSize: file.size,
       mimeType: verifiedMime,
-      category,
+      category: conditionLane === "uk-used" ? "product" : category,
       alt: customTitle || `${file.name} asset`,
       fit: "cover",
       position: "center",
@@ -2314,7 +2620,7 @@ export const uploadMediaAsset = async (
     return localMediaItem;
   }
 
-  const ext = imageExtensions[verifiedMime];
+  const client = getSupabaseOrThrow();
   const cleanBase = file.name
     .toLowerCase()
     .replace(/\.[^.]+$/, "")
@@ -2336,7 +2642,10 @@ export const uploadMediaAsset = async (
     });
 
   if (uploadErr) {
-    throw new Error(`Failed to upload asset to Supabase Storage: ${uploadErr.message}`);
+    throw formatStorageUploadError(
+      uploadErr,
+      conditionLane === "uk-used" ? "UK Used photo" : "media image"
+    );
   }
 
   const { data: urlData } = client.storage
@@ -2351,7 +2660,7 @@ export const uploadMediaAsset = async (
     storagePath,
     fileSize: file.size,
     mimeType: verifiedMime,
-    category,
+    category: conditionLane === "uk-used" ? "product" : category,
     alt: customTitle || `${file.name} asset`,
     fit: "cover",
     position: "center",
@@ -2383,6 +2692,7 @@ export const updateMediaAsset = async (
     throw new Error(`Media asset with ID "${id}" was not found.`);
   }
 
+  const isExistingUkUsed = getMediaItemConditionLane(existing) === "uk-used";
   let finalUrl = existing.url;
   let finalStoragePath = existing.storagePath;
   let finalFileSize = existing.fileSize;
@@ -2390,27 +2700,11 @@ export const updateMediaAsset = async (
   let finalFilename = existing.filename;
 
   if (replacementFile) {
-    const maxBytes = 5 * 1024 * 1024; // 5 MB
+    const { mime: verifiedMime, extension: ext } = await validateImageUploadFile(replacementFile, {
+      label: `Replacement image "${replacementFile.name}"`,
+    });
 
-    if (replacementFile.size > maxBytes) {
-      throw new Error("Replacement image exceeds the 5MB upload limit.");
-    }
-    const verifiedMime = await detectVerifiedImageMime(replacementFile);
-    if (!verifiedMime) {
-      throw new Error("Only authentic JPEG, PNG, WebP and AVIF formats are allowed.");
-    }
-    if (
-      replacementFile.type &&
-      replacementFile.type !== "application/octet-stream" &&
-      replacementFile.type !== "image/x-png" &&
-      replacementFile.type !== "image/jpg" &&
-      replacementFile.type !== verifiedMime
-    ) {
-      throw new Error("Invalid image header signature. Please choose an authentic image file.");
-    }
-
-    const cat = updates.category || existing.category || "other";
-    const ext = imageExtensions[verifiedMime];
+    const cat = isExistingUkUsed ? "product" : (updates.category || existing.category || "other");
     const cleanBase = replacementFile.name
       .toLowerCase()
       .replace(/\.[^.]+$/, "")
@@ -2418,7 +2712,9 @@ export const updateMediaAsset = async (
       .replace(/^-|-$/g, "")
       .slice(0, 60) || "asset";
     const safeFilename = `${cleanBase}.${ext}`;
-    const storagePath = `media/${cat}/${Date.now()}-${safeFilename}`;
+    const storagePath = isExistingUkUsed
+      ? `uk-used/media/${Date.now()}-${safeFilename}`
+      : `media/${cat}/${Date.now()}-${safeFilename}`;
 
     const { error: uploadErr } = await client.storage
       .from(productImagesBucket)
@@ -2429,7 +2725,10 @@ export const updateMediaAsset = async (
       });
 
     if (uploadErr) {
-      throw new Error(`Failed to upload replacement asset to Supabase Storage: ${uploadErr.message}`);
+      throw formatStorageUploadError(
+        uploadErr,
+        isExistingUkUsed ? "UK Used replacement photo" : "replacement image"
+      );
     }
 
     const { data: urlData } = client.storage
@@ -2447,7 +2746,7 @@ export const updateMediaAsset = async (
     ...existing,
     title: updates.title !== undefined ? updates.title.trim() : existing.title,
     alt: updates.alt !== undefined ? updates.alt.trim() : existing.alt,
-    category: updates.category || existing.category,
+    category: isExistingUkUsed ? "product" : (updates.category || existing.category),
     fit: updates.fit || existing.fit || "cover",
     position: updates.position || existing.position || "center",
     url: finalUrl,
@@ -2485,10 +2784,16 @@ export const updateMediaAsset = async (
     await cascadeMediaUrlUpdate(existing, updatedItem, updates);
 
     // Only remove the old managed storage object AFTER cascade succeeds and ONLY if no other asset shares it
-    if (existing.storagePath && existing.storagePath.startsWith("media/")) {
-      const isShared = currentList.some((m) => m.id !== id && m.storagePath === existing.storagePath);
+    const oldManagedPath = extractManagedProductImagesStoragePath(existing.storagePath, existing.url);
+    if (oldManagedPath) {
+      const normalizedOldPath = oldManagedPath.toLowerCase();
+      const isShared = currentList.some((m) => {
+        if (m.id === id) return false;
+        const otherPath = extractManagedProductImagesStoragePath(m.storagePath, m.url);
+        return Boolean(otherPath && otherPath.toLowerCase() === normalizedOldPath);
+      });
       if (!isShared) {
-        await client.storage.from(productImagesBucket).remove([existing.storagePath]).catch(() => {});
+        await client.storage.from(productImagesBucket).remove([oldManagedPath]).catch(() => {});
       }
     }
   }
