@@ -18,9 +18,11 @@ import {
 } from "../cms/imagePresentation";
 import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
+import { isProductOrderable } from "../catalog/productCatalog";
+import { isProductUkUsedOnly } from "../catalog/conditionIsolation";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
-import { resolveStorefrontCardPrice } from "../utils/productPricing";
+import { formatPrice, resolveStorefrontCardPrice } from "../utils/productPricing";
 import { SEO } from "../components/SEO";
 import { buildStoreOrganizationJsonLd } from "../utils/structuredData";
 import { HomepageSectionRenderer } from "../components/homepage/HomepageSectionRenderer";
@@ -133,18 +135,104 @@ function normalizeHomeSlugToken(slug: string): string {
   return slug.replace(/-inch-/g, "-").trim().toLowerCase();
 }
 
+const CATEGORY_HERO_PATH_MAP: Record<string, string> = {
+  "/iphone": "iPhones",
+  "/mac": "MacBooks",
+  "/ipad": "iPads",
+  "/watch": "Apple Watches",
+  "/airpods": "AirPods",
+  "/accessories": "Accessories",
+};
+
+const GENERIC_CATEGORY_TITLES = new Set([
+  "iphone",
+  "mac",
+  "macbook",
+  "ipad",
+  "watch",
+  "apple watch",
+  "airpods",
+  "accessories",
+  "store",
+  "uk used",
+]);
+
+function normalizePathRoot(href?: string): string {
+  if (!href) return "";
+  return href.split("?")[0].split("#")[0].replace(/\/+$/, "").toLowerCase();
+}
+
+function resolveCampaignCategoryLineup(
+  campaign: Pick<Campaign, "title" | "primary" | "secondary">
+): string | null {
+  const primarySlug = extractProductSlugFromHref(campaign.primary?.to);
+  const secondarySlug = extractProductSlugFromHref(campaign.secondary?.to);
+  if (primarySlug || secondarySlug) return null;
+
+  const primaryRoot = normalizePathRoot(campaign.primary?.to);
+  const secondaryRoot = normalizePathRoot(campaign.secondary?.to);
+  const matchedCategory =
+    CATEGORY_HERO_PATH_MAP[primaryRoot] || CATEGORY_HERO_PATH_MAP[secondaryRoot];
+  if (matchedCategory) return matchedCategory;
+
+  const titleNorm = (campaign.title || "").trim().toLowerCase();
+  if (titleNorm === "iphone") return "iPhones";
+  if (titleNorm === "mac" || titleNorm === "macbook") return "MacBooks";
+  if (titleNorm === "ipad") return "iPads";
+  if (titleNorm === "watch" || titleNorm === "apple watch") return "Apple Watches";
+  if (titleNorm === "airpods") return "AirPods";
+  if (titleNorm === "accessories") return "Accessories";
+  return null;
+}
+
+function resolveCategoryStartingPriceText(
+  categoryName: string,
+  products: Product[]
+): string | null {
+  let minPrice = Number.POSITIVE_INFINITY;
+  for (const product of products) {
+    if (product.archived || isProductUkUsedOnly(product)) continue;
+    if (product.category !== categoryName) continue;
+    if (!isProductOrderable(product)) continue;
+    const activePurchasableVariants = (product.variants ?? []).filter(
+      (v) => v.available !== false && v.price > 0 && v.stockQuantity > 0
+    );
+    if ((product.variants ?? []).length > 0) {
+      for (const v of activePurchasableVariants) {
+        if (v.price < minPrice) minPrice = v.price;
+      }
+    } else if (product.price > 0 && !product.priceOnRequest) {
+      if (product.price < minPrice) minPrice = product.price;
+    }
+  }
+  if (!Number.isFinite(minPrice) || minPrice <= 0) return null;
+  return `From ${formatPrice(minPrice)}`;
+}
+
 function resolveCampaignCatalogProduct(
-  campaign: Pick<Campaign, "id" | "productId" | "primary" | "secondary">,
+  campaign: Pick<Campaign, "id" | "title" | "productId" | "primary" | "secondary">,
   products: Product[]
 ): Product | undefined {
   if (!products.length) return undefined;
   const active = products.filter((p) => !p.archived);
-  const candidateKeys = [
-    campaign.productId,
+
+  // If the campaign is a generic category lineup hero (e.g. "iPhone" -> /iphone),
+  // never fall back to a stale legacy campaign.id (such as "iphone-18-pro").
+  const categoryLineup = resolveCampaignCategoryLineup(campaign);
+  const titleNorm = (campaign.title || "").trim().toLowerCase();
+  const isGenericCategoryBanner =
+    Boolean(categoryLineup) || GENERIC_CATEGORY_TITLES.has(titleNorm);
+
+  const explicitHrefKeys = [
     extractProductSlugFromHref(campaign.secondary?.to),
     extractProductSlugFromHref(campaign.primary?.to),
-    campaign.id,
   ].filter((value): value is string => Boolean(value && value.trim()));
+
+  const candidateKeys = isGenericCategoryBanner
+    ? explicitHrefKeys
+    : [campaign.productId, ...explicitHrefKeys, campaign.id].filter(
+        (value): value is string => Boolean(value && value.trim())
+      );
 
   for (const key of candidateKeys) {
     const lower = key.trim().toLowerCase();
@@ -165,12 +253,24 @@ function resolveCampaignCatalogProduct(
 
 function CampaignPriceDisplay({
   product,
+  categoryPriceText,
   isPreOrder = false,
 }: {
   product?: Product;
+  categoryPriceText?: string | null;
   isPreOrder?: boolean;
 }) {
-  if (!product) return null;
+  if (!product) {
+    if (!categoryPriceText) return null;
+    return (
+      <div
+        className="home-ref-price-row"
+        data-testid="home-campaign-price"
+      >
+        <span className="home-ref-price-value">{categoryPriceText}</span>
+      </div>
+    );
+  }
   const cardPrice = resolveStorefrontCardPrice(product, { isPreOrder });
   return (
     <div
@@ -472,27 +572,35 @@ export function HomePage({
             key={`${section.id}-bh-${idx}`}
           />
         ))}
-        {activeHeroes.map((campaign, index) => (
-          <Fragment key={`${campaign.id}-${index}`}>
-            <ProductHero
-              campaign={campaign}
-              linkedProduct={resolveCampaignCatalogProduct(campaign, products)}
-              priority={index < 2}
-              previewViewportWidth={previewViewportWidth}
-              externalLinks={openLinksExternallyInPreview}
-            />
-            {index === 0 &&
-              customAfterHero1.map((section, cIdx) => (
-                <CustomHomepageSectionView
-                  section={section}
-                  linkedProduct={resolveCampaignCatalogProduct(section, products)}
-                  previewViewportWidth={previewViewportWidth}
-                  externalLinks={openLinksExternallyInPreview}
-                  key={`${section.id}-ah1-${cIdx}`}
-                />
-              ))}
-          </Fragment>
-        ))}
+        {activeHeroes.map((campaign, index) => {
+          const linkedProduct = resolveCampaignCatalogProduct(campaign, products);
+          const categoryLineup = !linkedProduct ? resolveCampaignCategoryLineup(campaign) : null;
+          const categoryPriceText = categoryLineup
+            ? resolveCategoryStartingPriceText(categoryLineup, products)
+            : null;
+          return (
+            <Fragment key={`${campaign.id}-${index}`}>
+              <ProductHero
+                campaign={campaign}
+                linkedProduct={linkedProduct}
+                categoryPriceText={categoryPriceText}
+                priority={index < 2}
+                previewViewportWidth={previewViewportWidth}
+                externalLinks={openLinksExternallyInPreview}
+              />
+              {index === 0 &&
+                customAfterHero1.map((section, cIdx) => (
+                  <CustomHomepageSectionView
+                    section={section}
+                    linkedProduct={resolveCampaignCatalogProduct(section, products)}
+                    previewViewportWidth={previewViewportWidth}
+                    externalLinks={openLinksExternallyInPreview}
+                    key={`${section.id}-ah1-${cIdx}`}
+                  />
+                ))}
+            </Fragment>
+          );
+        })}
         {customAfterHeroes.map((section, idx) => (
           <CustomHomepageSectionView
             section={section}
@@ -505,15 +613,23 @@ export function HomePage({
         <div className="home-ref-grid">
           {tileGridRows.map((row, rowIdx) => (
             <div className="home-ref-row" key={`${row[0].id}-${rowIdx}`}>
-              {row.map((campaign, tileIdx) => (
-                <ProductTile
-                  campaign={campaign}
-                  linkedProduct={resolveCampaignCatalogProduct(campaign, products)}
-                  previewViewportWidth={previewViewportWidth}
-                  externalLinks={openLinksExternallyInPreview}
-                  key={`${campaign.id}-${tileIdx}`}
-                />
-              ))}
+              {row.map((campaign, tileIdx) => {
+                const linkedProduct = resolveCampaignCatalogProduct(campaign, products);
+                const categoryLineup = !linkedProduct ? resolveCampaignCategoryLineup(campaign) : null;
+                const categoryPriceText = categoryLineup
+                  ? resolveCategoryStartingPriceText(categoryLineup, products)
+                  : null;
+                return (
+                  <ProductTile
+                    campaign={campaign}
+                    linkedProduct={linkedProduct}
+                    categoryPriceText={categoryPriceText}
+                    previewViewportWidth={previewViewportWidth}
+                    externalLinks={openLinksExternallyInPreview}
+                    key={`${campaign.id}-${tileIdx}`}
+                  />
+                );
+              })}
             </div>
           ))}
         </div>
@@ -886,12 +1002,14 @@ function CampaignVideo({
 function ProductHero({
   campaign,
   linkedProduct,
+  categoryPriceText,
   priority,
   previewViewportWidth,
   externalLinks = false,
 }: {
   campaign: Campaign;
   linkedProduct?: Product;
+  categoryPriceText?: string | null;
   priority: boolean;
   previewViewportWidth?: number;
   externalLinks?: boolean;
@@ -1059,6 +1177,7 @@ function ProductHero({
         ) : null}
         <CampaignPriceDisplay
           product={linkedProduct}
+          categoryPriceText={categoryPriceText}
           isPreOrder={Boolean(
             campaign.primary?.to?.startsWith("/pre-order") ||
               campaign.secondary?.to?.startsWith("/pre-order")
@@ -1096,11 +1215,13 @@ function ProductHero({
 function ProductTile({
   campaign,
   linkedProduct,
+  categoryPriceText,
   previewViewportWidth,
   externalLinks = false,
 }: {
   campaign: Campaign;
   linkedProduct?: Product;
+  categoryPriceText?: string | null;
   previewViewportWidth?: number;
   externalLinks?: boolean;
 }) {
@@ -1254,6 +1375,7 @@ function ProductTile({
         ) : null}
         <CampaignPriceDisplay
           product={linkedProduct}
+          categoryPriceText={categoryPriceText}
           isPreOrder={Boolean(
             campaign.primary?.to?.startsWith("/pre-order") ||
               campaign.secondary?.to?.startsWith("/pre-order")

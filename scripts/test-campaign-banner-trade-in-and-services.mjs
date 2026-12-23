@@ -446,6 +446,10 @@ export async function testCampaignBannerTradeInAndServices() {
     assert.equal(enquiryPrice.isAvailable, false);
     assert.equal(enquiryPrice.priceText, "Contact for Price");
 
+    // Homepage category lineup heroes (e.g. "iPhone" -> /iphone) must never falsely inherit an OOS single-product badge via legacy campaign.id
+    assert.match(homePageSrc, /resolveCampaignCategoryLineup/, "HomePage distinguishes category lineup heroes from single-product heroes");
+    assert.match(homePageSrc, /resolveCategoryStartingPriceText/, "HomePage computes live starting price across in-stock Brand New category products");
+
     console.log("Campaign banner, unified Master Trade-In, storefront pricing & customer service forms tests passed!");
   } finally {
     await rm(outdir, { recursive: true, force: true });
