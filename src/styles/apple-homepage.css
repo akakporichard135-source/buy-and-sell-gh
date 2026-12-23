@@ -1260,6 +1260,18 @@
   border-top: 1px solid rgba(29, 29, 31, 0.06);
 }
 
+.apple-modular-product-card__footer--actions-only {
+  justify-content: flex-start;
+  padding-top: 10px;
+  border-top: none;
+}
+
+.apple-modular-product-card__footer--actions-only .apple-modular-product-card__buy {
+  width: 100%;
+  padding: 9px 16px;
+  font-weight: 600;
+}
+
 .apple-modular-product-card__price {
   font-size: 15px;
   font-weight: 600;

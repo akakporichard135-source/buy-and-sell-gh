@@ -12,7 +12,6 @@ import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { whatsappUrl } from "../../utils/whatsapp";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage } from "../../utils/productImages";
-import { getCardPriceDisplay } from "../../utils/productPricing";
 import { StoreCarousel } from "./StoreCarousel";
 import {
   buildMixedShelfEntries,
@@ -114,20 +113,6 @@ function StoreLatestVibrantCard({
   const learnMorePath =
     card.learnMorePath ||
     (product ? productStoryPath(getProductFamily(product), product.slug) : actionPath || "/store");
-
-  let priceText = "";
-  let previousPriceText: string | undefined;
-  if (product) {
-    const pd = getCardPriceDisplay(product);
-    priceText = pd.isEnquiry
-      ? isPreOrderDestination
-        ? "Pre-order · Price on enquiry"
-        : "Price on enquiry"
-      : pd.current;
-    previousPriceText = pd.previous;
-  } else if (isPreOrderDestination) {
-    priceText = "Pre-order · Price on enquiry";
-  }
 
   const isExternalAction = Boolean(actionPath && /^https?:\/\//i.test(actionPath));
   const cardStyle = card.backgroundColor ? { backgroundColor: card.backgroundColor } : undefined;
@@ -266,18 +251,7 @@ function StoreLatestVibrantCard({
         </div>
       )}
 
-      <div className="store-vibrant-card-footer">
-        <div className="store-vibrant-card-footer-price">
-          {priceText && (
-            <p className="store-vibrant-card-price">
-              <span>{priceText.startsWith("From ") || priceText.includes("enquiry") ? priceText : `From ${priceText}`}</span>
-              {previousPriceText && (
-                <span className="store-vibrant-card-price-old">{previousPriceText}</span>
-              )}
-            </p>
-          )}
-        </div>
-
+      <div className="store-vibrant-card-footer is-actions-only">
         <div className="store-vibrant-card-footer-actions">
           {isExternalAction ? (
             <a
@@ -326,8 +300,8 @@ function StoreLatestVibrantCard({
 
 /**
  * SHELF 1 — THE LATEST
- * Vibrant 400×500 full-bleed pastel & jewel-tone studio cards matching the uploaded screenshots,
- * with live Supabase GH₵ pricing, stock-aware Buy/View Pricing CTA, and bottom-right > circle.
+ * Vibrant 400×500 pastel & dark studio cards with stock-aware Buy/View Pricing CTA
+ * and bottom-right > circle (pricing is shown on product pages and configurators).
  */
 export function StoreLatestCarousel({
   products,
@@ -453,6 +427,7 @@ export function StoreMoreToLoveCarousel({
               key={`prod-${entry.product.id}`}
               item={entry.item}
               product={entry.product}
+              hidePrice
             />
           )
         )}

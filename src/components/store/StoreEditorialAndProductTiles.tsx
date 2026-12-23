@@ -230,9 +230,11 @@ export function StoreEditorialPromoTile({ tile }: { tile: MainStoreEditorialTile
 export function StoreWhiteProductTile({
   item,
   product,
+  hidePrice = false,
 }: {
   item: MainStoreAccessoryItem;
   product: Product;
+  hidePrice?: boolean;
 }) {
   const isMobile = useIsMobileViewport();
   const family: ProductFamilyKey = item.family || getProductFamily(product);
@@ -302,6 +304,9 @@ export function StoreWhiteProductTile({
       ? `Enquire about ${displayName} on WhatsApp`
       : `View pricing for ${displayName}`;
 
+  const ctaLabel =
+    action === "buy" ? "Buy" : isEnquire ? "Enquire" : "View Pricing";
+
   return (
     <article
       className="store-recomm-card"
@@ -345,15 +350,37 @@ export function StoreWhiteProductTile({
         </h3>
       </div>
 
-      <div className="store-recomm-footer">
-        <div className="store-recomm-price-stack">
-          <span className={`store-recomm-price ${priceDisplay.isEnquiry ? "is-muted" : ""}`}>
-            {priceDisplay.current}
-          </span>
-          {priceDisplay.previous && (
-            <span className="store-recomm-price-old">{priceDisplay.previous}</span>
-          )}
-        </div>
+      <div className={`store-recomm-footer ${hidePrice ? "is-actions-only" : ""}`}>
+        {hidePrice ? (
+          isEnquire ? (
+            <a
+              href={ctaHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="store-recomm-buy-pill"
+              aria-label={ctaTitle}
+            >
+              {ctaLabel}
+            </a>
+          ) : (
+            <Link
+              to={buyPath}
+              className="store-recomm-buy-pill"
+              aria-label={ctaTitle}
+            >
+              {ctaLabel}
+            </Link>
+          )
+        ) : (
+          <div className="store-recomm-price-stack">
+            <span className={`store-recomm-price ${priceDisplay.isEnquiry ? "is-muted" : ""}`}>
+              {priceDisplay.current}
+            </span>
+            {priceDisplay.previous && (
+              <span className="store-recomm-price-old">{priceDisplay.previous}</span>
+            )}
+          </div>
+        )}
 
         {isEnquire ? (
           <a

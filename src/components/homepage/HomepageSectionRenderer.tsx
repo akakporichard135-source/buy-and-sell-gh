@@ -1078,14 +1078,17 @@ function ModularProductShelfSection({
               mode === "accessories"
                 ? resolveCatalogueProductImage(product) || resolveProductImage(product)
                 : resolveProductImage(product);
-            const priceDisplay = getCardPriceDisplay(product);
+            const hidePrice = mode === "devices";
+            const priceDisplay = hidePrice ? null : getCardPriceDisplay(product);
             const family = getProductFamily(product);
             const action = getPublicPurchaseAction(product);
             const detailUrl = productStoryPath(family, product.slug);
             const buyUrl =
               action === "enquire"
                 ? whatsappUrl(
-                    `Hello Buy & Sell GH, I am interested in ${product.name} (${priceDisplay.current}). Please confirm availability.`
+                    priceDisplay
+                      ? `Hello Buy & Sell GH, I am interested in ${product.name} (${priceDisplay.current}). Please confirm availability.`
+                      : `Hello Buy & Sell GH, I am interested in ${product.name}. Please confirm availability.`
                   )
                 : productBuyPath(family, product.slug);
 
@@ -1114,8 +1117,14 @@ function ModularProductShelfSection({
                   ) : null}
                 </Link>
 
-                <div className="apple-modular-product-card__footer">
-                  <span className="apple-modular-product-card__price">{priceDisplay.current}</span>
+                <div
+                  className={`apple-modular-product-card__footer ${
+                    hidePrice ? "apple-modular-product-card__footer--actions-only" : ""
+                  }`}
+                >
+                  {priceDisplay ? (
+                    <span className="apple-modular-product-card__price">{priceDisplay.current}</span>
+                  ) : null}
                   {action === "enquire" ? (
                     <a
                       href={buyUrl}

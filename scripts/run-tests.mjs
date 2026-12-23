@@ -1488,6 +1488,20 @@ try {
     assert.ok(rSrc.includes("resolveImagePresentationStyle"), `${rendererFile} applies resolveImagePresentationStyle`);
   }
 
+  // Product showcase carousels omit card price labels while keeping product pages, configurators, cart, checkout & Admin pricing intact
+  const storeLatestSrc = await readFile(path.join(projectRoot, "src/components/store/StoreLatestCarousel.tsx"), "utf8");
+  assert.ok(!storeLatestSrc.includes("store-vibrant-card-price"), "Store 'The latest.' carousel omits price labels on showcase cards");
+  assert.ok(!storeLatestSrc.includes("store-vibrant-card-footer-price"), "Store 'The latest.' carousel omits empty price footer slot");
+  assert.ok(storeLatestSrc.includes("hidePrice"), "Store 'Featured picks.' carousel hides price labels via StoreWhiteProductTile hidePrice");
+  const storeTilesSrc = await readFile(path.join(projectRoot, "src/components/store/StoreEditorialAndProductTiles.tsx"), "utf8");
+  assert.ok(storeTilesSrc.includes("hidePrice = false") && storeTilesSrc.includes("store-recomm-buy-pill"), "StoreWhiteProductTile supports price-free showcase mode while preserving default pricing elsewhere");
+  const homepageRendererSrc = await readFile(path.join(projectRoot, "src/components/homepage/HomepageSectionRenderer.tsx"), "utf8");
+  assert.ok(
+    homepageRendererSrc.includes('const hidePrice = mode === "devices"') &&
+      homepageRendererSrc.includes("apple-modular-product-card__footer--actions-only"),
+    "Modular homepage product-carousel omits card price labels and repositions actions cleanly"
+  );
+
   // Homepage Preview (iframe-free, CSP-safe) & Campaign Destination Selection verification
   const btnCfgMod = await bundle(
     path.join(projectRoot, "src/components/admin/AdminActionButtonsConfigurator.tsx"),

@@ -3218,6 +3218,15 @@
   flex-shrink: 0;
 }
 
+.store-vibrant-card-footer.is-actions-only {
+  padding: 8px 20px 20px 26px;
+}
+
+.store-vibrant-card-footer.is-actions-only .store-vibrant-card-footer-actions {
+  width: 100%;
+  justify-content: space-between;
+}
+
 .store-vibrant-card-footer-price {
   min-width: 0;
   flex: 1;
@@ -3595,6 +3604,36 @@
   gap: 12px;
 }
 
+.store-recomm-footer.is-actions-only {
+  padding-top: 12px;
+}
+
+.store-recomm-buy-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(29, 29, 31, 0.12);
+  background: #f5f5f7;
+  color: #1d1d1f;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  text-decoration: none;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 160ms ease;
+}
+
+.store-recomm-buy-pill:hover {
+  background: #1d1d1f;
+  border-color: #1d1d1f;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
 .store-recomm-price-stack {
   display: flex;
   flex-direction: column;
@@ -3882,6 +3921,10 @@
   .store-editorial-tile-copy,
   .store-help-card-copy-block {
     padding: 22px 20px 10px;
+  }
+
+  .store-vibrant-card-footer.is-actions-only {
+    padding: 8px 18px 18px 20px;
   }
 
   .store-vibrant-card-title,
