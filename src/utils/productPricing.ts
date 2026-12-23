@@ -1,5 +1,6 @@
 import type { Product, ProductVariant } from "../types/product";
 import type { VariantConditionLane } from "../catalog/variantConditionLane";
+import { isProductOrderable } from "../catalog/productCatalog";
 import {
   resolveProductSelection,
   type VariantRejectionReason,
@@ -43,6 +44,17 @@ export interface CardPriceDisplay {
   isFrom: boolean;
   isSale: boolean;
   isEnquiry: boolean;
+}
+
+export interface StorefrontCardPrice {
+  priceText: string;
+  previousPriceText?: string;
+  statusWithPrice: string;
+  isAvailable: boolean;
+  isOutOfStock: boolean;
+  isEnquiry: boolean;
+  availabilityBadge?: "Out of Stock" | "Sold" | "Pre-order";
+  isFrom: boolean;
 }
 
 export interface TradeInBreakdown {
@@ -96,10 +108,23 @@ export function resolveConfiguredPrice(
 
 /**
  * Returns formatted pricing for catalog/storefront product cards.
+ * Computes the lowest price from in-stock purchasable variants first so an
+ * out-of-stock variant never pollutes the displayed starting price.
  * If multiple configurations or variants exist, prefixes with "From GH₵ X".
  */
 export function getCardPriceDisplay(product: Product): CardPriceDisplay {
-  const isEnquiry = Boolean(product.priceOnRequest) || product.price <= 0;
+  const allVariants = product.variants ?? [];
+  const activeVariants = allVariants.filter((v) => v.available !== false);
+  const purchasableVariants = activeVariants.filter(
+    (v) => v.price > 0 && (typeof v.stockQuantity !== "number" || v.stockQuantity > 0)
+  );
+  const fallbackPricedVariants = activeVariants.filter((v) => v.price > 0);
+  const pricingPool =
+    purchasableVariants.length > 0 ? purchasableVariants : fallbackPricedVariants;
+
+  const hasPricedVariant = pricingPool.length > 0;
+  const isEnquiry =
+    Boolean(product.priceOnRequest) || (!hasPricedVariant && product.price <= 0);
   if (isEnquiry) {
     return {
       current: "Price on Enquiry",
@@ -109,23 +134,21 @@ export function getCardPriceDisplay(product: Product): CardPriceDisplay {
     };
   }
 
-  const variants = (product.variants ?? []).filter((v) => v.available !== false);
-  const hasMultipleVariants = variants.length > 1;
-  const hasMultipleStorage = (product.storage ?? []).length > 1;
-
   let minPrice = product.price;
   let previousPrice: number | undefined = product.previousPrice ?? product.oldPrice;
 
-  if (variants.length > 0) {
-    const prices = variants.map((v) => v.price).filter((p) => p > 0);
+  if (pricingPool.length > 0) {
+    const prices = pricingPool.map((v) => v.price).filter((p) => p > 0);
     if (prices.length > 0) {
       const variantMin = Math.min(...prices);
       minPrice = variantMin;
-      const lowestVariant = variants.find((v) => v.price === minPrice);
+      const lowestVariant = pricingPool.find((v) => v.price === minPrice);
       previousPrice = lowestVariant?.previousPrice ?? undefined;
     }
   }
 
+  const hasMultipleVariants = pricingPool.length > 1;
+  const hasMultipleStorage = (product.storage ?? []).length > 1;
   const isFrom = hasMultipleVariants || hasMultipleStorage;
   const isSale = Boolean(previousPrice && previousPrice > minPrice);
 
@@ -135,6 +158,85 @@ export function getCardPriceDisplay(product: Product): CardPriceDisplay {
     isFrom,
     isSale,
     isEnquiry: false,
+  };
+}
+
+/**
+ * Availability-aware storefront card pricing helper used across Homepage, Store,
+ * Category pages, Search, and Related sections.
+ *
+ * - Never invents a price.
+ * - Never displays a misleading active selling price when a product is Sold or Out of Stock.
+ * - Uses the lowest purchasable variant price (with "From GH₵ ...") when multiple configurations exist.
+ */
+export function resolveStorefrontCardPrice(
+  product: Product,
+  options: { isPreOrder?: boolean } = {}
+): StorefrontCardPrice {
+  const isPreOrder = Boolean(options.isPreOrder);
+  const allVariants = product.variants ?? [];
+  const hasPurchasableVariant = allVariants.some(
+    (v) => v.available !== false && v.price > 0 && v.stockQuantity > 0
+  );
+  const isOrderable =
+    isProductOrderable(product) &&
+    (allVariants.length === 0 || hasPurchasableVariant);
+
+  const isSold = product.stockStatus === "Sold";
+  const isOutOfStock =
+    !isOrderable &&
+    (isSold ||
+      product.stockStatus === "Out of Stock" ||
+      product.stockQuantity <= 0 ||
+      (allVariants.length > 0 && !hasPurchasableVariant));
+
+  if (isSold) {
+    return {
+      priceText: "Contact for Price",
+      statusWithPrice: "Sold · Contact for Price",
+      isAvailable: false,
+      isOutOfStock: true,
+      isEnquiry: true,
+      availabilityBadge: "Sold",
+      isFrom: false,
+    };
+  }
+
+  if (isOutOfStock) {
+    const priceText = isPreOrder ? "Pre-order · Contact for Price" : "Contact for Price";
+    return {
+      priceText,
+      statusWithPrice: isPreOrder ? priceText : "Out of Stock · Contact for Price",
+      isAvailable: false,
+      isOutOfStock: true,
+      isEnquiry: true,
+      availabilityBadge: isPreOrder ? "Pre-order" : "Out of Stock",
+      isFrom: false,
+    };
+  }
+
+  const cardPrice = getCardPriceDisplay(product);
+  if (cardPrice.isEnquiry || !isOrderable) {
+    const priceText = isPreOrder ? "Pre-order · Contact for Price" : "Contact for Price";
+    return {
+      priceText,
+      statusWithPrice: priceText,
+      isAvailable: false,
+      isOutOfStock: false,
+      isEnquiry: true,
+      availabilityBadge: isPreOrder ? "Pre-order" : undefined,
+      isFrom: false,
+    };
+  }
+
+  return {
+    priceText: cardPrice.current,
+    previousPriceText: cardPrice.previous,
+    statusWithPrice: cardPrice.current,
+    isAvailable: true,
+    isOutOfStock: false,
+    isEnquiry: false,
+    isFrom: cardPrice.isFrom,
   };
 }
 

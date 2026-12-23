@@ -20,6 +20,7 @@ import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
+import { resolveStorefrontCardPrice } from "../utils/productPricing";
 import { SEO } from "../components/SEO";
 import { buildStoreOrganizationJsonLd } from "../utils/structuredData";
 import { HomepageSectionRenderer } from "../components/homepage/HomepageSectionRenderer";
@@ -114,6 +115,78 @@ function normalizeHomepageCampaign(campaign: Campaign): Campaign {
   }
 
   return next;
+}
+
+function extractProductSlugFromHref(href?: string): string | null {
+  if (!href) return null;
+  const clean = href.split("?")[0].split("#")[0].replace(/\/+$/, "");
+  const buyMatch = clean.match(/^\/shop\/buy-[^/]+\/([^/]+)$/i);
+  if (buyMatch?.[1]) return buyMatch[1].toLowerCase();
+  const productMatch = clean.match(/^\/product\/([^/]+)$/i);
+  if (productMatch?.[1]) return productMatch[1].toLowerCase();
+  const learnMoreMatch = clean.match(/^\/(?:iphone|mac|ipad|watch|airpods|accessories)\/([^/]+)$/i);
+  if (learnMoreMatch?.[1]) return learnMoreMatch[1].toLowerCase();
+  return null;
+}
+
+function normalizeHomeSlugToken(slug: string): string {
+  return slug.replace(/-inch-/g, "-").trim().toLowerCase();
+}
+
+function resolveCampaignCatalogProduct(
+  campaign: Pick<Campaign, "id" | "productId" | "primary" | "secondary">,
+  products: Product[]
+): Product | undefined {
+  if (!products.length) return undefined;
+  const active = products.filter((p) => !p.archived);
+  const candidateKeys = [
+    campaign.productId,
+    extractProductSlugFromHref(campaign.secondary?.to),
+    extractProductSlugFromHref(campaign.primary?.to),
+    campaign.id,
+  ].filter((value): value is string => Boolean(value && value.trim()));
+
+  for (const key of candidateKeys) {
+    const lower = key.trim().toLowerCase();
+    const exact = active.find(
+      (item) => item.id.toLowerCase() === lower || item.slug.toLowerCase() === lower
+    );
+    if (exact) return exact;
+
+    const norm = normalizeHomeSlugToken(lower);
+    const normalizedMatch = active.find(
+      (item) => normalizeHomeSlugToken(item.slug) === norm
+    );
+    if (normalizedMatch) return normalizedMatch;
+  }
+
+  return undefined;
+}
+
+function CampaignPriceDisplay({
+  product,
+  isPreOrder = false,
+}: {
+  product?: Product;
+  isPreOrder?: boolean;
+}) {
+  if (!product) return null;
+  const cardPrice = resolveStorefrontCardPrice(product, { isPreOrder });
+  return (
+    <div
+      className={`home-ref-price-row ${cardPrice.isOutOfStock ? "is-out-of-stock" : ""}`}
+      data-testid="home-campaign-price"
+      data-product-slug={product.slug}
+    >
+      {cardPrice.availabilityBadge && (
+        <span className="home-ref-oos-pill">{cardPrice.availabilityBadge}</span>
+      )}
+      <span className="home-ref-price-value">{cardPrice.priceText}</span>
+      {cardPrice.isAvailable && cardPrice.previousPriceText && (
+        <span className="home-ref-price-old">{cardPrice.previousPriceText}</span>
+      )}
+    </div>
+  );
 }
 
 function withPublishedProductAction(campaign: Campaign, products: Product[]): Campaign {
@@ -393,6 +466,7 @@ export function HomePage({
         {customBeforeHeroes.map((section, idx) => (
           <CustomHomepageSectionView
             section={section}
+            linkedProduct={resolveCampaignCatalogProduct(section, products)}
             previewViewportWidth={previewViewportWidth}
             externalLinks={openLinksExternallyInPreview}
             key={`${section.id}-bh-${idx}`}
@@ -402,6 +476,7 @@ export function HomePage({
           <Fragment key={`${campaign.id}-${index}`}>
             <ProductHero
               campaign={campaign}
+              linkedProduct={resolveCampaignCatalogProduct(campaign, products)}
               priority={index < 2}
               previewViewportWidth={previewViewportWidth}
               externalLinks={openLinksExternallyInPreview}
@@ -410,6 +485,7 @@ export function HomePage({
               customAfterHero1.map((section, cIdx) => (
                 <CustomHomepageSectionView
                   section={section}
+                  linkedProduct={resolveCampaignCatalogProduct(section, products)}
                   previewViewportWidth={previewViewportWidth}
                   externalLinks={openLinksExternallyInPreview}
                   key={`${section.id}-ah1-${cIdx}`}
@@ -420,6 +496,7 @@ export function HomePage({
         {customAfterHeroes.map((section, idx) => (
           <CustomHomepageSectionView
             section={section}
+            linkedProduct={resolveCampaignCatalogProduct(section, products)}
             previewViewportWidth={previewViewportWidth}
             externalLinks={openLinksExternallyInPreview}
             key={`${section.id}-ah-${idx}`}
@@ -431,6 +508,7 @@ export function HomePage({
               {row.map((campaign, tileIdx) => (
                 <ProductTile
                   campaign={campaign}
+                  linkedProduct={resolveCampaignCatalogProduct(campaign, products)}
                   previewViewportWidth={previewViewportWidth}
                   externalLinks={openLinksExternallyInPreview}
                   key={`${campaign.id}-${tileIdx}`}
@@ -442,6 +520,7 @@ export function HomePage({
         {customAfterTiles.map((section, idx) => (
           <CustomHomepageSectionView
             section={section}
+            linkedProduct={resolveCampaignCatalogProduct(section, products)}
             previewViewportWidth={previewViewportWidth}
             externalLinks={openLinksExternallyInPreview}
             key={`${section.id}-at-${idx}`}
@@ -451,6 +530,7 @@ export function HomePage({
         {customBeforeServices.map((section, idx) => (
           <CustomHomepageSectionView
             section={section}
+            linkedProduct={resolveCampaignCatalogProduct(section, products)}
             previewViewportWidth={previewViewportWidth}
             externalLinks={openLinksExternallyInPreview}
             key={`${section.id}-bs-${idx}`}
@@ -464,6 +544,7 @@ export function HomePage({
         {customAfterServices.map((section, idx) => (
           <CustomHomepageSectionView
             section={section}
+            linkedProduct={resolveCampaignCatalogProduct(section, products)}
             previewViewportWidth={previewViewportWidth}
             externalLinks={openLinksExternallyInPreview}
             key={`${section.id}-as-${idx}`}
@@ -804,11 +885,13 @@ function CampaignVideo({
 
 function ProductHero({
   campaign,
+  linkedProduct,
   priority,
   previewViewportWidth,
   externalLinks = false,
 }: {
   campaign: Campaign;
+  linkedProduct?: Product;
   priority: boolean;
   previewViewportWidth?: number;
   externalLinks?: boolean;
@@ -974,6 +1057,13 @@ function ProductHero({
         {campaign.promoText ? (
           <p className="home-ref-promo-text">{campaign.promoText}</p>
         ) : null}
+        <CampaignPriceDisplay
+          product={linkedProduct}
+          isPreOrder={Boolean(
+            campaign.primary?.to?.startsWith("/pre-order") ||
+              campaign.secondary?.to?.startsWith("/pre-order")
+          )}
+        />
         <CampaignActions
           primary={campaign.primary}
           secondary={campaign.secondary}
@@ -1005,10 +1095,12 @@ function ProductHero({
 
 function ProductTile({
   campaign,
+  linkedProduct,
   previewViewportWidth,
   externalLinks = false,
 }: {
   campaign: Campaign;
+  linkedProduct?: Product;
   previewViewportWidth?: number;
   externalLinks?: boolean;
 }) {
@@ -1160,6 +1252,13 @@ function ProductTile({
         {campaign.promoText ? (
           <p className="home-ref-promo-text">{campaign.promoText}</p>
         ) : null}
+        <CampaignPriceDisplay
+          product={linkedProduct}
+          isPreOrder={Boolean(
+            campaign.primary?.to?.startsWith("/pre-order") ||
+              campaign.secondary?.to?.startsWith("/pre-order")
+          )}
+        />
         <CampaignActions
           primary={campaign.primary}
           secondary={campaign.secondary}
@@ -1232,10 +1331,12 @@ function CustomGalleryCard({
 
 function CustomHomepageSectionView({
   section,
+  linkedProduct,
   previewViewportWidth,
   externalLinks = false,
 }: {
   section: CustomHomepageSection;
+  linkedProduct?: Product;
   previewViewportWidth?: number;
   externalLinks?: boolean;
 }) {
@@ -1398,6 +1499,13 @@ function CustomHomepageSectionView({
         {section.promoText ? (
           <p className="home-ref-promo-text">{section.promoText}</p>
         ) : null}
+        <CampaignPriceDisplay
+          product={linkedProduct}
+          isPreOrder={Boolean(
+            section.primary?.to?.startsWith("/pre-order") ||
+              section.secondary?.to?.startsWith("/pre-order")
+          )}
+        />
         <CampaignActions
           primary={section.primary}
           secondary={section.secondary}

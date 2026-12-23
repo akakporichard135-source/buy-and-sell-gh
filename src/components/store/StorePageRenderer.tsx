@@ -20,7 +20,7 @@ import {
 } from "../../catalog/productExperience";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
-import { getCardPriceDisplay } from "../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../utils/productPricing";
 import { StoreAccessoriesCarousel } from "./StoreAccessoriesCarousel";
 import { StoreAudioShowcase } from "./StoreAudioShowcase";
 import { StoreCarousel } from "./StoreCarousel";
@@ -379,10 +379,14 @@ function StoreCustomProductCard({
   const resolvedImgSrc = resolvedImage
     ? resolveEffectiveImageUrl(resolvedImage.src, resolvedImage.imagePresentation)
     : "";
-  const priceDisplay = getCardPriceDisplay(product);
+  const cardPrice = resolveStorefrontCardPrice(product);
   const action = getPublicPurchaseAction(product);
   const ctaLabel =
-    action === "buy" ? "Buy" : action === "enquire" ? "Enquire" : "View Pricing";
+    action === "buy" && cardPrice.isAvailable
+      ? "Buy"
+      : action === "enquire" || cardPrice.isOutOfStock
+        ? "Enquire"
+        : "View Pricing";
 
   return (
     <article
@@ -394,19 +398,21 @@ function StoreCustomProductCard({
     >
       <div className="store-latest-card-header">
         <p className="store-latest-card-eyebrow">
-          {product.condition && product.condition !== "To Confirm"
-            ? product.condition.toUpperCase()
-            : product.category.toUpperCase()}
+          {cardPrice.availabilityBadge
+            ? cardPrice.availabilityBadge.toUpperCase()
+            : product.condition && product.condition !== "To Confirm"
+              ? product.condition.toUpperCase()
+              : product.category.toUpperCase()}
         </p>
         <h3 className="store-latest-card-name">
           <Link to={buyPath} className="store-latest-card-title-link">
             {product.name}
           </Link>
         </h3>
-        <p className={`store-latest-card-price ${priceDisplay.isEnquiry ? "is-muted" : ""}`}>
-          <span>{priceDisplay.current}</span>
-          {priceDisplay.previous && (
-            <span className="store-latest-card-price-old">{priceDisplay.previous}</span>
+        <p className={`store-latest-card-price ${cardPrice.isEnquiry || cardPrice.isOutOfStock ? "is-muted" : ""}`}>
+          <span>{cardPrice.priceText}</span>
+          {cardPrice.isAvailable && cardPrice.previousPriceText && (
+            <span className="store-latest-card-price-old">{cardPrice.previousPriceText}</span>
           )}
         </p>
       </div>

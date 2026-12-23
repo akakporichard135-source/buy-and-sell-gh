@@ -131,6 +131,59 @@
   color: var(--brand-gold-soft);
 }
 
+.home-ref-price-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #1d1d1f;
+}
+
+.home-ref-dark .home-ref-price-row {
+  color: #f5f5f7;
+}
+
+.home-ref-price-row.is-out-of-stock .home-ref-price-value {
+  color: #6e6e73;
+  font-weight: 500;
+}
+
+.home-ref-dark .home-ref-price-row.is-out-of-stock .home-ref-price-value {
+  color: #a1a1a6;
+}
+
+.home-ref-price-old {
+  font-size: 0.84rem;
+  font-weight: 400;
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.home-ref-oos-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: rgba(180, 83, 9, 0.12);
+  color: #92400e;
+  border: 1px solid rgba(180, 83, 9, 0.25);
+}
+
+.home-ref-dark .home-ref-oos-pill {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
 .home-ref-dark .home-ref-copy p {
   color: #eeeef0;
 }

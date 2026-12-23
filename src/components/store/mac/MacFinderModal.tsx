@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import type { Product } from "../../../types/product";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../../utils/productImages";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { whatsappUrl } from "../../../utils/whatsapp";
 import { localCatalogueImageBySlug } from "../../../utils/catalogueProductImages";
 
@@ -315,7 +315,7 @@ export function MacFinderModal({ open, onClose, macProducts }: MacFinderModalPro
 
             <div className="space-y-3">
               {recommendations.map((prod, idx) => {
-                const price = getCardPriceDisplay(prod);
+                const cardPrice = resolveStorefrontCardPrice(prod);
                 const action = getPublicPurchaseAction(prod);
                 const buyUrl = `/shop/buy-mac/${prod.slug}`;
                 const imgSrc = resolveSafeMacImage(prod);
@@ -345,10 +345,10 @@ export function MacFinderModal({ open, onClose, macProducts }: MacFinderModalPro
                         )}
                       </div>
                       <div className="font-semibold text-base text-[#1d1d1f]">{prod.name}</div>
-                      <div className="text-sm font-semibold text-[#1d1d1f] mt-0.5">{price.current}</div>
+                      <div className="text-sm font-semibold text-[#1d1d1f] mt-0.5">{cardPrice.statusWithPrice}</div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      {action === "enquire" ? (
+                      {action === "enquire" || cardPrice.isOutOfStock ? (
                         <a
                           href={whatsappUrl(`Hello Buy & Sell GH, I'd like to confirm pricing for ${prod.name}.`)}
                           target="_blank"
@@ -365,7 +365,7 @@ export function MacFinderModal({ open, onClose, macProducts }: MacFinderModalPro
                           className="mac-btn-gold-pill text-xs px-4 h-9"
                         >
                           <ShoppingBag size={14} strokeWidth={2.2} aria-hidden="true" />
-                          <span>{action === "buy" ? "Buy" : "View Pricing"}</span>
+                          <span>{action === "buy" && cardPrice.isAvailable ? "Buy" : "View Pricing"}</span>
                         </Link>
                       )}
                     </div>

@@ -34,7 +34,7 @@ import type {
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import "../../../styles/accessories-page.css";
 
@@ -121,12 +121,23 @@ export function AccessoriesPageRenderer({ configOverride }: AccessoriesPageRende
     const product = slug ? productsBySlug.get(slug) : undefined;
     if (!product) return { priceText: fallbackPrice || "", ctaLabel: defaultBuy };
     const action = getPublicPurchaseAction(product);
-    const priceDisp = getCardPriceDisplay(product);
-    const priceText =
-      priceDisp && !priceDisp.isEnquiry
-        ? priceDisp.current
-        : fallbackPrice || "Confirm price";
-    return { priceText, ctaLabel: action === "buy" ? defaultBuy : "View Pricing" };
+    const cardPrice = resolveStorefrontCardPrice(product);
+    const safeFallback =
+      fallbackPrice && !/GH₵|GHS/i.test(fallbackPrice) ? fallbackPrice : undefined;
+    const priceText = cardPrice.isOutOfStock
+      ? cardPrice.statusWithPrice
+      : cardPrice.isAvailable
+        ? cardPrice.priceText
+        : safeFallback || "Contact for Price";
+    return {
+      priceText,
+      ctaLabel:
+        action === "buy" && cardPrice.isAvailable
+          ? defaultBuy
+          : cardPrice.isOutOfStock
+            ? "Enquire"
+            : "View Pricing",
+    };
   };
 
   const renderWhyIcon = (kind: AccessoriesWhyCard["icon"]) => {

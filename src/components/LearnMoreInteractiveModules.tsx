@@ -30,7 +30,7 @@ import {
 import type { ImagePresentationConfig } from "../cms/types";
 import { resolveCatalogueProductImage, resolveProductImage } from "../utils/productImages";
 import { preloadProductImages } from "../utils/productColorImages";
-import { getCardPriceDisplay } from "../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../utils/productPricing";
 import type { Product } from "../types/product";
 import {
   SwipeableProductGallery,
@@ -493,13 +493,25 @@ export function LearnMoreComparisonMatrix({
         >
           {matrix.columns.map((col, idx) => {
             const product = bySlug.get(col.slug.toLowerCase());
-            const priceDisp = product ? getCardPriceDisplay(product) : null;
-            const livePrice =
-              priceDisp && !priceDisp.isEnquiry
-                ? priceDisp.current
-                : col.fallbackPriceText || "Confirm price";
+            const cardPrice = product ? resolveStorefrontCardPrice(product) : null;
+            const safeFallback =
+              col.fallbackPriceText && !/GH₵|GHS/i.test(col.fallbackPriceText)
+                ? col.fallbackPriceText
+                : undefined;
+            const livePrice = cardPrice
+              ? cardPrice.isOutOfStock
+                ? cardPrice.statusWithPrice
+                : cardPrice.isAvailable
+                  ? cardPrice.priceText
+                  : safeFallback || "Contact for Price"
+              : col.fallbackPriceText || "Contact for Price";
             const action = product ? getPublicPurchaseAction(product) : "buy";
-            const ctaLabel = action === "buy" ? "Buy" : "View Pricing";
+            const ctaLabel =
+              action === "buy" && cardPrice?.isAvailable
+                ? "Buy"
+                : cardPrice?.isOutOfStock
+                  ? "Enquire"
+                  : "View Pricing";
 
             return (
               <article
@@ -629,9 +641,14 @@ export function LearnMoreCuratedShelf({ shelf }: { shelf: EditorialCuratedShelf 
             const imgSrc = item.fallbackImage || resolvedImg?.src || "";
             const imgAlt = resolvedImg?.alt || item.customTitle || product?.name || item.productSlug;
             const title = item.customTitle || product?.name || item.productSlug.replace(/-/g, " ");
-            const priceDisp = product ? getCardPriceDisplay(product) : null;
+            const cardPrice = product ? resolveStorefrontCardPrice(product) : null;
             const action = product ? getPublicPurchaseAction(product) : "buy";
-            const ctaText = action === "buy" ? "Buy" : action === "enquire" ? "Enquire" : "View Pricing";
+            const ctaText =
+              action === "buy" && cardPrice?.isAvailable
+                ? "Buy"
+                : action === "enquire" || cardPrice?.isOutOfStock
+                  ? "Enquire"
+                  : "View Pricing";
 
             return (
               <article
@@ -668,7 +685,7 @@ export function LearnMoreCuratedShelf({ shelf }: { shelf: EditorialCuratedShelf 
                   )}
                   <div className="lm-curated-footer">
                     <span className="lm-curated-price">
-                      {priceDisp ? priceDisp.current : "Confirm price"}
+                      {cardPrice ? cardPrice.statusWithPrice : "Contact for Price"}
                     </span>
                     <Link to={buyHref} className="lm-compare-buy-btn">
                       <ShoppingBag size={13} aria-hidden="true" />

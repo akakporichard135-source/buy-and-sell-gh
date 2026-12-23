@@ -13,7 +13,7 @@ import {
   resolveUkUsedDestinationPath,
   resolveVerifiedUkUsedImages,
 } from "../catalog/ukUsedMarketplace";
-import { getCardPriceDisplay } from "../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../utils/productPricing";
 import { normalizeDisplayBadge, productBadgeClass } from "../utils/productPresentation";
 import { resolveProductImage } from "../utils/productImages";
 import { productWhatsAppUrl } from "../utils/whatsapp";
@@ -108,7 +108,7 @@ export function InstantSearch({ open, onClose }: { open: boolean; onClose: () =>
                         product.brand,
                         product.condition,
                         product.storage.filter(Boolean).join(", "),
-                        getCardPriceDisplay(product).current,
+                        resolveStorefrontCardPrice(product).statusWithPrice,
                       ]
                         .filter(Boolean)
                         .join(" | ")}

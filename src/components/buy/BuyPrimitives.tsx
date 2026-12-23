@@ -518,21 +518,26 @@ export function BuySummaryCard({
       </div>
 
       {tradeInBreakdown && tradeInBreakdown.tradeInCredit > 0 && (
-        <div style={{ margin: "12px 0", padding: "12px 14px", background: "#f5f5f7", borderRadius: "12px", fontSize: "0.88rem" }}>
+        <div
+          style={{
+            margin: "12px 0",
+            padding: "12px 14px",
+            background: "#fffbeb",
+            border: "1px solid #fde68a",
+            borderRadius: "12px",
+            fontSize: "0.86rem",
+          }}
+        >
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-            <span style={{ color: "#6e6e73" }}>Device Retail Price:</span>
-            <span style={{ fontWeight: 600 }}>{tradeInBreakdown.formattedRetailPrice}</span>
+            <span style={{ color: "#78350f" }}>Device Retail Price:</span>
+            <span style={{ fontWeight: 700, color: "#1d1d1f" }}>{tradeInBreakdown.formattedRetailPrice}</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", color: "#2e7d32" }}>
-            <span>Estimated Trade-in Credit:</span>
-            <span style={{ fontWeight: 600 }}>{tradeInBreakdown.formattedTradeInCredit}</span>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", color: "#92400e" }}>
+            <span>Trade-In Credit Today:</span>
+            <span style={{ fontWeight: 700 }}>GH₵ 0</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid #e5e5e7", paddingTop: "6px", fontWeight: 700, fontSize: "0.95rem" }}>
-            <span>Estimated Balance Due:</span>
-            <span>{tradeInBreakdown.formattedEstimatedDue}</span>
-          </div>
-          <p style={{ margin: "6px 0 0", fontSize: "0.78rem", color: "#86868b", lineHeight: 1.35 }}>
-            *Final trade-in credit confirmed upon physical inspection at Dome Pillar 2.
+          <p style={{ margin: "4px 0 0", fontSize: "0.78rem", color: "#78350f", lineHeight: 1.4 }}>
+            Physical Trade-In attached. Complete your trade-in device details at Checkout — credit applies only after physical inspection, acceptance, and handover at Dome Pillar 2.
           </p>
         </div>
       )}

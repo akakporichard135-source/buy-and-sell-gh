@@ -1493,18 +1493,25 @@ try {
     assert.ok(rSrc.includes("resolveImagePresentationStyle"), `${rendererFile} applies resolveImagePresentationStyle`);
   }
 
-  // Product showcase carousels omit card price labels while keeping product pages, configurators, cart, checkout & Admin pricing intact
+  // Storefront carousels & shelves display live catalogue pricing (and Out of Stock / Contact for Price when unavailable)
   const storeLatestSrc = await readFile(path.join(projectRoot, "src/components/store/StoreLatestCarousel.tsx"), "utf8");
-  assert.ok(!storeLatestSrc.includes("store-vibrant-card-price"), "Store 'The latest.' carousel omits price labels on showcase cards");
-  assert.ok(!storeLatestSrc.includes("store-vibrant-card-footer-price"), "Store 'The latest.' carousel omits empty price footer slot");
-  assert.ok(storeLatestSrc.includes("hidePrice"), "Store 'Featured picks.' carousel hides price labels via StoreWhiteProductTile hidePrice");
+  assert.ok(storeLatestSrc.includes("store-vibrant-card-price"), "Store 'The latest.' carousel renders live catalogue price labels");
+  assert.ok(storeLatestSrc.includes("store-vibrant-card-footer-price"), "Store 'The latest.' carousel includes price footer slot");
+  assert.ok(!storeLatestSrc.includes("hidePrice"), "Store 'Featured picks.' carousel displays live prices on StoreWhiteProductTile");
   const storeTilesSrc = await readFile(path.join(projectRoot, "src/components/store/StoreEditorialAndProductTiles.tsx"), "utf8");
-  assert.ok(storeTilesSrc.includes("hidePrice = false") && storeTilesSrc.includes("store-recomm-buy-pill"), "StoreWhiteProductTile supports price-free showcase mode while preserving default pricing elsewhere");
+  assert.ok(storeTilesSrc.includes("resolveStorefrontCardPrice") && storeTilesSrc.includes("store-tile-price"), "StoreWhiteProductTile renders availability-aware catalogue prices");
   const homepageRendererSrc = await readFile(path.join(projectRoot, "src/components/homepage/HomepageSectionRenderer.tsx"), "utf8");
   assert.ok(
-    homepageRendererSrc.includes('const hidePrice = mode === "devices"') &&
-      homepageRendererSrc.includes("apple-modular-product-card__footer--actions-only"),
-    "Modular homepage product-carousel omits card price labels and repositions actions cleanly"
+    !homepageRendererSrc.includes('const hidePrice = mode === "devices"') &&
+      homepageRendererSrc.includes("resolveStorefrontCardPrice") &&
+      homepageRendererSrc.includes("modular-shelf-price"),
+    "Modular homepage product carousels display live catalogue prices across devices and accessories"
+  );
+  const homePagePricingSrc = await readFile(path.join(projectRoot, "src/pages/HomePage.tsx"), "utf8");
+  assert.ok(
+    homePagePricingSrc.includes("resolveStorefrontCardPrice") &&
+      homePagePricingSrc.includes('data-testid="home-campaign-price"'),
+    "Homepage product heroes and tiles display live catalogue prices"
   );
 
   // Homepage Preview (iframe-free, CSP-safe) & Campaign Destination Selection verification

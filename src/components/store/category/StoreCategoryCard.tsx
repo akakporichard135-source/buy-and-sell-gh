@@ -6,7 +6,7 @@ import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../../../catalog/productExperience";
 import { hasUsableLearnMoreContent } from "../../../cms/learnMoreRepository";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { resolveCatalogueProductImage } from "../../../utils/productImages";
 import {
   resolveImageFrameStyle,
@@ -29,11 +29,26 @@ export function StoreCategoryCard({ card }: StoreCategoryCardProps) {
   const isMobile = useIsMobileViewport();
   const { activeProducts } = useProductCatalog();
   const matchedProduct = activeProducts.find((p) => p.slug === card.id || card.buyPath.endsWith(`/${p.slug}`));
-  const livePriceDisplay = matchedProduct ? getCardPriceDisplay(matchedProduct) : null;
-  const displayPrice = livePriceDisplay?.current ?? card.price;
+  const liveCardPrice = matchedProduct ? resolveStorefrontCardPrice(matchedProduct) : null;
+  const displayPrice = liveCardPrice
+    ? liveCardPrice.isOutOfStock
+      ? liveCardPrice.statusWithPrice
+      : liveCardPrice.priceText
+    : card.price;
 
   const action = matchedProduct ? getPublicPurchaseAction(matchedProduct) : undefined;
-  const primaryCtaText = action === "buy" ? "Buy" : action === "enquire" ? "Enquire on WhatsApp" : action === "view-pricing" ? "View Pricing" : (card.isViewPricingOnly ? "View Pricing" : card.buyLabel || "Buy");
+  const primaryCtaText =
+    liveCardPrice?.isOutOfStock
+      ? "Enquire on WhatsApp"
+      : action === "buy"
+        ? "Buy"
+        : action === "enquire"
+          ? "Enquire on WhatsApp"
+          : action === "view-pricing"
+            ? "View Pricing"
+            : card.isViewPricingOnly
+              ? "View Pricing"
+              : card.buyLabel || "Buy";
   const buyPath = matchedProduct ? productBuyPath(getProductFamily(matchedProduct), matchedProduct.slug) : card.buyPath;
   const productSlug = matchedProduct?.slug || card.id;
   const hasStory = card.storyPath ? hasUsableLearnMoreContent(productSlug) : false;

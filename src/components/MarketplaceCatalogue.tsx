@@ -6,7 +6,7 @@ import { filterMarketplaceProducts, marketplaceOptions } from "../catalog/market
 import { business } from "../config/business";
 import type { Product } from "../types/product";
 import { formatGhs } from "../utils/format";
-import { getCardPriceDisplay } from "../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../utils/productPricing";
 import { resolveProductImage } from "../utils/productImages";
 import { productWhatsAppUrl } from "../utils/whatsapp";
 
@@ -193,7 +193,7 @@ function MarketplaceProductCard({ product }: { product: Product }) {
         {image ? <img src={image.src} alt={image.alt} loading="lazy" decoding="async" /> : <span>No product photo</span>}
       </Link>
       <div className="marketplace-listing-body">
-        <p className="marketplace-listing-price">{getCardPriceDisplay(product).current}</p>
+        <p className="marketplace-listing-price">{resolveStorefrontCardPrice(product).statusWithPrice}</p>
         <h2><Link to={`/product/${product.slug}`}>{product.name}</Link></h2>
         <div className="marketplace-listing-facts">
           <span>{product.brand}</span>{primaryStorage && <span>{primaryStorage}</span>}<span>{product.condition}</span>{product.newArrival && <span>New Arrival</span>}

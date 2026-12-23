@@ -4,7 +4,7 @@ import { ChevronRight, ShoppingBag, X } from "lucide-react";
 import type { WatchLineupCard } from "../../../cms/types";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 
 interface WatchCompareModalProps {
   open: boolean;
@@ -67,13 +67,25 @@ export function WatchCompareModal({
         <div className="watch-compare-grid">
           {cards.map((card) => {
             const product = card.productSlug ? productsBySlug.get(card.productSlug) : undefined;
-            const priceDisp = product ? getCardPriceDisplay(product) : null;
-            const livePrice =
-              priceDisp && !priceDisp.isEnquiry
-                ? priceDisp.current
-                : card.fallbackPriceText || "Confirm price";
+            const cardPrice = product ? resolveStorefrontCardPrice(product) : null;
+            const safeFallback =
+              card.fallbackPriceText && !/GH₵|GHS/i.test(card.fallbackPriceText)
+                ? card.fallbackPriceText
+                : undefined;
+            const livePrice = cardPrice
+              ? cardPrice.isOutOfStock
+                ? cardPrice.statusWithPrice
+                : cardPrice.isAvailable
+                  ? cardPrice.priceText
+                  : safeFallback || "Contact for Price"
+              : card.fallbackPriceText || "Contact for Price";
             const action = product ? getPublicPurchaseAction(product) : "buy";
-            const ctaText = action === "buy" ? card.buyLabel || "Buy" : "View Pricing";
+            const ctaText =
+              action === "buy" && cardPrice?.isAvailable
+                ? card.buyLabel || "Buy"
+                : cardPrice?.isOutOfStock
+                  ? "Enquire"
+                  : "View Pricing";
 
             return (
               <article key={card.id} className="watch-compare-col">

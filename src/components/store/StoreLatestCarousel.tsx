@@ -14,6 +14,7 @@ import { isBrandNewCardSuppressedByUkUsedTransfer } from "../../catalog/conditio
 import { whatsappUrl } from "../../utils/whatsapp";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage } from "../../utils/productImages";
+import { resolveStorefrontCardPrice } from "../../utils/productPricing";
 import { StoreCarousel } from "./StoreCarousel";
 import {
   buildMixedShelfEntries,
@@ -91,17 +92,25 @@ function StoreLatestVibrantCard({
   const configuredTheme = card.theme || "light";
 
   const action = product ? getPublicPurchaseAction(product) : undefined;
+  const isPreOrderDestination = Boolean(card.actionPath?.startsWith("/pre-order"));
+  const cardPrice = product
+    ? resolveStorefrontCardPrice(product, { isPreOrder: isPreOrderDestination })
+    : null;
   const isProductOutOfStock = Boolean(
-    product && (
-      !isProductOrderable(product) && (
-        product.stockStatus === "Out of Stock" ||
-        product.stockStatus === "Sold" ||
-        product.stockQuantity <= 0
-      )
-    )
+    cardPrice?.isOutOfStock ||
+      (product &&
+        !isProductOrderable(product) &&
+        (product.stockStatus === "Out of Stock" ||
+          product.stockStatus === "Sold" ||
+          product.stockQuantity <= 0))
   );
   const outOfStockBadgeLabel = product?.stockStatus === "Sold" ? "Sold" : "Out of Stock";
-  const isPreOrderDestination = Boolean(card.actionPath?.startsWith("/pre-order"));
+  const priceText = cardPrice
+    ? cardPrice.priceText
+    : isPreOrderDestination
+      ? "Pre-order · Contact for Price"
+      : "";
+  const previousPriceText = cardPrice?.isAvailable ? cardPrice.previousPriceText : undefined;
 
   let actionLabel = card.actionLabel || "Buy";
   let actionPath = card.actionPath;
@@ -272,7 +281,21 @@ function StoreLatestVibrantCard({
         </div>
       )}
 
-      <div className="store-vibrant-card-footer is-actions-only">
+      <div className={`store-vibrant-card-footer ${priceText ? "" : "is-actions-only"}`}>
+        {priceText && (
+          <div className="store-vibrant-card-footer-price">
+            <p
+              className={`store-vibrant-card-price ${cardPrice?.isEnquiry || isProductOutOfStock ? "is-muted" : ""}`}
+              data-testid="store-latest-price"
+            >
+              <span>{priceText}</span>
+              {previousPriceText && (
+                <span className="store-vibrant-card-price-old">{previousPriceText}</span>
+              )}
+            </p>
+          </div>
+        )}
+
         <div className="store-vibrant-card-footer-actions">
           {isExternalAction ? (
             <a
@@ -321,8 +344,8 @@ function StoreLatestVibrantCard({
 
 /**
  * SHELF 1 — THE LATEST
- * Vibrant 400×500 pastel & dark studio cards with stock-aware Buy/View Pricing CTA
- * and bottom-right > circle (pricing is shown on product pages and configurators).
+ * Vibrant 400×500 pastel & dark studio cards with live Supabase GH₵ pricing,
+ * stock-aware Buy/View Pricing/Enquire CTA, and bottom-right > circle.
  */
 export function StoreLatestCarousel({
   products,
@@ -453,7 +476,6 @@ export function StoreMoreToLoveCarousel({
               key={`prod-${entry.product.id}`}
               item={entry.item}
               product={entry.product}
-              hidePrice
             />
           )
         )}

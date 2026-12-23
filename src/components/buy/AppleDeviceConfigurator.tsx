@@ -2137,9 +2137,9 @@ export function AppleDeviceConfigurator({
               <div style={{ fontSize: 26, fontWeight: 800, color: "#1d1d1f", marginTop: 6 }} data-testid="cfg-summary-price">
                 {displayPrice}
               </div>
-              {tradeIn && tradeInBreakdown.tradeInCredit > 0 && (
+              {tradeIn && canAddToBag && (
                 <p style={{ margin: "4px 0 0", fontSize: 13, color: "#9a6f08", fontWeight: 600 }}>
-                  Estimated after Accra Trade-In: ~{tradeInBreakdown.formattedEstimatedDue} (final valuation confirmed at Dome Pillar 2)
+                  Physical Trade-In attached — GH₵ 0 deducted today (complete device details at Checkout; final credit confirmed after physical inspection at Dome Pillar 2).
                 </p>
               )}
             </div>

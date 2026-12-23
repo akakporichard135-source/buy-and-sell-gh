@@ -31,7 +31,7 @@ import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath, productStoryPath } from "../../catalog/productExperience";
 import { isProductImageEligible, resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
-import { getCardPriceDisplay } from "../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../utils/productPricing";
 import { whatsappUrl } from "../../utils/whatsapp";
 import type { Product } from "../../types/product";
 import { hasActiveSlotMedia, type MediaSlotLike } from "../../cms/homepageBuilderUtils";
@@ -99,6 +99,36 @@ function isDarkHexColor(color?: string): boolean {
   const g = parseInt(hex.slice(2, 4), 16);
   const b = parseInt(hex.slice(4, 6), 16);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.42;
+}
+
+function resolveSingleLinkedProduct(
+  productIds: string[] | undefined,
+  destinations: Array<string | undefined>,
+  products: Product[]
+): Product | undefined {
+  if (!products.length) return undefined;
+  const active = products.filter((p) => !p.archived);
+  const candidates: string[] = [];
+  if (productIds && productIds.length === 1 && productIds[0]?.trim()) {
+    candidates.push(productIds[0].trim());
+  }
+  for (const dest of destinations) {
+    if (!dest) continue;
+    const clean = dest.split("?")[0].split("#")[0].replace(/\/+$/, "");
+    const match =
+      clean.match(/^\/shop\/buy-[^/]+\/([^/]+)$/i) ||
+      clean.match(/^\/product\/([^/]+)$/i) ||
+      clean.match(/^\/(?:iphone|mac|ipad|watch|airpods|accessories)\/([^/]+)$/i);
+    if (match?.[1]) candidates.push(match[1]);
+  }
+  for (const key of candidates) {
+    const lower = key.toLowerCase();
+    const found = active.find(
+      (p) => p.id.toLowerCase() === lower || p.slug.toLowerCase() === lower
+    );
+    if (found) return found;
+  }
+  return undefined;
 }
 
 function resolveTone(tone?: Tone, bgColor?: string): Tone {
@@ -351,6 +381,19 @@ function ModularHeroSection({
     products,
     section.heading
   );
+  const linkedProduct = resolveSingleLinkedProduct(
+    section.productIds,
+    [section.secondaryButtonDestination, section.buttonDestination],
+    products
+  );
+  const heroPrice = linkedProduct
+    ? resolveStorefrontCardPrice(linkedProduct, {
+        isPreOrder: Boolean(
+          section.buttonDestination?.startsWith("/pre-order") ||
+            section.secondaryButtonDestination?.startsWith("/pre-order")
+        ),
+      })
+    : null;
 
   const HeadingTag = isPrimaryHero ? "h1" : "h2";
 
@@ -393,6 +436,17 @@ function ModularHeroSection({
         ) : null}
         {section.description ? (
           <p className="apple-modular-hero__description">{section.description}</p>
+        ) : null}
+        {heroPrice ? (
+          <p className="apple-modular-hero__price" data-testid="modular-hero-price">
+            {heroPrice.availabilityBadge && (
+              <span className="apple-modular-oos-pill">{heroPrice.availabilityBadge}</span>
+            )}
+            <span>{heroPrice.priceText}</span>
+            {heroPrice.isAvailable && heroPrice.previousPriceText && (
+              <span className="apple-modular-price-old">{heroPrice.previousPriceText}</span>
+            )}
+          </p>
         ) : null}
         {(primary || secondary) && (
           <div className="apple-modular-hero__ctas">
@@ -671,6 +725,19 @@ function ModularPromoTile({
     products,
     tile.title
   );
+  const linkedProduct = resolveSingleLinkedProduct(
+    tile.productIds,
+    [tile.secondaryDestination, tile.primaryDestination],
+    products
+  );
+  const tilePrice = linkedProduct
+    ? resolveStorefrontCardPrice(linkedProduct, {
+        isPreOrder: Boolean(
+          tile.primaryDestination?.startsWith("/pre-order") ||
+            tile.secondaryDestination?.startsWith("/pre-order")
+        ),
+      })
+    : null;
 
   return (
     <article
@@ -699,6 +766,17 @@ function ModularPromoTile({
         ) : null}
         {tile.description ? (
           <p className="apple-modular-promo-tile__description">{tile.description}</p>
+        ) : null}
+        {tilePrice ? (
+          <p className="apple-modular-hero__price" data-testid="modular-tile-price">
+            {tilePrice.availabilityBadge && (
+              <span className="apple-modular-oos-pill">{tilePrice.availabilityBadge}</span>
+            )}
+            <span>{tilePrice.priceText}</span>
+            {tilePrice.isAvailable && tilePrice.previousPriceText && (
+              <span className="apple-modular-price-old">{tilePrice.previousPriceText}</span>
+            )}
+          </p>
         ) : null}
         {(primary || secondary) && (
           <div className="apple-modular-promo-tile__ctas">
@@ -1078,17 +1156,14 @@ function ModularProductShelfSection({
               mode === "accessories"
                 ? resolveCatalogueProductImage(product) || resolveProductImage(product)
                 : resolveProductImage(product);
-            const hidePrice = mode === "devices";
-            const priceDisplay = hidePrice ? null : getCardPriceDisplay(product);
+            const cardPrice = resolveStorefrontCardPrice(product);
             const family = getProductFamily(product);
             const action = getPublicPurchaseAction(product);
             const detailUrl = productStoryPath(family, product.slug);
             const buyUrl =
               action === "enquire"
                 ? whatsappUrl(
-                    priceDisplay
-                      ? `Hello Buy & Sell GH, I am interested in ${product.name} (${priceDisplay.current}). Please confirm availability.`
-                      : `Hello Buy & Sell GH, I am interested in ${product.name}. Please confirm availability.`
+                    `Hello Buy & Sell GH, I am interested in ${product.name} (${cardPrice.priceText}). Please confirm availability.`
                   )
                 : productBuyPath(family, product.slug);
 
@@ -1096,7 +1171,7 @@ function ModularProductShelfSection({
               <article key={product.id} className="apple-modular-product-card">
                 <div>
                   <div className="apple-modular-product-card__badge">
-                    {product.condition || "Brand New"}
+                    {cardPrice.availabilityBadge || product.condition || "Brand New"}
                   </div>
                   <Link to={detailUrl} className="apple-modular-product-card__title">
                     {product.name}
@@ -1117,14 +1192,22 @@ function ModularProductShelfSection({
                   ) : null}
                 </Link>
 
-                <div
-                  className={`apple-modular-product-card__footer ${
-                    hidePrice ? "apple-modular-product-card__footer--actions-only" : ""
-                  }`}
-                >
-                  {priceDisplay ? (
-                    <span className="apple-modular-product-card__price">{priceDisplay.current}</span>
-                  ) : null}
+                <div className="apple-modular-product-card__footer">
+                  <div className="apple-modular-product-card__price-wrap">
+                    <span
+                      className={`apple-modular-product-card__price ${
+                        cardPrice.isEnquiry || cardPrice.isOutOfStock ? "is-muted" : ""
+                      }`}
+                      data-testid="modular-shelf-price"
+                    >
+                      {cardPrice.priceText}
+                    </span>
+                    {cardPrice.isAvailable && cardPrice.previousPriceText && (
+                      <span className="apple-modular-product-card__price-old">
+                        {cardPrice.previousPriceText}
+                      </span>
+                    )}
+                  </div>
                   {action === "enquire" ? (
                     <a
                       href={buyUrl}

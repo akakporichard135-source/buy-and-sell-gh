@@ -46,6 +46,7 @@ interface BuyJourneyValue {
   toggleTradeIn: (enabled: boolean) => void;
   updateTradeIn: <K extends keyof CheckoutTradeInDraft>(field: K, value: CheckoutTradeInDraft[K]) => void;
   toggleTradeInAccessory: (accessory: TradeInAccessory) => void;
+  syncTradeInDraft: (patch: Partial<CheckoutTradeInDraft>) => void;
   resetTradeIn: () => void;
   quantity: number;
   setQuantity: (quantity: number) => void;
@@ -275,6 +276,12 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
     });
   }, []);
 
+  const syncTradeInDraft = useCallback((patch: Partial<CheckoutTradeInDraft>) => {
+    setTradeIn((current) => ({ ...current, ...patch }));
+    setTradeInErrors({});
+    setOrderError("");
+  }, []);
+
   const resetTradeIn = useCallback(() => {
     setTradeIn(createDefaultTradeInDraft());
     setTradeInErrors({});
@@ -319,6 +326,9 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
       added = addItem(product, storage, color, quantity, variant, imageSrc, options);
     }
     if (added) {
+      if (options?.tradeIn === "Yes") {
+        setTradeIn((current) => ({ ...current, enabled: true }));
+      }
       dismissToast();
       setEditingKey(null);
       setQuantity(1);
@@ -426,6 +436,7 @@ export function BuyJourneyProvider({ children }: { children: React.ReactNode }) 
         toggleTradeIn,
         updateTradeIn,
         toggleTradeInAccessory,
+        syncTradeInDraft,
         resetTradeIn,
         quantity,
         setQuantity,

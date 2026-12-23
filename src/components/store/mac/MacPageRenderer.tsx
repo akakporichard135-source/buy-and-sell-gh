@@ -31,7 +31,7 @@ import type { Product } from "../../../types/product";
 import { localCatalogueImageBySlug } from "../../../utils/catalogueProductImages";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../../utils/productImages";
 import { compareMacbooksNewest } from "../../../utils/productPresentation";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { whatsappUrl } from "../../../utils/whatsapp";
 import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
 import { MacFinderModal } from "./MacFinderModal";
@@ -314,16 +314,29 @@ export function MacPageRenderer({
 
   const renderLineupCard = (card: MacLineupCard) => {
     const liveProduct = card.productSlug ? productBySlug.get(card.productSlug.toLowerCase()) : undefined;
-    const livePrice = liveProduct ? getCardPriceDisplay(liveProduct).current : card.fallbackPriceText || "Price on Enquiry";
+    const liveCardPrice = liveProduct ? resolveStorefrontCardPrice(liveProduct) : null;
+    const safeFallback =
+      card.fallbackPriceText && !/GH₵|GHS/i.test(card.fallbackPriceText)
+        ? card.fallbackPriceText
+        : undefined;
+    const livePrice = liveCardPrice
+      ? liveCardPrice.isOutOfStock
+        ? liveCardPrice.statusWithPrice
+        : liveCardPrice.isAvailable
+          ? liveCardPrice.priceText
+          : safeFallback || "Contact for Price"
+      : card.fallbackPriceText || "Contact for Price";
     const action = liveProduct ? getPublicPurchaseAction(liveProduct) : "buy";
     const buyText =
-      liveProduct && action === "enquire"
+      liveCardPrice?.isOutOfStock
         ? "Enquire"
-        : liveProduct && action === "view-pricing"
-        ? "View Pricing"
-        : card.buyLabel || "Buy";
+        : liveProduct && action === "enquire"
+          ? "Enquire"
+          : liveProduct && action === "view-pricing"
+            ? "View Pricing"
+            : card.buyLabel || "Buy";
     const buyDest =
-      liveProduct && action === "enquire"
+      liveProduct && (action === "enquire" || liveCardPrice?.isOutOfStock)
         ? whatsappUrl(`Hello Buy & Sell GH, I would like to enquire about ${liveProduct.name}.`)
         : liveProduct && liveProduct.category === "Accessories"
         ? `/shop/buy-accessory/${liveProduct.slug}`
@@ -553,7 +566,7 @@ export function MacPageRenderer({
               </div>
               <div className="mac-catalog-grid">
                 {linkedProducts.map((prod) => {
-                  const price = getCardPriceDisplay(prod);
+                  const cardPrice = resolveStorefrontCardPrice(prod);
                   const action = getPublicPurchaseAction(prod);
                   const buyPath =
                     prod.category === "Accessories"
@@ -571,10 +584,10 @@ export function MacPageRenderer({
                       </div>
                       <h3 className="mac-catalog-title">{prod.name}</h3>
                       <div className="mac-catalog-footer">
-                        <span className="mac-catalog-price">{price.current}</span>
+                        <span className="mac-catalog-price">{cardPrice.statusWithPrice}</span>
                         <Link to={buyPath} className="mac-catalog-cta">
                           <ShoppingBag size={13} strokeWidth={2.2} aria-hidden="true" />
-                          <span>{action === "buy" ? "Buy" : "View Pricing"}</span>
+                          <span>{action === "buy" && cardPrice.isAvailable ? "Buy" : cardPrice.isOutOfStock ? "Enquire" : "View Pricing"}</span>
                         </Link>
                       </div>
                     </article>

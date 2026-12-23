@@ -8,7 +8,7 @@ import type { ProductFamilyKey } from "../../../catalog/productExperience";
 import type { Product } from "../../../types/product";
 import { formatGhs } from "../../../utils/format";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../../utils/productImages";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { ProductImagePlaceholder } from "./ProductImagePlaceholder";
 
 interface StoreCategoryCatalogGridProps {
@@ -128,9 +128,14 @@ export function StoreCategoryCatalogGrid({
 }
 
 function StoreCatalogProductCard({ product, family }: { product: Product; family: ProductFamilyKey }) {
-  const priceDisplay = getCardPriceDisplay(product);
+  const cardPrice = resolveStorefrontCardPrice(product);
   const action = getPublicPurchaseAction(product);
-  const primaryCta = action === "buy" ? "Buy" : action === "enquire" ? "Enquire on WhatsApp" : "View Pricing";
+  const primaryCta =
+    action === "buy" && cardPrice.isAvailable
+      ? "Buy"
+      : action === "enquire" || cardPrice.isOutOfStock
+        ? "Enquire on WhatsApp"
+        : "View Pricing";
 
   const buyPath = getProductBuyPath(family, product.slug);
   const resolvedImg = resolveCatalogueProductImage(product) || resolveProductImage(product);
@@ -143,7 +148,10 @@ function StoreCatalogProductCard({ product, family }: { product: Product; family
             {product.condition}
           </span>
         )}
-        {product.stockStatus === "Low Stock" && (
+        {cardPrice.availabilityBadge && (
+          <span className="store-cat-badge badge-low-stock">{cardPrice.availabilityBadge}</span>
+        )}
+        {!cardPrice.isOutOfStock && product.stockStatus === "Low Stock" && (
           <span className="store-cat-badge badge-low-stock">Low Stock</span>
         )}
       </div>
@@ -178,9 +186,9 @@ function StoreCatalogProductCard({ product, family }: { product: Product; family
         )}
 
         <div className="store-cat-grid-card-bottom">
-          <span className="store-cat-grid-card-price">{priceDisplay.current}</span>
+          <span className="store-cat-grid-card-price">{cardPrice.priceText}</span>
 
-          {action === "enquire"
+          {action === "enquire" || cardPrice.isOutOfStock
             ? <a href={whatsappUrl(`Hello Buy & Sell GH, I would like to enquire about ${product.name}. Please confirm availability and pricing.`)} target="_blank" rel="noopener noreferrer" className="store-cat-grid-card-btn" aria-label={`${primaryCta} ${product.name}`}>{primaryCta}</a>
             : <Link to={buyPath} className="store-cat-grid-card-btn" aria-label={`${primaryCta} ${product.name}`}>{primaryCta}</Link>}
         </div>

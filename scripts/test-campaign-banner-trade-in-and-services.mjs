@@ -226,6 +226,9 @@ export async function testCampaignBannerTradeInAndServices() {
       storeRibbonSrc,
       appSrc,
       sellTradeSrc,
+      checkoutTradeInSrc,
+      masterTradeInSrc,
+      buyJourneySrc,
       buyPrimSrc,
       configuratorSrc,
       pdpSrc,
@@ -244,6 +247,9 @@ export async function testCampaignBannerTradeInAndServices() {
       readFile(path.join(projectRoot, "src/components/store/StorePromoRibbon.tsx"), "utf8"),
       readFile(path.join(projectRoot, "src/App.tsx"), "utf8"),
       readFile(path.join(projectRoot, "src/pages/SellTradePage.tsx"), "utf8"),
+      readFile(path.join(projectRoot, "src/components/checkout/CheckoutTradeInSection.tsx"), "utf8"),
+      readFile(path.join(projectRoot, "src/components/tradein/MasterTradeInFormFields.tsx"), "utf8"),
+      readFile(path.join(projectRoot, "src/context/BuyJourneyContext.tsx"), "utf8"),
       readFile(path.join(projectRoot, "src/components/buy/BuyPrimitives.tsx"), "utf8"),
       readFile(path.join(projectRoot, "src/components/buy/AppleDeviceConfigurator.tsx"), "utf8"),
       readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8"),
@@ -275,26 +281,43 @@ export async function testCampaignBannerTradeInAndServices() {
     assert.match(configuratorSrc, /cfg-standalone-trade-in-link/, "AppleDeviceConfigurator links to unified Trade-In form preserving product context");
     assert.match(pdpSrc, /pdp-trade-in-link/, "ProductDetailsPage links to unified Trade-In form preserving product context");
 
-    // Verify exact logical field ordering in SellTradePage
-    const orderedNames = [
-      'name="name"',
-      'name="phone"',
-      'name="email"',
-      'name="deviceType"',
-      'name="brand"',
-      'name="model"',
-      'name="storage"',
-      'name="condition"',
-      'name="issues"',
-      'name="action"',
-      'name="details"',
+    // Verify Master Trade-In Experience is shared identically across Checkout and /sell-your-device
+    assert.match(checkoutTradeInSrc, /MasterTradeInFormFields/, "CheckoutTradeInSection renders shared MasterTradeInFormFields");
+    assert.match(sellTradeSrc, /MasterTradeInFormFields/, "SellTradePage renders the exact same shared MasterTradeInFormFields");
+    assert.match(sellTradeSrc, /trade-in-order-review/, "SellTradePage renders sticky Order Review / Trade-In Review sidebar");
+    assert.match(sellTradeSrc, /sidebar-trade-in-summary/, "SellTradePage renders gold Physical Trade-In Attached summary");
+    assert.match(sellTradeSrc, /GH₵ 0 deducted today/, "SellTradePage clearly states GH₵ 0 deducted today until physical inspection");
+    assert.match(sellTradeSrc, /validateCheckoutTradeInDraft/, "SellTradePage enforces full physical inspection & declaration validation");
+    assert.match(buyJourneySrc, /options\?\.tradeIn === "Yes"/, "BuyJourneyContext auto-enables Checkout Trade-In when selected in configurator");
+
+    // Verify MasterTradeInFormFields includes all 6 required sections (A–F) in exact order
+    const masterSections = [
+      "A. Device Information",
+      "B. Declared Device Condition",
+      "Basic Function Check",
+      "Known Faults or Issues",
+      "C. Included Accessories",
+      "D. Physical Inspection Arrangement",
+      "E. Device Photographs",
       "<ServicePhotoField",
+      "F. Customer Trade-In Declaration",
+      'data-testid="ti-declaration-checkbox"',
     ];
     let lastPos = -1;
-    for (const token of orderedNames) {
-      const idx = sellTradeSrc.indexOf(token);
-      assert.ok(idx > lastPos, `SellTradePage field ${token} must appear in logical sequence (found at ${idx}, prev ${lastPos})`);
+    for (const token of masterSections) {
+      const idx = masterTradeInSrc.indexOf(token);
+      assert.ok(idx > lastPos, `MasterTradeInFormFields section "${token}" must appear in sequence (found at ${idx}, prev ${lastPos})`);
       lastPos = idx;
+    }
+
+    // Verify all rawDetails keys submitted by SellTradePage satisfy Production submit_service_request RPC constraints (<= 32 keys, alphanumeric camelCase, no forbidden keys)
+    const rawDetailsBlock = sellTradeSrc.match(/const rawDetails: Record<string, string> = \{([\s\S]*?)\};/);
+    assert.ok(rawDetailsBlock, "SellTradePage constructs explicit rawDetails map for submitServiceRequest");
+    const sellTradeKeys = [...rawDetailsBlock[1].matchAll(/^\s*([A-Za-z0-9_]+)\s*:/gm)].map((m) => m[1]);
+    assert.ok(sellTradeKeys.length >= 18 && sellTradeKeys.length <= 32, `SellTradePage sends ${sellTradeKeys.length} keys (within Production RPC 32-key limit)`);
+    for (const key of sellTradeKeys) {
+      assert.match(key, /^[A-Za-z][A-Za-z0-9]{0,39}$/, `SellTradePage RPC key "${key}" matches Production regex`);
+      assert.doesNotMatch(key, /(pin|password|cvv|cardnumber)/i, `SellTradePage RPC key "${key}" is never forbidden`);
     }
 
     // Verify SuccessForm validation, anti-duplicate submission, and zero setTimeout
@@ -309,11 +332,10 @@ export async function testCampaignBannerTradeInAndServices() {
     assert.match(serviceBookingSrc, /URL\.revokeObjectURL/, "ServicePhotoField revokes preview URLs cleanly");
     assert.match(serviceBookingSrc, /name="selectedPhotos"/, "ServicePhotoField summarizes selected photos cleanly for Admin");
 
-    // Verify ALL form field `name="..."` across ALL 7 service pages satisfy Production submit_service_request RPC key constraints
+    // Verify ALL form field `name="..."` across ALL other 6 service pages satisfy Production submit_service_request RPC key constraints
     const rpcKeyRegex = /^[A-Za-z][A-Za-z0-9]{0,39}$/;
     const forbiddenKeyRegex = /(pin|password|cvv|cardnumber)/i;
     const allServicePages = [
-      ["SellTradePage", sellTradeSrc],
       ["RepairsPage", repairsSrc],
       ["InstallmentPage", installmentSrc],
       ["DeviceRequestPage", preOrderSrc],
@@ -339,7 +361,92 @@ export async function testCampaignBannerTradeInAndServices() {
       }
     }
 
-    console.log("Campaign banner, unified Trade-In & customer service forms tests passed!");
+    // =========================================================================
+    // 4. SITE-WIDE AVAILABILITY-AWARE PRODUCT CARD PRICING TESTS
+    // =========================================================================
+    const pricingMod = await bundle(
+      path.join(projectRoot, "src/utils/productPricing.ts"),
+      path.join(outdir, "productPricing.mjs")
+    );
+
+    const iphone18ProMaxMixedStock = {
+      id: "iphone-18-pro-max",
+      slug: "iphone-18-pro-max",
+      name: "iPhone 18 Pro Max",
+      category: "iPhones",
+      brand: "Apple",
+      model: "iPhone 18 Pro Max",
+      condition: "Brand New",
+      price: 19400,
+      priceOnRequest: false,
+      stockStatus: "In Stock",
+      stockQuantity: 4,
+      available: true,
+      storage: ["256GB", "512GB"],
+      colors: ["Deep Burgundy"],
+      images: [{ src: "/products/test.png", alt: "test" }],
+      specs: [],
+      box: [],
+      variants: [
+        { id: "v-oos", storage: "256GB", color: "Deep Burgundy", price: 15000, stockQuantity: 0, available: true },
+        { id: "v-esim", storage: "512GB", color: "Deep Burgundy", price: 19400, stockQuantity: 2, available: true },
+        { id: "v-sim", storage: "512GB", color: "Deep Burgundy", price: 22000, stockQuantity: 2, available: true },
+      ],
+    };
+    const mixPrice = pricingMod.resolveStorefrontCardPrice(iphone18ProMaxMixedStock);
+    assert.equal(mixPrice.isAvailable, true, "In-stock iPhone 18 Pro Max is available");
+    assert.equal(mixPrice.priceText, "From GH₵ 19,400", "Out-of-stock cheaper variant never pollutes starting price");
+
+    const oosIphone = {
+      ...iphone18ProMaxMixedStock,
+      id: "iphone-18-pro",
+      slug: "iphone-18-pro",
+      name: "iPhone 18 Pro",
+      stockStatus: "Out of Stock",
+      stockQuantity: 0,
+      variants: [
+        { id: "v-1", storage: "256GB", color: "Silver", price: 18500, stockQuantity: 0, available: false },
+      ],
+    };
+    const oosPrice = pricingMod.resolveStorefrontCardPrice(oosIphone);
+    assert.equal(oosPrice.isOutOfStock, true);
+    assert.equal(oosPrice.isAvailable, false);
+    assert.equal(oosPrice.priceText, "Contact for Price");
+    assert.equal(oosPrice.statusWithPrice, "Out of Stock · Contact for Price");
+    assert.equal(oosPrice.availabilityBadge, "Out of Stock");
+
+    const preOrderOosPrice = pricingMod.resolveStorefrontCardPrice(oosIphone, { isPreOrder: true });
+    assert.equal(preOrderOosPrice.priceText, "Pre-order · Contact for Price");
+    assert.equal(preOrderOosPrice.availabilityBadge, "Pre-order");
+
+    const soldProduct = {
+      ...iphone18ProMaxMixedStock,
+      id: "iphone-11-pro-max",
+      slug: "iphone-11-pro-max",
+      stockStatus: "Sold",
+      stockQuantity: 0,
+      variants: [],
+    };
+    const soldPrice = pricingMod.resolveStorefrontCardPrice(soldProduct);
+    assert.equal(soldPrice.isOutOfStock, true);
+    assert.equal(soldPrice.availabilityBadge, "Sold");
+    assert.equal(soldPrice.statusWithPrice, "Sold · Contact for Price");
+
+    const enquiryProduct = {
+      ...iphone18ProMaxMixedStock,
+      id: "mac-mini",
+      slug: "mac-mini",
+      price: 0,
+      priceOnRequest: true,
+      stockQuantity: 3,
+      variants: [],
+    };
+    const enquiryPrice = pricingMod.resolveStorefrontCardPrice(enquiryProduct);
+    assert.equal(enquiryPrice.isEnquiry, true);
+    assert.equal(enquiryPrice.isAvailable, false);
+    assert.equal(enquiryPrice.priceText, "Contact for Price");
+
+    console.log("Campaign banner, unified Master Trade-In, storefront pricing & customer service forms tests passed!");
   } finally {
     await rm(outdir, { recursive: true, force: true });
   }

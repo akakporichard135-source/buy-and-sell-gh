@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { IpadLineupCard } from "../../../cms/types";
 import type { Product } from "../../../types/product";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { whatsappUrl } from "../../../utils/whatsapp";
 
 interface IpadCompareModalProps {
@@ -61,18 +61,29 @@ export function IpadCompareModal({
             const liveProduct = card.productSlug
               ? productBySlug.get(card.productSlug.toLowerCase())
               : undefined;
-            const livePrice = liveProduct
-              ? getCardPriceDisplay(liveProduct).current
-              : card.fallbackPriceText || "Price on Enquiry";
+            const cardPrice = liveProduct ? resolveStorefrontCardPrice(liveProduct) : null;
+            const safeFallback =
+              card.fallbackPriceText && !/GH₵|GHS/i.test(card.fallbackPriceText)
+                ? card.fallbackPriceText
+                : undefined;
+            const livePrice = cardPrice
+              ? cardPrice.isOutOfStock
+                ? cardPrice.statusWithPrice
+                : cardPrice.isAvailable
+                  ? cardPrice.priceText
+                  : safeFallback || "Contact for Price"
+              : card.fallbackPriceText || "Contact for Price";
             const action = liveProduct ? getPublicPurchaseAction(liveProduct) : "buy";
             const buyText =
-              liveProduct && action === "enquire"
+              cardPrice?.isOutOfStock
                 ? "Enquire"
-                : liveProduct && action === "view-pricing"
-                ? "View Pricing"
-                : card.buyLabel || "Buy";
+                : liveProduct && action === "enquire"
+                  ? "Enquire"
+                  : liveProduct && action === "view-pricing"
+                    ? "View Pricing"
+                    : card.buyLabel || "Buy";
             const buyDest =
-              liveProduct && action === "enquire"
+              liveProduct && (action === "enquire" || cardPrice?.isOutOfStock)
                 ? whatsappUrl(`Hello Buy & Sell GH, I would like to enquire about ${liveProduct.name}.`)
                 : liveProduct
                 ? `/shop/buy-ipad/${liveProduct.slug}`

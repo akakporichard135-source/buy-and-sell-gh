@@ -25,7 +25,7 @@ import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction"
 import type { Product } from "../../../types/product";
 import { localCatalogueImageBySlug } from "../../../utils/catalogueProductImages";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../../utils/productImages";
-import { getCardPriceDisplay } from "../../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { whatsappUrl } from "../../../utils/whatsapp";
 import { IpadCompareModal } from "./IpadCompareModal";
 import { attachDragAndResizeScroll } from "../../../hooks/useHorizontalCarousel";
@@ -274,16 +274,29 @@ export function IpadPageRenderer({
 
   const renderLineupCard = (card: IpadLineupCard) => {
     const liveProduct = card.productSlug ? productBySlug.get(card.productSlug.toLowerCase()) : undefined;
-    const livePrice = liveProduct ? getCardPriceDisplay(liveProduct).current : card.fallbackPriceText || "Price on Enquiry";
+    const liveCardPrice = liveProduct ? resolveStorefrontCardPrice(liveProduct) : null;
+    const safeFallback =
+      card.fallbackPriceText && !/GH₵|GHS/i.test(card.fallbackPriceText)
+        ? card.fallbackPriceText
+        : undefined;
+    const livePrice = liveCardPrice
+      ? liveCardPrice.isOutOfStock
+        ? liveCardPrice.statusWithPrice
+        : liveCardPrice.isAvailable
+          ? liveCardPrice.priceText
+          : safeFallback || "Contact for Price"
+      : card.fallbackPriceText || "Contact for Price";
     const action = liveProduct ? getPublicPurchaseAction(liveProduct) : "buy";
     const buyText =
-      liveProduct && action === "enquire"
+      liveCardPrice?.isOutOfStock
         ? "Enquire"
-        : liveProduct && action === "view-pricing"
-        ? "View Pricing"
-        : card.buyLabel || "Buy";
+        : liveProduct && action === "enquire"
+          ? "Enquire"
+          : liveProduct && action === "view-pricing"
+            ? "View Pricing"
+            : card.buyLabel || "Buy";
     const buyDest =
-      liveProduct && action === "enquire"
+      liveProduct && (action === "enquire" || liveCardPrice?.isOutOfStock)
         ? whatsappUrl(`Hello Buy & Sell GH, I would like to enquire about ${liveProduct.name}.`)
         : liveProduct
         ? `/shop/buy-ipad/${liveProduct.slug}`
@@ -371,7 +384,9 @@ export function IpadPageRenderer({
 
   const renderEssentialCard = (card: IpadEssentialCard) => {
     const liveProduct = card.productSlug ? productBySlug.get(card.productSlug.toLowerCase()) : undefined;
-    const livePrice = liveProduct ? getCardPriceDisplay(liveProduct).current : card.fallbackPriceText;
+    const livePrice = liveProduct
+      ? resolveStorefrontCardPrice(liveProduct).statusWithPrice
+      : card.fallbackPriceText;
     const buyDest = liveProduct ? `/shop/buy-accessory/${liveProduct.slug}` : card.buyTo;
 
     const copyBlock = (
@@ -484,7 +499,7 @@ export function IpadPageRenderer({
               </div>
               <div className="ipad-custom-grid">
                 {linkedProducts.map((prod) => {
-                  const price = getCardPriceDisplay(prod);
+                  const cardPrice = resolveStorefrontCardPrice(prod);
                   const action = getPublicPurchaseAction(prod);
                   const buyPath =
                     prod.category === "Accessories"
@@ -502,10 +517,10 @@ export function IpadPageRenderer({
                       </div>
                       <h3 className="ipad-custom-prod-title">{prod.name}</h3>
                       <div className="ipad-custom-prod-footer">
-                        <span className="ipad-custom-prod-price">{price.current}</span>
+                        <span className="ipad-custom-prod-price">{cardPrice.statusWithPrice}</span>
                         <Link to={buyPath} className="ipad-catalog-cta">
                           <ShoppingBag size={13} strokeWidth={2.2} aria-hidden="true" />
-                          <span>{action === "buy" ? "Buy" : "View Pricing"}</span>
+                          <span>{action === "buy" && cardPrice.isAvailable ? "Buy" : cardPrice.isOutOfStock ? "Enquire" : "View Pricing"}</span>
                         </Link>
                       </div>
                     </article>

@@ -5,7 +5,7 @@ import { accessoryProducts } from "../../../data/accessoryProducts";
 import { StoreCarousel } from "../StoreCarousel";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../../utils/productImages";
 import { ProductImagePlaceholder } from "./ProductImagePlaceholder";
-import { formatGhs } from "../../../utils/format";
+import { resolveStorefrontCardPrice } from "../../../utils/productPricing";
 import { useCms } from "../../../cms/CmsContext";
 import {
   resolveEffectiveImageUrl,
@@ -244,11 +244,11 @@ function AccessoryMiniCard({ product, override, catalogProduct }: AccessoryMiniC
   const displaySrc = resolveEffectiveImageUrl(rawSrc, effectivePres);
   const displayAlt = override?.alt || catalogImg?.alt || fallbackImg?.alt || product.name;
 
-  const priceDisplay = override?.price || (
-    product.priceOnRequest || product.price <= 0
-      ? "Contact for price"
-      : formatGhs(product.price)
-  );
+  const liveProduct = catalogProduct || product;
+  const liveCardPrice = resolveStorefrontCardPrice(liveProduct);
+  const priceDisplay =
+    override?.price ||
+    (liveCardPrice.isOutOfStock ? liveCardPrice.statusWithPrice : liveCardPrice.priceText);
 
   return (
     <article className="store-cat-acc-card">

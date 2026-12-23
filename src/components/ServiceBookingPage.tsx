@@ -81,9 +81,13 @@ function formatBytes(bytes: number): string {
 export function ServicePhotoField({
   label = "Device photos",
   instructions = "Add up to 6 clear photos (front, back, sides, screen, and battery health). Accepted formats: JPEG, PNG, WebP, or AVIF (max 5 MB each).",
+  onSummaryChange,
+  resetSignal,
 }: {
   label?: string;
   instructions?: string;
+  onSummaryChange?: (summary: string, count: number) => void;
+  resetSignal?: number;
 }) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -201,6 +205,18 @@ export function ServicePhotoField({
       400
     );
   }, [photos]);
+
+  useEffect(() => {
+    onSummaryChange?.(photoSummaryValue, photos.length);
+  }, [onSummaryChange, photoSummaryValue, photos.length]);
+
+  useEffect(() => {
+    if (resetSignal === undefined || resetSignal === 0) return;
+    previewsRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    setPhotos([]);
+    setPhotoError("");
+    if (inputRef.current) inputRef.current.value = "";
+  }, [resetSignal]);
 
   return (
     <div ref={containerRef} className="service-booking-photo-field" data-testid="service-photo-field">

@@ -1272,10 +1272,69 @@
   font-weight: 600;
 }
 
+.apple-modular-product-card__price-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .apple-modular-product-card__price {
   font-size: 15px;
   font-weight: 600;
   color: #1d1d1f;
+}
+
+.apple-modular-product-card__price.is-muted {
+  font-size: 13.5px;
+  color: #6e6e73;
+  font-weight: 500;
+}
+
+.apple-modular-product-card__price-old {
+  font-size: 12.5px;
+  color: #86868b;
+  text-decoration: line-through;
+}
+
+.apple-modular-hero__price {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.apple-modular-price-old {
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.apple-modular-oos-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: rgba(180, 83, 9, 0.14);
+  color: #92400e;
+  border: 1px solid rgba(180, 83, 9, 0.28);
+}
+
+.apple-modular-hero--dark .apple-modular-oos-pill,
+.apple-modular-promo-tile--dark .apple-modular-oos-pill {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.34);
 }
 
 .apple-modular-product-card__buy {

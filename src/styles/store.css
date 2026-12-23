@@ -3201,8 +3201,15 @@
   font-weight: 600;
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
-  opacity: 0.9;
+  flex-wrap: wrap;
+  gap: 6px;
+  opacity: 0.94;
+}
+
+.store-vibrant-card-price.is-muted {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.78;
 }
 
 .store-vibrant-card-price-old {

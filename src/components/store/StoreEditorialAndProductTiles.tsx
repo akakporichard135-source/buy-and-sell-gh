@@ -29,7 +29,7 @@ import { isProductOrderable } from "../../catalog/productCatalog";
 import { isBrandNewCardSuppressedByUkUsedTransfer } from "../../catalog/conditionIsolation";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
-import { getCardPriceDisplay } from "../../utils/productPricing";
+import { resolveStorefrontCardPrice } from "../../utils/productPricing";
 import { whatsappUrl } from "../../utils/whatsapp";
 
 export function getSwatchHex(name: string): string {
@@ -242,7 +242,7 @@ export function StoreWhiteProductTile({
   const family: ProductFamilyKey = item.family || getProductFamily(product);
   const buyPath = productBuyPath(family, product.slug);
   const detailsPath = productStoryPath(family, product.slug);
-  const priceDisplay = getCardPriceDisplay(product);
+  const cardPrice = resolveStorefrontCardPrice(product);
   const action = getPublicPurchaseAction(product);
 
   let imageSrc = "";
@@ -289,10 +289,11 @@ export function StoreWhiteProductTile({
     isMobile
   );
   const isProductOutOfStock =
-    !isProductOrderable(product) &&
-    (product.stockStatus === "Out of Stock" ||
-      product.stockStatus === "Sold" ||
-      product.stockQuantity <= 0);
+    cardPrice.isOutOfStock ||
+    (!isProductOrderable(product) &&
+      (product.stockStatus === "Out of Stock" ||
+        product.stockStatus === "Sold" ||
+        product.stockQuantity <= 0));
   const outOfStockLabel = product.stockStatus === "Sold" ? "Sold" : "Out of Stock";
   const violator = isProductOutOfStock
     ? outOfStockLabel
@@ -391,11 +392,14 @@ export function StoreWhiteProductTile({
           )
         ) : (
           <div className="store-recomm-price-stack">
-            <span className={`store-recomm-price ${priceDisplay.isEnquiry || isProductOutOfStock ? "is-muted" : ""}`}>
-              {isProductOutOfStock ? "Contact for Price" : priceDisplay.current}
+            <span
+              className={`store-recomm-price ${cardPrice.isEnquiry || isProductOutOfStock ? "is-muted" : ""}`}
+              data-testid="store-tile-price"
+            >
+              {cardPrice.priceText}
             </span>
-            {!isProductOutOfStock && priceDisplay.previous && (
-              <span className="store-recomm-price-old">{priceDisplay.previous}</span>
+            {cardPrice.isAvailable && cardPrice.previousPriceText && (
+              <span className="store-recomm-price-old">{cardPrice.previousPriceText}</span>
             )}
           </div>
         )}
