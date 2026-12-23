@@ -327,6 +327,9 @@ export async function testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outd
     othersPageSrc,
     storeLatestSrc,
     storeTilesSrc,
+    cartContextSrc,
+    genericBuySrc,
+    pdpSrc,
   ] = await Promise.all([
     readFile(path.join(projectRoot, "src/cms/supabaseCmsRepository.ts"), "utf8"),
     readFile(path.join(projectRoot, "src/pages/admin/AdminMediaLibrary.tsx"), "utf8"),
@@ -336,6 +339,9 @@ export async function testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outd
     readFile(path.join(projectRoot, "src/pages/OthersPage.tsx"), "utf8"),
     readFile(path.join(projectRoot, "src/components/store/StoreLatestCarousel.tsx"), "utf8"),
     readFile(path.join(projectRoot, "src/components/store/StoreEditorialAndProductTiles.tsx"), "utf8"),
+    readFile(path.join(projectRoot, "src/context/CartContext.tsx"), "utf8"),
+    readFile(path.join(projectRoot, "src/components/buy/GenericBuyExperience.tsx"), "utf8"),
+    readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8"),
   ]);
 
   assert.doesNotMatch(
@@ -356,6 +362,21 @@ export async function testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outd
   assert.match(othersPageSrc, /isProductUkUsedOnly/, "OthersPage excludes UK Used devices automatically");
   assert.match(storeLatestSrc, /isBrandNewCardSuppressedByUkUsedTransfer/, "StoreLatestCarousel suppresses Brand New cards moved to UK Used");
   assert.match(storeTilesSrc, /isBrandNewCardSuppressedByUkUsedTransfer/, "StoreEditorialAndProductTiles suppresses Brand New tiles moved to UK Used");
+  assert.match(
+    cartContextSrc,
+    /const laneProduct = conditionLane\s*\?\s*buildConditionLaneProduct\(liveProduct, conditionLane\)\s*:\s*null;[\s\S]*?getPublicPurchaseAction\(purchaseCheckTarget\) !== "buy"/,
+    "CartContext evaluates purchase action against the active condition-lane product so UK Used variant-backed MacBooks/AirPods add to bag"
+  );
+  assert.match(
+    genericBuySrc,
+    /effectiveProduct\.conditionLane \? \{ conditionLane: effectiveProduct\.conditionLane \}/,
+    "GenericBuyExperience forwards conditionLane when adding UK Used items to bag"
+  );
+  assert.match(
+    pdpSrc,
+    /product\.conditionLane \? \{ conditionLane: product\.conditionLane \}/,
+    "ProductDetailsPage forwards conditionLane when adding UK Used items to bag"
+  );
 
   console.log("UK Used inventory sync, classification transfer & synchronized media deletion tests passed!");
 }

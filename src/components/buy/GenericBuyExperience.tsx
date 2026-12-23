@@ -215,7 +215,11 @@ export function GenericBuyExperience({
     (!hasMultipleColorOptions ? fallbackAsset : undefined);
   const selectedFinishImage = colorMainImage?.src || activeImage;
 
-  const configured = resolveConfiguredPrice(effectiveProduct, { storage, color });
+  const configured = resolveConfiguredPrice(effectiveProduct, {
+    storage,
+    color,
+    conditionLane: effectiveProduct?.conditionLane,
+  });
   const productCanBuy = effectiveProduct
     ? isProductOrderable(effectiveProduct) && getPublicPurchaseAction(effectiveProduct) === "buy"
     : false;
@@ -263,6 +267,10 @@ export function GenericBuyExperience({
           storage: storage || "Standard",
           color: color || "Standard",
           tradeIn: tradeIn ? "Yes" : "No",
+          ...(effectiveProduct.conditionLane ? { conditionLane: effectiveProduct.conditionLane } : {}),
+          ...(configured.variant?.condition || effectiveProduct.condition
+            ? { condition: configured.variant?.condition || effectiveProduct.condition }
+            : {}),
         }
       );
       if (added) {
@@ -285,7 +293,7 @@ export function GenericBuyExperience({
 
   const productJsonLd = useMemo(() => {
     if (!effectiveProduct) return undefined;
-    const published = getPublishedBuyGallerySync(effectiveProduct.slug || slug);
+    const published = getPublishedBuyGallerySync(effectiveProduct.slug || slug, undefined, effectiveProduct.conditionLane);
     return buildProductVariantsJsonLd(effectiveProduct, {
       canonicalPath: `/shop/buy-${family}/${effectiveProduct.slug || slug}`,
       resolveImageForColor: (col) =>

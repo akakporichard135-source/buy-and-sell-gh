@@ -414,6 +414,10 @@ export function ProductDetailsPage() {
     const itemOptions: Record<string, string> = {
       storage: selectedStorage,
       color: selectedColor,
+      ...(product.conditionLane ? { conditionLane: product.conditionLane } : {}),
+      ...(configured.variant?.condition || product.condition
+        ? { condition: configured.variant?.condition || product.condition }
+        : {}),
     };
     if (configured.variant?.simConfiguration) {
       itemOptions.simConfiguration = configured.variant.simConfiguration;

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
+import { buildConditionLaneProduct } from "../catalog/variantConditionLane";
 import type { CartItem, Product, ProductVariant } from "../types/product";
 import type { CartPromotionResult, PromotionCampaign } from "../types/promotion";
 import { addCartItem, cartItemKey, cartSubtotal, cartTotalItems, normalizeCartItems, removeCartItem, replaceCartItem, updateCartQuantity, isSoldOut, getItemEffectivePrice } from "./cartOperations";
@@ -149,11 +150,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         resolvedStorage: fallbackResolution.resolvedStorage,
       };
     }
-    if (liveProduct.archived || liveProduct.available === false || (!conditionLane && isSoldOut(liveProduct))) {
+    const laneProduct = conditionLane
+      ? buildConditionLaneProduct(liveProduct, conditionLane)
+      : null;
+    const purchaseCheckTarget = laneProduct ?? liveProduct;
+    if (
+      liveProduct.archived ||
+      liveProduct.available === false ||
+      liveProduct.stockStatus === "Sold" ||
+      (!laneProduct && isSoldOut(liveProduct))
+    ) {
       setToast(`${liveProduct.name} is currently out of stock.`);
       return null;
     }
-    if (getPublicPurchaseAction(liveProduct) !== "buy") {
+    if (getPublicPurchaseAction(purchaseCheckTarget) !== "buy") {
       setToast(`${liveProduct.name} is not configured for direct purchase yet.`);
       return null;
     }
