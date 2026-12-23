@@ -25,6 +25,7 @@ import {
   type ProductFamilyKey,
 } from "../../catalog/productExperience";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
+import { isProductOrderable } from "../../catalog/productCatalog";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
 import { getCardPriceDisplay } from "../../utils/productPricing";
@@ -286,8 +287,15 @@ export function StoreWhiteProductTile({
     productImgPres,
     isMobile
   );
-  const violator =
-    action === "buy"
+  const isProductOutOfStock =
+    !isProductOrderable(product) &&
+    (product.stockStatus === "Out of Stock" ||
+      product.stockStatus === "Sold" ||
+      product.stockQuantity <= 0);
+  const outOfStockLabel = product.stockStatus === "Sold" ? "Sold" : "Out of Stock";
+  const violator = isProductOutOfStock
+    ? outOfStockLabel
+    : action === "buy"
       ? item.eyebrow?.trim() || "In Stock"
       : item.eyebrow?.trim() || getAutoProductEyebrow(product);
 
@@ -342,7 +350,16 @@ export function StoreWhiteProductTile({
       </Link>
 
       <div className="store-recomm-body">
-        <p className={`store-recomm-violator ${action === "buy" ? "is-in-stock" : ""}`}>
+        <p
+          className={`store-recomm-violator ${
+            isProductOutOfStock
+              ? "is-out-of-stock"
+              : action === "buy"
+                ? "is-in-stock"
+                : ""
+          }`}
+          data-testid={isProductOutOfStock ? "store-tile-oos-badge" : undefined}
+        >
           {violator}
         </p>
         <h3 className="store-recomm-title">
@@ -373,10 +390,10 @@ export function StoreWhiteProductTile({
           )
         ) : (
           <div className="store-recomm-price-stack">
-            <span className={`store-recomm-price ${priceDisplay.isEnquiry ? "is-muted" : ""}`}>
-              {priceDisplay.current}
+            <span className={`store-recomm-price ${priceDisplay.isEnquiry || isProductOutOfStock ? "is-muted" : ""}`}>
+              {isProductOutOfStock ? "Contact for Price" : priceDisplay.current}
             </span>
-            {priceDisplay.previous && (
+            {!isProductOutOfStock && priceDisplay.previous && (
               <span className="store-recomm-price-old">{priceDisplay.previous}</span>
             )}
           </div>

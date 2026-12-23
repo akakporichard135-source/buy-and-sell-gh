@@ -805,12 +805,27 @@ export function AppleDeviceConfigurator({
     [category, activeProduct, selectedColor]
   );
 
-  const displayPrice = exactVariantMatch.combinationExists && configured && configured.price > 0
+  const isModelOutOfStock = Boolean(
+    activeProduct && (
+      availableVariants.length === 0 ||
+      activeProduct.stockStatus === "Out of Stock" ||
+      activeProduct.stockStatus === "Sold" ||
+      (activeProduct.stockQuantity ?? 0) <= 0
+    )
+  );
+  const unavailableStockLabel =
+    activeProduct?.stockStatus === "Sold"
+      ? "Sold"
+      : isModelOutOfStock || !exactVariantMatch.combinationExists
+        ? "Out of Stock"
+        : activeProduct?.stockStatus || "Out of Stock";
+
+  const displayPrice = canAddToBag && exactVariantMatch.combinationExists && configured && configured.price > 0
     ? configured.formattedPrice
-    : "Configuration unavailable";
+    : "Contact for Price";
 
   const tradeInBreakdown = calculateTradeInBreakdown(
-    exactVariantMatch.combinationExists && configured ? configured.price : activeProduct?.price || 0,
+    canAddToBag && exactVariantMatch.combinationExists && configured ? configured.price : 0,
     tradeIn
   );
 
@@ -1018,9 +1033,7 @@ export function AppleDeviceConfigurator({
             >
               {canAddToBag
                 ? `In Stock (${configured?.effectiveStock ?? activeProduct.stockQuantity})`
-                : !exactVariantMatch.combinationExists
-                ? "Combination Unavailable"
-                : activeProduct.stockStatus || "Confirm Stock"}
+                : unavailableStockLabel}
             </span>
           </div>
         </div>
@@ -1278,7 +1291,7 @@ export function AppleDeviceConfigurator({
                           {[
                             mScreen ? `${mScreen} display` : "",
                             getEffectiveCondition(m),
-                            mCanBuy ? "In Stock" : m.stockStatus || "Confirm Availability",
+                            mCanBuy ? "In Stock" : m.stockStatus || "Out of Stock",
                           ]
                             .filter(Boolean)
                             .join(" · ")}
@@ -1286,9 +1299,9 @@ export function AppleDeviceConfigurator({
                       </div>
                       <div className="bsg-cfg-card-right">
                         <span className="bsg-cfg-card-price">
-                          {modelStartingPrice !== null
+                          {mCanBuy && modelStartingPrice !== null
                             ? `From ${formatPrice(modelStartingPrice)}`
-                            : "Confirm availability"}
+                            : "Contact for Price"}
                         </span>
                         {isSel && (
                           <span className="bsg-cfg-check-badge" aria-hidden="true">
@@ -2023,11 +2036,13 @@ export function AppleDeviceConfigurator({
                 <AlertTriangle size={20} color="#b45309" style={{ flexShrink: 0, marginTop: 2 }} />
                 <div>
                   <strong style={{ display: "block", fontSize: 15, color: "#78350f" }}>
-                    {!exactVariantMatch.combinationExists
-                      ? "This exact specification combination is not in our current catalogue."
+                    {isModelOutOfStock
+                      ? `${activeProduct.name} is currently ${unavailableStockLabel}.`
+                      : !exactVariantMatch.combinationExists
+                      ? `This selected ${activeProduct.name} configuration is currently Out of Stock.`
                       : activeProduct.priceOnRequest || activeProduct.price <= 0
                       ? `Live GH₵ pricing for ${activeProduct.name} is confirmed directly on enquiry.`
-                      : `${activeProduct.name} is currently ${activeProduct.stockStatus || "unavailable"} for direct checkout.`}
+                      : `${activeProduct.name} is currently ${unavailableStockLabel} for direct checkout.`}
                   </strong>
                   <p style={{ margin: "4px 0 0", fontSize: 13.5, color: "#92400e", lineHeight: 1.45 }}>
                     We only allow verified in-stock configurations into your bag. Select an available alternative below or message our Accra team on WhatsApp to reserve this configuration.
@@ -2197,6 +2212,12 @@ export function AppleDeviceConfigurator({
                   </strong>
                 </li>
               )}
+              {!canAddToBag && (
+                <li>
+                  <span>Availability</span>
+                  <strong data-testid="cfg-summary-availability">{unavailableStockLabel}</strong>
+                </li>
+              )}
             </ul>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -2213,21 +2234,32 @@ export function AppleDeviceConfigurator({
                     ? "Update Item in Bag"
                     : canAddToBag
                     ? "Add to Bag"
-                    : "Configuration Unavailable"}
+                    : unavailableStockLabel}
                 </span>
               </button>
 
               {!canAddToBag && (
-                <a
-                  href={whatsAppUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bsg-shop-btn-outline"
-                  style={{ width: "100%", minHeight: 46, justifyContent: "center" }}
-                >
-                  <MessageCircle size={16} />
-                  <span>Confirm Stock on WhatsApp</span>
-                </a>
+                <>
+                  <a
+                    href={whatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bsg-shop-btn-outline"
+                    style={{ width: "100%", minHeight: 46, justifyContent: "center" }}
+                    data-testid="cfg-enquire-whatsapp-btn"
+                  >
+                    <MessageCircle size={16} />
+                    <span>Enquire on Availability</span>
+                  </a>
+                  <Link
+                    to="/pre-order"
+                    className="bsg-shop-btn-outline"
+                    style={{ width: "100%", minHeight: 42, justifyContent: "center" }}
+                    data-testid="cfg-preorder-link"
+                  >
+                    <span>Pre-order this Device</span>
+                  </Link>
+                </>
               )}
 
               {notice && (

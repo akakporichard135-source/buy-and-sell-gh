@@ -6,6 +6,7 @@ import { SEO } from "../components/SEO";
 import { useCms } from "../cms/CmsContext";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { isProductImageEligible, isProductUnavailable } from "../catalog/productCatalog";
+import { resolveProductAvailabilityDisplay } from "../catalog/productAvailabilityStatus";
 import { buildConditionLaneProduct, type VariantConditionLane } from "../catalog/variantConditionLane";
 import {
   formatRegionOfSaleLabel,
@@ -180,14 +181,15 @@ export function ProductDetailsPage() {
   // variant. Preserve an explicit zero here: falling back to parent stock made an
   // unavailable configuration look purchasable on the detail page.
   const stockQuantity = Math.max(0, configured.effectiveStock);
+  const availability = resolveProductAvailabilityDisplay(product, configured);
   const hasConfirmedStock =
     Boolean(product) &&
     (product?.stockQuantity ?? 0) > 0 &&
     (product?.stockStatus === "In Stock" || product?.stockStatus === "Low Stock") &&
     product?.available !== false &&
     stockQuantity > 0;
-  const isSoldOut = product ? (!hasConfirmedStock || isProductUnavailable(product)) : true;
-  const canBuySelection = Boolean(product && !isSoldOut && configured.purchasable && !configured.isEnquiry);
+  const isSoldOut = product ? (!hasConfirmedStock || isProductUnavailable(product) || availability.isOutOfStock) : true;
+  const canBuySelection = Boolean(product && !isSoldOut && availability.canPurchase && configured.purchasable && !configured.isEnquiry);
 
   const related = useMemo(
     () =>
@@ -350,13 +352,16 @@ export function ProductDetailsPage() {
   const studioFamily = getProductFamilyKey(product);
   const studioBuyPath = studioFamily ? productBuyPath(studioFamily, product.slug) : null;
   const isPriceOnRequest = configured.isEnquiry;
-  const currentPriceLabel = configured.formattedPrice;
-  const oldPriceLabel = configured.formattedPreviousPrice ?? (!isPriceOnRequest && product.oldPrice ? formatGhs(product.oldPrice) : undefined);
-  const displayStockLabel = isPriceOnRequest
-    ? "Availability To Confirm"
-    : hasConfirmedStock
-    ? (stockQuantity === 1 ? "In Stock (1 available)" : `In Stock (${stockQuantity} available)`)
-    : "Out of Stock";
+  const currentPriceLabel = canBuySelection ? configured.formattedPrice : availability.priceDisplayLabel;
+  const oldPriceLabel = canBuySelection
+    ? (configured.formattedPreviousPrice ?? (!isPriceOnRequest && product.oldPrice ? formatGhs(product.oldPrice) : undefined))
+    : undefined;
+  const displayStockLabel = availability.stockDetailLabel;
+  const primaryUnavailableLabel = availability.isSold
+    ? "Sold Out"
+    : availability.isOutOfStock || isSoldOut
+      ? "Out of Stock"
+      : "Availability To Confirm";
   const primaryOptionLabel = product.category === "Apple Watches" || product.category === "Watches"
     ? "Connectivity"
     : product.category === "AirPods" || product.category === "Audio"
@@ -511,6 +516,14 @@ export function ProductDetailsPage() {
         </div>
         <div className="product-buy-panel">
           <div className="flex flex-wrap gap-2">
+            {(!canBuySelection && availability.isOutOfStock) && (
+              <span
+                className={productBadgeClass(availability.statusBadgeLabel)}
+                data-testid="pdp-out-of-stock-badge"
+              >
+                {availability.statusBadgeLabel}
+              </span>
+            )}
             {getProductBadges(product, 5).map((badge) => (
               <span className={productBadgeClass(badge)} key={badge}>{badge}</span>
             ))}
@@ -518,14 +531,18 @@ export function ProductDetailsPage() {
           <p className="eyebrow-dark mt-5">{product.category}</p>
           <h1 className="mt-3 text-4xl font-black text-ink sm:text-5xl">{product.name}</h1>
           <div className="mt-5 flex flex-wrap items-end gap-3">
-            <p className="text-4xl font-black">{currentPriceLabel}</p>
+            <p className="text-4xl font-black" data-testid="pdp-price-label">{currentPriceLabel}</p>
             {oldPriceLabel && <p className="pb-1 font-bold text-ink/40 line-through">{oldPriceLabel}</p>}
           </div>
-          <p className="mt-2 text-sm font-bold text-ink/58">Confirm availability and final details before payment.</p>
+          <p className="mt-2 text-sm font-bold text-ink/58">
+            {!canBuySelection && availability.isOutOfStock
+              ? "Currently out of stock. Contact Buy & Sell GH on WhatsApp for pricing or pre-order availability."
+              : "Confirm availability and final details before payment."}
+          </p>
 
           <div className="mt-6 grid gap-2 text-sm font-bold text-ink/75 sm:grid-cols-2">
             <span><CheckCircle2 size={17} /> Condition: {product.condition}</span>
-            <span><CheckCircle2 size={17} /> Stock: {displayStockLabel}</span>
+            <span data-testid="pdp-stock-status"><CheckCircle2 size={17} /> Stock: {displayStockLabel}</span>
             {isMacbook ? (
               <>
                 <span><CheckCircle2 size={17} /> Chip: {getMacbookGeneration(product)}</span>
@@ -767,11 +784,12 @@ export function ProductDetailsPage() {
             <button
               className="btn-primary disabled:cursor-not-allowed disabled:opacity-45"
               type="button"
-              aria-label={isSoldOut ? "Sold Out" : isPriceOnRequest ? "Availability To Confirm" : "Buy Now"}
+              data-testid="pdp-primary-buy-btn"
+              aria-label={canBuySelection ? "Buy Now" : primaryUnavailableLabel}
               disabled={!canBuySelection}
               onClick={handleBuyNow}
             >
-              <ShoppingBag size={18} /> {isSoldOut ? "Sold Out" : isPriceOnRequest ? "Availability To Confirm" : "Buy Now"}
+              <ShoppingBag size={18} /> {canBuySelection ? "Buy Now" : primaryUnavailableLabel}
             </button>
             {canBuySelection && (
               <button
@@ -783,10 +801,21 @@ export function ProductDetailsPage() {
                 <ShoppingBag size={18} /> Add to Bag
               </button>
             )}
-            {isPriceOnRequest && (
-              <a className="btn-secondary" href={whatsappHref} target="_blank" rel="noopener noreferrer">
-                <Zap size={18} /> Confirm Availability
+            {(!canBuySelection || isPriceOnRequest) && (
+              <a
+                className="btn-secondary"
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="pdp-enquire-btn"
+              >
+                <Zap size={18} /> Enquire on Availability
               </a>
+            )}
+            {!canBuySelection && availability.isOutOfStock && (
+              <Link className="btn-secondary" to="/pre-order" data-testid="pdp-preorder-link">
+                Pre-order
+              </Link>
             )}
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -865,7 +894,7 @@ export function ProductDetailsPage() {
             onClick={handleBuyNow}
           >
             <ShoppingBag size={15} />
-            <span>{isSoldOut ? "Sold Out" : "Buy Now"}</span>
+            <span>{canBuySelection ? "Buy Now" : primaryUnavailableLabel}</span>
           </button>
           <a
             className="btn-ghost !py-2.5 !px-3 text-sm flex items-center gap-1.5 whitespace-nowrap"

@@ -34,6 +34,7 @@ export interface BuyLayoutProps {
   activeImageAlt: string;
   priceLabel: string;
   badge?: string;
+  stockBadge?: { label: string; tone: "in-stock" | "out-of-stock" };
   darkStage?: boolean;
   thumbnails?: { src: string; alt: string }[];
   activeThumbnailIndex?: number;
@@ -56,6 +57,7 @@ export function BuyLayout({
   activeImageAlt,
   priceLabel,
   badge,
+  stockBadge,
   darkStage = false,
   thumbnails = [],
   activeThumbnailIndex = 0,
@@ -83,8 +85,16 @@ export function BuyLayout({
           <div className="apple-buy-header-title">
             <h1>Buy {name}</h1>
             {badge && <span className="apple-buy-header-badge">{badge}</span>}
+            {stockBadge && (
+              <span
+                className={`apple-buy-header-stock-badge is-${stockBadge.tone}`}
+                data-testid="buy-header-stock-badge"
+              >
+                {stockBadge.label}
+              </span>
+            )}
           </div>
-          <div className="apple-buy-header-price">{priceLabel}</div>
+          <div className="apple-buy-header-price" data-testid="buy-header-price">{priceLabel}</div>
         </div>
       </div>
 
@@ -137,7 +147,9 @@ export function BuyLayout({
       <aside className="apple-buy-mobile-bar" aria-label="Purchase overview">
         <div className="apple-buy-mobile-info">
           <span className="apple-buy-mobile-name">{name}</span>
-          <span className="apple-buy-mobile-price">{priceLabel}</span>
+          <span className="apple-buy-mobile-price">
+            {stockBadge?.tone === "out-of-stock" ? `${stockBadge.label} · ${priceLabel}` : priceLabel}
+          </span>
         </div>
         {onMobileAction && (
           <button type="button" className="apple-buy-mobile-btn" onClick={onMobileAction}>
@@ -466,7 +478,10 @@ export interface BuySummaryCardProps {
   };
   onAddToBag: () => void;
   addToBagLabel?: string;
+  primaryActionDisabled?: boolean;
   whatsAppHref: string;
+  whatsAppLabel?: string;
+  preOrderHref?: string;
   notice?: string;
   warningNotice?: string;
   isPreorder?: boolean;
@@ -480,7 +495,10 @@ export function BuySummaryCard({
   tradeInBreakdown,
   onAddToBag,
   addToBagLabel = "Add to Bag",
+  primaryActionDisabled = false,
   whatsAppHref,
+  whatsAppLabel = "Enquire on WhatsApp",
+  preOrderHref,
   notice,
   warningNotice,
   isPreorder = false,
@@ -553,14 +571,31 @@ export function BuySummaryCard({
       <div id="buy-customer-details" className="sr-only" aria-hidden="true" />
 
       <div className="apple-buy-summary-actions">
-        <button type="button" className="apple-buy-btn-primary" onClick={onAddToBag}>
+        <button
+          type="button"
+          className="apple-buy-btn-primary"
+          disabled={primaryActionDisabled}
+          data-testid={primaryActionDisabled ? "buy-summary-oos-btn" : "buy-summary-add-btn"}
+          onClick={onAddToBag}
+        >
           <ShoppingBag size={19} />
           {addToBagLabel}
         </button>
-        <a href={whatsAppHref} target="_blank" rel="noopener noreferrer" className="apple-buy-btn-secondary">
+        <a
+          href={whatsAppHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="apple-buy-btn-secondary"
+          data-testid="buy-summary-enquire-btn"
+        >
           <MessageCircle size={18} color="#25D366" />
-          Enquire on WhatsApp
+          {whatsAppLabel}
         </a>
+        {preOrderHref && (
+          <Link to={preOrderHref} className="apple-buy-btn-secondary" data-testid="buy-summary-preorder-link">
+            Request Pre-Order
+          </Link>
+        )}
       </div>
 
       <ul className="apple-buy-assurances">

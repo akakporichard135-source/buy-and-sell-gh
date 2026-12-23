@@ -27,6 +27,7 @@ import type {
   IphonePageSection,
 } from "../../../cms/types";
 import { useProductCatalog } from "../../../catalog/ProductCatalogContext";
+import { isProductOrderable } from "../../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
 import type { Product } from "../../../types/product";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
@@ -180,19 +181,31 @@ export function IphonePageRenderer({
         priceText: fallbackPrice || "",
         ctaLabel: defaultBuyLabel,
         canBuy: true,
+        isOutOfStock: false,
       };
     }
     const action = getPublicPurchaseAction(product);
-    const canBuy = action === "buy";
+    const canBuy = action === "buy" && isProductOrderable(product);
+    const isOutOfStock =
+      !canBuy &&
+      (product.stockStatus === "Out of Stock" ||
+        product.stockStatus === "Sold" ||
+        product.stockQuantity <= 0);
     const priceDisp = getCardPriceDisplay(product);
-    const priceText =
-      priceDisp && !priceDisp.isEnquiry
+    const safeFallback =
+      fallbackPrice && !/GH₵|GHS/i.test(fallbackPrice) ? fallbackPrice : undefined;
+    const priceText = isOutOfStock
+      ? product.stockStatus === "Sold"
+        ? "Sold · Contact for Price"
+        : "Out of Stock · Contact for Price"
+      : canBuy && priceDisp && !priceDisp.isEnquiry
         ? priceDisp.current
-        : fallbackPrice || "Confirm price";
+        : safeFallback || "Contact for Price";
     return {
       priceText,
-      ctaLabel: canBuy ? defaultBuyLabel : "View Pricing",
+      ctaLabel: canBuy ? defaultBuyLabel : isOutOfStock ? "Enquire" : "View Pricing",
       canBuy,
+      isOutOfStock,
     };
   };
 
@@ -523,7 +536,9 @@ export function IphonePageRenderer({
                         />
                       </Link>
 
-                      <div className="iphone-lineup-badge">{card.badge || ""}</div>
+                      <div className="iphone-lineup-badge">
+                        {meta.isOutOfStock ? "Out of Stock" : card.badge || ""}
+                      </div>
                       <h3 className="iphone-lineup-title">{card.title}</h3>
                       {card.chipLine && <p className="iphone-lineup-chip">{card.chipLine}</p>}
                       <p className="iphone-lineup-desc">{card.description}</p>

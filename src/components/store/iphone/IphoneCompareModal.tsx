@@ -4,6 +4,7 @@ import { ChevronRight, ShoppingBag, X } from "lucide-react";
 import type { IphoneLineupCard } from "../../../cms/types";
 import type { Product } from "../../../types/product";
 import { getPublicPurchaseAction } from "../../../catalog/productPurchaseAction";
+import { isProductOrderable } from "../../../catalog/productCatalog";
 import { getCardPriceDisplay } from "../../../utils/productPricing";
 
 interface IphoneCompareModalProps {
@@ -72,20 +73,34 @@ export function IphoneCompareModal({
         <div className="iphone-compare-grid">
           {cards.map((card) => {
             const product = card.productSlug ? productsBySlug.get(card.productSlug) : undefined;
-            const priceDisp = product ? getCardPriceDisplay(product) : null;
-            const livePrice =
-              priceDisp && !priceDisp.isEnquiry
-                ? priceDisp.current
-                : card.fallbackPriceText || "Confirm price";
             const action = product ? getPublicPurchaseAction(product) : "buy";
-            const ctaText = action === "buy" ? card.buyLabel || "Buy" : "View Pricing";
+            const canBuy = product ? action === "buy" && isProductOrderable(product) : true;
+            const isOutOfStock = Boolean(
+              product && !canBuy && (
+                product.stockStatus === "Out of Stock" ||
+                product.stockStatus === "Sold" ||
+                product.stockQuantity <= 0
+              )
+            );
+            const priceDisp = product ? getCardPriceDisplay(product) : null;
+            const safeFallback =
+              card.fallbackPriceText && !/GH₵|GHS/i.test(card.fallbackPriceText)
+                ? card.fallbackPriceText
+                : undefined;
+            const livePrice = isOutOfStock
+              ? "Out of Stock · Contact for Price"
+              : canBuy && priceDisp && !priceDisp.isEnquiry
+                ? priceDisp.current
+                : safeFallback || "Contact for Price";
+            const ctaText = canBuy ? card.buyLabel || "Buy" : isOutOfStock ? "Enquire" : "View Pricing";
+            const badgeText = isOutOfStock ? "Out of Stock" : card.badge;
 
             return (
               <article key={card.id} className="iphone-compare-col">
                 <img src={card.image} alt={card.alt} loading="lazy" />
-                {card.badge && (
-                  <span style={{ fontSize: 11.5, fontWeight: 700, color: "#bf4800", marginBottom: 4 }}>
-                    {card.badge}
+                {badgeText && (
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: isOutOfStock ? "#b91c1c" : "#bf4800", marginBottom: 4 }}>
+                    {badgeText}
                   </span>
                 )}
                 <h3 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>{card.title}</h3>

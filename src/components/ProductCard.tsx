@@ -28,7 +28,20 @@ export function ProductCard({ product, variant = "default", imageVariant = "defa
   const badges = getProductBadges(product, 1);
   const conditionLabel = normalizeDisplayBadge(product.condition);
   const stockLabel = normalizeDisplayBadge(product.stockStatus);
-  const displayStockLabel = isPriceOnRequest ? "Availability To Confirm" : stockLabel;
+  const isExplicitlyOutOfStock =
+    isSoldOut ||
+    product.stockStatus === "Out of Stock" ||
+    product.stockStatus === "Sold" ||
+    product.stockQuantity <= 0;
+  const displayStockLabel =
+    product.stockStatus === "Sold"
+      ? "Sold"
+      : isExplicitlyOutOfStock
+        ? "Out of Stock"
+        : isPriceOnRequest
+          ? "Availability To Confirm"
+          : stockLabel;
+  const displayPriceText = isExplicitlyOutOfStock ? "Contact for Price" : priceDisplay.current;
   const storageSummary = isCompact ? storage : product.storage.slice(0, 3).join(" \u2022 ");
   const colourSummary = product.colors.length === 1 ? product.colors[0] : `${product.colors.length} available`;
   const primaryOptionLabel = product.category === "Apple Watches" || product.category === "Watches"
@@ -60,8 +73,8 @@ export function ProductCard({ product, variant = "default", imageVariant = "defa
           <h3>{product.name}</h3>
         </div>
         <div className="product-card-price-row">
-          <p>{priceDisplay.current}</p>
-          {priceDisplay.previous && <span>{priceDisplay.previous}</span>}
+          <p>{displayPriceText}</p>
+          {!isExplicitlyOutOfStock && priceDisplay.previous && <span>{priceDisplay.previous}</span>}
         </div>
         <div className="product-card-meta">
           {macbookChip && <span>Chip: {macbookChip}</span>}
@@ -71,7 +84,7 @@ export function ProductCard({ product, variant = "default", imageVariant = "defa
           <span className={productBadgeClass(displayStockLabel)}>{displayStockLabel}</span>
         </div>
         <div className="product-card-actions">
-          {isSoldOut ? <span className="btn-primary opacity-45"><Plus size={17} /> {stockLabel}</span> : <Link className="btn-primary" to={buyPath}>
+          {isSoldOut ? <span className="btn-primary opacity-45" data-testid="product-card-oos-btn"><Plus size={17} /> {displayStockLabel}</span> : <Link className="btn-primary" to={buyPath}>
             <Plus size={17} /> {isPriceOnRequest ? "Enquiry only" : isOthers ? "Buy" : "Configure & Buy"}
           </Link>}
           <div className="product-card-secondary-actions">

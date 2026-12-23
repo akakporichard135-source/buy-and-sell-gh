@@ -9,6 +9,7 @@ import {
   productStoryPath,
 } from "../../catalog/productExperience";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
+import { isProductOrderable } from "../../catalog/productCatalog";
 import { whatsappUrl } from "../../utils/whatsapp";
 import type { Product } from "../../types/product";
 import { resolveCatalogueProductImage } from "../../utils/productImages";
@@ -89,6 +90,16 @@ function StoreLatestVibrantCard({
   const configuredTheme = card.theme || "light";
 
   const action = product ? getPublicPurchaseAction(product) : undefined;
+  const isProductOutOfStock = Boolean(
+    product && (
+      !isProductOrderable(product) && (
+        product.stockStatus === "Out of Stock" ||
+        product.stockStatus === "Sold" ||
+        product.stockQuantity <= 0
+      )
+    )
+  );
+  const outOfStockBadgeLabel = product?.stockStatus === "Sold" ? "Sold" : "Out of Stock";
   const isPreOrderDestination = Boolean(card.actionPath?.startsWith("/pre-order"));
 
   let actionLabel = card.actionLabel || "Buy";
@@ -228,7 +239,16 @@ function StoreLatestVibrantCard({
       />
 
       <div className="store-vibrant-card-copy">
-        {card.eyebrow && <p className="store-vibrant-card-eyebrow">{card.eyebrow}</p>}
+        {isProductOutOfStock ? (
+          <span
+            className="store-vibrant-card-oos-pill"
+            data-testid="store-latest-oos-badge"
+          >
+            {outOfStockBadgeLabel}
+          </span>
+        ) : (
+          card.eyebrow && <p className="store-vibrant-card-eyebrow">{card.eyebrow}</p>
+        )}
         <h3 className="store-vibrant-card-title">{displayName}</h3>
         {card.statement && <p className="store-vibrant-card-statement">{card.statement}</p>}
       </div>

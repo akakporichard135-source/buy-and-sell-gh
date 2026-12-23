@@ -20,7 +20,22 @@ export function StoreProductCard({ product }: { product: Product }) {
   const canDirectBuy = action === "buy";
   const isOthers = isOthersProduct(product);
   const family = productFamilyForCard(product);
-  const status = product.condition === "UK Used" ? "UK USED" : isPurchasable ? "IN STOCK" : "AVAILABLE ON REQUEST";
+  const isOutOfStock =
+    !isPurchasable &&
+    (product.stockStatus === "Out of Stock" ||
+      product.stockStatus === "Sold" ||
+      product.stockQuantity <= 0);
+  const status =
+    product.stockStatus === "Sold"
+      ? "SOLD"
+      : isOutOfStock
+        ? "OUT OF STOCK"
+        : product.condition === "UK Used"
+          ? "UK USED"
+          : isPurchasable
+            ? "IN STOCK"
+            : "AVAILABLE ON REQUEST";
+  const displayPriceText = isOutOfStock ? "Contact for Price" : priceDisplay.current;
   const facts = storeCardFacts(product);
   const hasStory = !isOthers && hasUsableLearnMoreContent(product.slug);
   const buyPath = isOthers ? `/product/${product.slug}` : productBuyPath(family, product.slug);
@@ -39,7 +54,17 @@ export function StoreProductCard({ product }: { product: Product }) {
       </Link>
       <div className="store-product-body">
         <div className="store-product-meta-row">
-          <span className={`store-product-badge ${status === "IN STOCK" ? "badge-in-stock" : status === "UK USED" ? "badge-uk-used" : "badge-request"}`}>
+          <span
+            className={`store-product-badge ${
+              status === "IN STOCK"
+                ? "badge-in-stock"
+                : status === "OUT OF STOCK" || status === "SOLD"
+                  ? "badge-out-of-stock"
+                  : status === "UK USED"
+                    ? "badge-uk-used"
+                    : "badge-request"
+            }`}
+          >
             {status}
           </span>
         </div>
@@ -54,9 +79,9 @@ export function StoreProductCard({ product }: { product: Product }) {
           </p>
         )}
 
-        <div className={`store-product-price${enquiry ? " is-enquiry" : ""}`}>
-          <span className="price-current">{priceDisplay.current}</span>
-          {priceDisplay.previous && <del className="price-old">{priceDisplay.previous}</del>}
+        <div className={`store-product-price${enquiry || isOutOfStock ? " is-enquiry" : ""}`}>
+          <span className="price-current">{displayPriceText}</span>
+          {!isOutOfStock && priceDisplay.previous && <del className="price-old">{priceDisplay.previous}</del>}
         </div>
 
         <div className="store-product-actions">

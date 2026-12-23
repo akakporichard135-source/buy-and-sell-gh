@@ -2,12 +2,12 @@ import React, { useState, useEffect, useMemo } from "react";
 import { SEO } from "../SEO";
 import { buildProductVariantsJsonLd } from "../../utils/structuredData";
 import { useBuyJourney } from "../../context/BuyJourneyContext";
-import { formatGhs } from "../../utils/format";
 import { resolveConfiguredPrice, calculateTradeInBreakdown } from "../../utils/productPricing";
 import { ProductPromotionalBadge } from "../promotions/ProductPromotionalBadge";
 import { whatsappUrl, productWhatsAppUrl, toAbsoluteProductImageUrl } from "../../utils/whatsapp";
 import { isProductOrderable } from "../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
+import { resolveProductAvailabilityDisplay } from "../../catalog/productAvailabilityStatus";
 import { isUsedProductCondition } from "../../utils/productImages";
 import { localCatalogueImageBySlug, missingCleanAccessoryImageSlugs } from "../../utils/catalogueProductImages";
 import { resolveColorOptions } from "../../utils/productColors";
@@ -182,19 +182,29 @@ export function GenericBuyExperience({
   const productCanBuy = effectiveProduct
     ? isProductOrderable(effectiveProduct) && getPublicPurchaseAction(effectiveProduct) === "buy"
     : false;
-  const purchasable = Boolean(effectiveProduct && productCanBuy && configured.purchasable && configured.price > 0);
-  const unavailableVariantWarning =
-    productCanBuy && !configured.purchasable && configured.errorMessage
-      ? configured.errorMessage
-      : undefined;
+  const availability = resolveProductAvailabilityDisplay(effectiveProduct, configured);
+  const purchasable = Boolean(effectiveProduct && productCanBuy && availability.canPurchase);
+  const unavailableVariantWarning = !purchasable
+    ? availability.isOutOfStock
+      ? `${name} is currently ${availability.statusBadgeLabel}. Direct online checkout is disabled — contact us on WhatsApp for pricing or submit a pre-order request.`
+      : configured.errorMessage
+    : undefined;
 
-  const priceLabel = configured.price > 0
+  const priceLabel = purchasable && configured.price > 0
     ? configured.formattedPrice
-    : effectiveProduct && !effectiveProduct.priceOnRequest && effectiveProduct.price > 0
-    ? formatGhs(effectiveProduct.price)
-    : "Price confirmed on enquiry";
-  const previousPriceLabel = configured.formattedPreviousPrice;
-  const tradeInBreakdown = calculateTradeInBreakdown(configured.price, tradeIn);
+    : availability.priceDisplayLabel;
+  const previousPriceLabel = purchasable ? configured.formattedPreviousPrice : undefined;
+  const tradeInBreakdown = calculateTradeInBreakdown(purchasable ? configured.price : 0, tradeIn);
+
+  const cleanedDescription = useMemo(() => {
+    const rawDesc = effectiveProduct?.shortDescription || effectiveProduct?.description || "";
+    const cleaned = rawDesc
+      .split(/\*\*Product Details\*\*|Product Details\s*[-:]/i)[0]
+      .replace(/\*\*/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return cleaned || "Original Apple device verified and backed by Buy & Sell GH.";
+  }, [effectiveProduct?.shortDescription, effectiveProduct?.description]);
 
   const whatsAppEnquiry = effectiveProduct
     ? productWhatsAppUrl(effectiveProduct, storage || "Standard", color || "Standard", undefined, configured.price, selectedFinishImage)
@@ -261,6 +271,10 @@ export function GenericBuyExperience({
       activeImageAlt={`${name}${color ? ` in ${color}` : ""}`}
       priceLabel={priceLabel}
       badge={effectiveProduct?.condition}
+      stockBadge={{
+        label: availability.statusBadgeLabel,
+        tone: purchasable ? "in-stock" : "out-of-stock",
+      }}
       thumbnails={gallery}
       activeThumbnailIndex={activeThumb}
       onSelectThumbnail={setActiveThumb}
@@ -268,7 +282,7 @@ export function GenericBuyExperience({
       activeColorLabel={color || undefined}
       hasDedicatedColorImages={hasDedicatedColorImages}
       showThumbnails={false}
-      mobileActionLabel={purchasable ? "Add to Bag" : "Enquire"}
+      mobileActionLabel={purchasable ? "Add to Bag" : availability.unavailableActionLabel}
       onMobileAction={handleAddToBag}
     >
       <SEO
@@ -283,9 +297,21 @@ export function GenericBuyExperience({
         <p className="apple-buy-intro-eyebrow">Buy {familyLabels[family]?.label}</p>
         <h2 className="apple-buy-intro-title">Buy {name}</h2>
         <p className="apple-buy-intro-lede">
-          {effectiveProduct?.shortDescription || effectiveProduct?.description || "Original Apple device verified and backed by Buy & Sell GH."}
+          {cleanedDescription}
         </p>
       </div>
+
+      {!purchasable && availability.isOutOfStock && (
+        <div className="apple-buy-oos-banner" role="status" data-testid="buy-out-of-stock-banner">
+          <div className="apple-buy-oos-banner-head">
+            <span className="apple-buy-header-stock-badge is-out-of-stock">{availability.statusBadgeLabel}</span>
+            <span>{availability.priceDisplayLabel}</span>
+          </div>
+          <p>
+            This configuration is currently out of stock and cannot be added to bag. Enquire on WhatsApp for restock timelines and pricing, or request a pre-order.
+          </p>
+        </div>
+      )}
 
       {effectiveProduct && (
         <ProductPromotionalBadge
@@ -306,6 +332,7 @@ export function GenericBuyExperience({
               <BuyOptionCard
                 key={opt}
                 title={opt}
+                subtitle={!purchasable && availability.isOutOfStock ? availability.statusBadgeLabel : undefined}
                 selected={normalizeSpecToken(storage) === normalizeSpecToken(opt)}
                 onClick={() => {
                   setStorage(opt);
@@ -351,13 +378,17 @@ export function GenericBuyExperience({
           ...(storage ? [{ label: "Configuration", value: storage }] : []),
           ...(color ? [{ label: "Finish", value: color }] : []),
           { label: "Condition", value: effectiveProduct?.condition ?? "Verified Unit" },
+          { label: "Availability", value: availability.stockDetailLabel },
         ]}
         priceLabel={priceLabel}
         previousPriceLabel={previousPriceLabel}
         tradeInBreakdown={tradeInBreakdown}
         onAddToBag={handleAddToBag}
-        addToBagLabel={purchasable ? "Add to Bag" : "Enquire on Availability"}
+        addToBagLabel={purchasable ? "Add to Bag" : availability.statusBadgeLabel}
+        primaryActionDisabled={!purchasable}
         whatsAppHref={whatsAppEnquiry}
+        whatsAppLabel={purchasable ? "Enquire on WhatsApp" : availability.unavailableActionLabel}
+        preOrderHref={!purchasable && availability.isOutOfStock ? "/pre-order" : undefined}
         warningNotice={unavailableVariantWarning}
         notice={notice}
       />
