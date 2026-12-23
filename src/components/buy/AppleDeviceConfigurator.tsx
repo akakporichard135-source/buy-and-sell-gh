@@ -16,10 +16,16 @@ import type { ShopCategoryKey } from "../../cms/types";
 import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { buildConditionLaneProduct, getDefaultConditionLane, isImageAssignedToConditionLane, type VariantConditionLane } from "../../catalog/variantConditionLane";
 import {
+  formatRegionOfSaleLabel,
   formatSimConfigurationLabel,
   formatSimConfigurationShortLabel,
   formatSimConfigurationSubtitle,
 } from "../../catalog/variantHardwareMetadata";
+import {
+  getIphoneSimCompatibility,
+  isIphoneCatalogProduct,
+  isVariantSimSupportedForIphone,
+} from "../../catalog/iphoneSimCompatibility";
 import { isProductOrderable } from "../../catalog/productCatalog";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import {
@@ -292,9 +298,10 @@ export function AppleDeviceConfigurator({
   );
   const availableVariants = useMemo(
     () => allLaneVariants.filter((variant) =>
+      (!activeProduct || !isIphoneCatalogProduct(activeProduct) || isVariantSimSupportedForIphone(activeProduct, variant)) &&
       variant.available === true && variant.stockQuantity > 0 && Number.isFinite(variant.price) && variant.price > 0 &&
       variant.stockStatus !== "Out of Stock" && variant.stockStatus !== "Sold"),
-    [allLaneVariants],
+    [allLaneVariants, activeProduct],
   );
   const colorOptions = useMemo(() => {
     const options = resolveColorOptions(activeProduct?.colors ?? []);
@@ -328,11 +335,24 @@ export function AppleDeviceConfigurator({
   const connectivityOptions = useMemo(() => {
     return Array.from(new Set(availableVariants.map((variant) => variant.connectivity?.trim()).filter(Boolean) as string[]));
   }, [availableVariants]);
+  const hardwareValidLaneVariants = useMemo(() => {
+    if (!activeProduct || !isIphoneCatalogProduct(activeProduct)) return allLaneVariants;
+    return allLaneVariants.filter((variant) =>
+      isVariantSimSupportedForIphone(activeProduct, variant)
+    );
+  }, [activeProduct, allLaneVariants]);
+  const iphoneCompatibility = useMemo(
+    () =>
+      activeProduct && isIphoneCatalogProduct(activeProduct)
+        ? getIphoneSimCompatibility(activeProduct)
+        : null,
+    [activeProduct]
+  );
   const simConfigurationOptions = useMemo(() => {
     const order = ["nano-sim-esim", "dual-physical-sim", "esim-only", "other-verified"];
     const unique = [
       ...new Set(
-        allLaneVariants
+        hardwareValidLaneVariants
           .map((variant) => variant.simConfiguration?.trim())
           .filter(Boolean) as string[]
       ),
@@ -345,14 +365,14 @@ export function AppleDeviceConfigurator({
       if (ib === -1) return -1;
       return ia - ib;
     });
-  }, [allLaneVariants]);
+  }, [hardwareValidLaneVariants]);
   const regionOfSaleOptions = useMemo(
-    () => [...new Set(allLaneVariants.map((variant) => variant.regionOfSale?.trim().toUpperCase()).filter(Boolean) as string[])],
-    [allLaneVariants],
+    () => [...new Set(hardwareValidLaneVariants.map((variant) => variant.regionOfSale?.trim().toUpperCase()).filter(Boolean) as string[])],
+    [hardwareValidLaneVariants],
   );
   const appleModelIdentifierOptions = useMemo(
-    () => [...new Set(allLaneVariants.map((variant) => variant.appleModelIdentifier?.trim().toUpperCase()).filter(Boolean) as string[])],
-    [allLaneVariants],
+    () => [...new Set(hardwareValidLaneVariants.map((variant) => variant.appleModelIdentifier?.trim().toUpperCase()).filter(Boolean) as string[])],
+    [hardwareValidLaneVariants],
   );
   const watchCaseSizes = useMemo(
     () => category === "watch"
@@ -382,6 +402,33 @@ export function AppleDeviceConfigurator({
   const [notice, setNotice] = useState("");
   const accReveal = useScrollReveal<HTMLElement>();
 
+  // Regional hardware SKUs scoped to the active SIM configuration (so GB Nano-SIM never mixes with US eSIM Only)
+  const scopedRegionalHardwareOptions = useMemo(() => {
+    if (category !== "iphone") return [];
+    const scoped = hardwareValidLaneVariants.filter((variant) => {
+      if (!variant.regionOfSale?.trim() && !variant.appleModelIdentifier?.trim()) return false;
+      if (selectedSimConfiguration && simConfigurationOptions.length > 0) {
+        return (
+          Boolean(variant.simConfiguration) &&
+          normalizeSpecToken(variant.simConfiguration) === normalizeSpecToken(selectedSimConfiguration)
+        );
+      }
+      return true;
+    });
+    const seen = new Set<string>();
+    const options: Array<{ key: string; regionOfSale: string; appleModelIdentifier: string }> = [];
+    for (const v of scoped) {
+      const region = v.regionOfSale?.trim().toUpperCase() || "";
+      const modelId = v.appleModelIdentifier?.trim().toUpperCase() || "";
+      const key = `${region}::${modelId}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        options.push({ key, regionOfSale: region, appleModelIdentifier: modelId });
+      }
+    }
+    return options;
+  }, [category, hardwareValidLaneVariants, selectedSimConfiguration, simConfigurationOptions.length]);
+
   const hydratedSelectionKeyRef = useRef<string>("");
 
   // Hydrate valid default selections ONLY when switching products/lanes (never wipes active user choices on re-render)
@@ -391,7 +438,9 @@ export function AppleDeviceConfigurator({
     if (hydratedSelectionKeyRef.current === selectionKey) return;
     hydratedSelectionKeyRef.current = selectionKey;
 
-    const selectableVariants = availableVariants;
+    const selectableVariants = availableVariants.filter((variant) =>
+      !isIphoneCatalogProduct(activeProduct) || isVariantSimSupportedForIphone(activeProduct, variant)
+    );
     const firstValidVariant =
       selectableVariants.find(
         (variant) => variant.available !== false &&
@@ -400,6 +449,7 @@ export function AppleDeviceConfigurator({
           variant.price > 0,
       ) ||
       selectableVariants[0] ||
+      hardwareValidLaneVariants[0] ||
       allLaneVariants[0];
 
     const requestedColor = entryColor || activeProduct.defaultColor || "";
@@ -1510,6 +1560,8 @@ export function AppleDeviceConfigurator({
               <div className="bsg-cfg-option-grid-2">
                 {storageOptions.map((cap) => {
                   const isSel = normalizeSpecToken(selectedStorage) === normalizeSpecToken(cap);
+                  const hasMultipleRegionalSkusForSim =
+                    category === "iphone" && scopedRegionalHardwareOptions.length > 1;
                   const capPrice = findVariantPriceFor(
                     {
                       storage: cap,
@@ -1517,14 +1569,23 @@ export function AppleDeviceConfigurator({
                       memory: selectedMemory || undefined,
                       connectivity: selectedConnectivity || undefined,
                       simConfiguration: selectedSimConfiguration || undefined,
+                      ...(hasMultipleRegionalSkusForSim
+                        ? {
+                            regionOfSale: selectedRegionOfSale || undefined,
+                            appleModelIdentifier: selectedAppleModelIdentifier || undefined,
+                          }
+                        : {}),
                     },
-                    category === "iphone" ? ["regionOfSale", "appleModelIdentifier"] : []
+                    category === "iphone" && !hasMultipleRegionalSkusForSim
+                      ? ["regionOfSale", "appleModelIdentifier"]
+                      : []
                   );
                   const capExists =
                     availableVariants.length === 0
                       ? false
                       : availableVariants.some(
                           (v) =>
+                            (!isIphoneCatalogProduct(activeProduct) || isVariantSimSupportedForIphone(activeProduct, v)) &&
                             (!v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(cap)) &&
                             (!v.chip || !selectedChip || normalizeSpecToken(v.chip) === normalizeSpecToken(selectedChip)) &&
                             (!v.memory || !selectedMemory || normalizeSpecToken(v.memory) === normalizeSpecToken(selectedMemory)) &&
@@ -1533,6 +1594,14 @@ export function AppleDeviceConfigurator({
                               ? true
                               : Boolean(v.simConfiguration) &&
                                 normalizeSpecToken(v.simConfiguration) === normalizeSpecToken(selectedSimConfiguration)) &&
+                            (!hasMultipleRegionalSkusForSim ||
+                              ((!selectedRegionOfSale ||
+                                (Boolean(v.regionOfSale) &&
+                                  normalizeSpecToken(v.regionOfSale) === normalizeSpecToken(selectedRegionOfSale))) &&
+                                (!selectedAppleModelIdentifier ||
+                                  (Boolean(v.appleModelIdentifier) &&
+                                    normalizeSpecToken(v.appleModelIdentifier) ===
+                                      normalizeSpecToken(selectedAppleModelIdentifier))))) &&
                             (!v.finish || !selectedColor || normalizeSpecToken(v.finish) === normalizeSpecToken(selectedColor))
                         );
 
@@ -1544,9 +1613,10 @@ export function AppleDeviceConfigurator({
                       data-testid={`cfg-storage-${normalizeSpecToken(cap)}`}
                       onClick={() => {
                         setSelectedStorage(cap);
-                        if (category === "iphone" && selectedSimConfiguration) {
+                        if (category === "iphone" && selectedSimConfiguration && !hasMultipleRegionalSkusForSim) {
                           const matchedForCap = availableVariants.find(
                             (v) =>
+                              isVariantSimSupportedForIphone(activeProduct, v) &&
                               (!v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(cap)) &&
                               Boolean(v.simConfiguration) &&
                               normalizeSpecToken(v.simConfiguration) === normalizeSpecToken(selectedSimConfiguration)
@@ -1595,20 +1665,26 @@ export function AppleDeviceConfigurator({
             </section>
           )}
 
-          {/* STEP H2 (IPHONE): PHYSICAL SIM VS ESIM HARDWARE CONFIGURATION */}
+          {/* STEP H2 (IPHONE): APPLE-VERIFIED SIM HARDWARE CONFIGURATION */}
           {category === "iphone" && simConfigurationOptions.length > 0 && (
             <section className="bsg-cfg-step" data-testid="cfg-step-sim-configuration">
               <h2 className="bsg-cfg-step-head">
-                {nextStep()}. SIM Type. <span>Choose Physical SIM or eSIM supported for this model.</span>
+                {nextStep()}. SIM Type.{" "}
+                <span>
+                  {simConfigurationOptions.length > 1
+                    ? "Choose a verified SIM configuration stocked for this model."
+                    : "Verified Apple SIM hardware for this model."}
+                </span>
               </h2>
-              <div className="bsg-cfg-option-grid-2">
+              <div className={simConfigurationOptions.length > 1 ? "bsg-cfg-option-grid-2" : "bsg-cfg-option-list"}>
                 {simConfigurationOptions.map((simConfiguration) => {
                   const isSel = normalizeSpecToken(selectedSimConfiguration) === normalizeSpecToken(simConfiguration);
-                  const matchingSimVariant = allLaneVariants.find((variant) =>
+                  const matchingSimVariant = hardwareValidLaneVariants.find((variant) =>
                     variant.simConfiguration === simConfiguration &&
                     (!selectedStorage || !variant.storage || normalizeSpecToken(variant.storage) === normalizeSpecToken(selectedStorage))
-                  ) ?? allLaneVariants.find((variant) => variant.simConfiguration === simConfiguration);
+                  ) ?? hardwareValidLaneVariants.find((variant) => variant.simConfiguration === simConfiguration);
                   const simAvailableForSelection = availableVariants.some((variant) =>
+                    isVariantSimSupportedForIphone(activeProduct, variant) &&
                     variant.simConfiguration === simConfiguration &&
                     (!selectedStorage || !variant.storage || normalizeSpecToken(variant.storage) === normalizeSpecToken(selectedStorage)) &&
                     (!variant.finish || !selectedColor || normalizeSpecToken(variant.finish) === normalizeSpecToken(selectedColor))
@@ -1631,12 +1707,15 @@ export function AppleDeviceConfigurator({
                       data-sim-available={simAvailableForSelection ? "true" : "false"}
                       onClick={() => {
                         setSelectedSimConfiguration(simConfiguration);
-                        // Always synchronize region / model identifier to the exact matching SKU (clearing stale values from the previous SIM variant)
-                        const matchedForSim = availableVariants.find(
-                          (v) =>
-                            v.simConfiguration === simConfiguration &&
-                            (!selectedStorage || !v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(selectedStorage))
-                        );
+                        // Synchronize region / model identifier to an exact matching SKU for this SIM type
+                        const matchedForSim =
+                          availableVariants.find(
+                            (v) =>
+                              isVariantSimSupportedForIphone(activeProduct, v) &&
+                              v.simConfiguration === simConfiguration &&
+                              (!selectedStorage || !v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(selectedStorage))
+                          ) ??
+                          hardwareValidLaneVariants.find((v) => v.simConfiguration === simConfiguration);
                         setSelectedRegionOfSale(
                           matchedForSim?.regionOfSale ? matchedForSim.regionOfSale.toUpperCase() : ""
                         );
@@ -1653,7 +1732,11 @@ export function AppleDeviceConfigurator({
                         </h3>
                         <p className="bsg-cfg-card-sub">
                           {simAvailableForSelection
-                            ? formatSimConfigurationSubtitle(simConfiguration)
+                            ? `${formatSimConfigurationSubtitle(simConfiguration)}${
+                                iphoneCompatibility?.supportsDualEsim && simConfiguration !== "dual-physical-sim"
+                                  ? " · Supports Dual eSIM"
+                                  : ""
+                              }`
                             : selectedStorage
                               ? `Unavailable for ${selectedStorage}`
                               : "Currently unavailable"}
@@ -1678,19 +1761,71 @@ export function AppleDeviceConfigurator({
             </section>
           )}
 
-          {category === "iphone" && regionOfSaleOptions.length > 1 && (
+          {/* STEP H3 (IPHONE): EXACT REGIONAL HARDWARE VARIANT WHEN MULTIPLE REGIONS EXIST FOR THIS SIM TYPE */}
+          {category === "iphone" && scopedRegionalHardwareOptions.length > 1 && (
             <section className="bsg-cfg-step" data-testid="cfg-step-region-of-sale">
               <h2 className="bsg-cfg-step-head">
-                {nextStep()}. Region of sale. <span>Choose the recorded market for this hardware SKU.</span>
+                {nextStep()}. Regional hardware. <span>Choose the verified region and Apple model identifier.</span>
               </h2>
               <div className="bsg-cfg-option-grid-2">
-                {regionOfSaleOptions.map((region) => {
-                  const isSel = normalizeSpecToken(selectedRegionOfSale) === normalizeSpecToken(region);
-                  const price = findVariantPriceFor({ regionOfSale: region });
+                {scopedRegionalHardwareOptions.map(({ key, regionOfSale, appleModelIdentifier }) => {
+                  const isSel =
+                    normalizeSpecToken(selectedRegionOfSale) === normalizeSpecToken(regionOfSale) &&
+                    normalizeSpecToken(selectedAppleModelIdentifier) === normalizeSpecToken(appleModelIdentifier);
+                  const regAvailable = availableVariants.some(
+                    (v) =>
+                      isVariantSimSupportedForIphone(activeProduct, v) &&
+                      (!selectedStorage || !v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(selectedStorage)) &&
+                      (!selectedSimConfiguration || normalizeSpecToken(v.simConfiguration) === normalizeSpecToken(selectedSimConfiguration)) &&
+                      normalizeSpecToken(v.regionOfSale) === normalizeSpecToken(regionOfSale) &&
+                      normalizeSpecToken(v.appleModelIdentifier) === normalizeSpecToken(appleModelIdentifier)
+                  );
+                  const price = regAvailable
+                    ? findVariantPriceFor({
+                        storage: selectedStorage || undefined,
+                        simConfiguration: selectedSimConfiguration || undefined,
+                        regionOfSale: regionOfSale || undefined,
+                        appleModelIdentifier: appleModelIdentifier || undefined,
+                      })
+                    : undefined;
                   return (
-                    <button key={region} type="button" className={`bsg-cfg-card ${isSel ? "is-selected" : ""}`} onClick={() => setSelectedRegionOfSale(region)}>
-                      <div><h3 className="bsg-cfg-card-title">{region}</h3><p className="bsg-cfg-card-sub">Recorded region of sale</p></div>
-                      <div className="bsg-cfg-card-right">{price && <span className="bsg-cfg-card-price">{price}</span>}{isSel && <span className="bsg-cfg-check-badge" aria-hidden="true"><Check size={12} /></span>}</div>
+                    <button
+                      key={key}
+                      type="button"
+                      data-testid={`cfg-region-${normalizeSpecToken(`${regionOfSale}-${appleModelIdentifier}`)}`}
+                      className={`bsg-cfg-card ${isSel ? "is-selected" : ""} ${!regAvailable ? "is-unavailable" : ""}`}
+                      onClick={() => {
+                        setSelectedRegionOfSale(regionOfSale);
+                        setSelectedAppleModelIdentifier(appleModelIdentifier);
+                      }}
+                    >
+                      <div>
+                        <h3 className="bsg-cfg-card-title">
+                          {regionOfSale ? formatRegionOfSaleLabel(regionOfSale) : appleModelIdentifier}
+                        </h3>
+                        <p className="bsg-cfg-card-sub">
+                          {regAvailable
+                            ? [
+                                appleModelIdentifier ? `Apple Model ${appleModelIdentifier}` : "",
+                                selectedSimConfiguration ? formatSimConfigurationShortLabel(selectedSimConfiguration) : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")
+                            : selectedStorage
+                              ? `Unavailable for ${selectedStorage}`
+                              : "Currently unavailable"}
+                        </p>
+                      </div>
+                      <div className="bsg-cfg-card-right">
+                        {price ? (
+                          <span className="bsg-cfg-card-price">{price}</span>
+                        ) : (
+                          <span className="bsg-cfg-card-price" style={{ color: "#9ca3af", fontWeight: 500 }}>
+                            Unavailable
+                          </span>
+                        )}
+                        {isSel && <span className="bsg-cfg-check-badge" aria-hidden="true"><Check size={12} /></span>}
+                      </div>
                     </button>
                   );
                 })}
@@ -1698,30 +1833,19 @@ export function AppleDeviceConfigurator({
             </section>
           )}
 
-          {category === "iphone" && appleModelIdentifierOptions.length > 1 && (
-            <section className="bsg-cfg-step" data-testid="cfg-step-hardware-model">
-              <h2 className="bsg-cfg-step-head">
-                {nextStep()}. Hardware model. <span>Choose the recorded model identifier.</span>
-              </h2>
-              <div className="bsg-cfg-option-grid-2">
-                {appleModelIdentifierOptions.map((modelIdentifier) => {
-                  const isSel = normalizeSpecToken(selectedAppleModelIdentifier) === normalizeSpecToken(modelIdentifier);
-                  const price = findVariantPriceFor({ appleModelIdentifier: modelIdentifier });
-                  return (
-                    <button key={modelIdentifier} type="button" className={`bsg-cfg-card ${isSel ? "is-selected" : ""}`} onClick={() => setSelectedAppleModelIdentifier(modelIdentifier)}>
-                      <div><h3 className="bsg-cfg-card-title">{modelIdentifier}</h3><p className="bsg-cfg-card-sub">Apple hardware identifier</p></div>
-                      <div className="bsg-cfg-card-right">{price && <span className="bsg-cfg-card-price">{price}</span>}{isSel && <span className="bsg-cfg-check-badge" aria-hidden="true"><Check size={12} /></span>}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {category === "iphone" && (regionOfSaleOptions.length === 1 || appleModelIdentifierOptions.length === 1) && (
+          {category === "iphone" && scopedRegionalHardwareOptions.length === 1 && (
             <p className="bsg-cfg-card-sub" data-testid="cfg-recorded-hardware-details">
-              {regionOfSaleOptions.length === 1 ? `Region: ${regionOfSaleOptions[0]}` : ""}
-              {appleModelIdentifierOptions.length === 1 ? `${regionOfSaleOptions.length === 1 ? " · " : ""}Model: ${appleModelIdentifierOptions[0]}` : ""}
+              Verified hardware:{" "}
+              {[
+                scopedRegionalHardwareOptions[0].regionOfSale
+                  ? formatRegionOfSaleLabel(scopedRegionalHardwareOptions[0].regionOfSale)
+                  : "",
+                scopedRegionalHardwareOptions[0].appleModelIdentifier
+                  ? `Model ${scopedRegionalHardwareOptions[0].appleModelIdentifier}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           )}
 
@@ -2052,13 +2176,15 @@ export function AppleDeviceConfigurator({
                 </li>
               )}
               {category === "iphone" && (exactVariantMatch.variant?.regionOfSale || selectedRegionOfSale) && (
-                <li>
+                <li data-testid="cfg-summary-region">
                   <span>Region of Sale</span>
-                  <strong>{exactVariantMatch.variant?.regionOfSale || selectedRegionOfSale}</strong>
+                  <strong>
+                    {formatRegionOfSaleLabel(exactVariantMatch.variant?.regionOfSale || selectedRegionOfSale)}
+                  </strong>
                 </li>
               )}
               {category === "iphone" && (exactVariantMatch.variant?.appleModelIdentifier || selectedAppleModelIdentifier) && (
-                <li>
+                <li data-testid="cfg-summary-model-id">
                   <span>Apple Model ID</span>
                   <strong>{exactVariantMatch.variant?.appleModelIdentifier || selectedAppleModelIdentifier}</strong>
                 </li>

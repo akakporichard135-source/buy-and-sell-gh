@@ -14,7 +14,7 @@ import { useCart } from "../../context/CartContext";
 import { useBuyJourney, type GhanaPaymentPreference } from "../../context/BuyJourneyContext";
 import { cartItemKey, getItemEffectivePrice } from "../../context/cartOperations";
 import { getEffectiveCondition, isUkUsedProduct } from "../../catalog/shopClassification";
-import { formatSimConfigurationShortLabel } from "../../catalog/variantHardwareMetadata";
+import { formatRegionOfSaleLabel, formatSimConfigurationShortLabel } from "../../catalog/variantHardwareMetadata";
 import { formatGhs } from "../../utils/format";
 import { normalizeDisplayColorName } from "../../utils/productColors";
 import { resolveCartItemThumbnail } from "../../utils/cartThumbnail";
@@ -76,7 +76,11 @@ function formatCheckoutSpecs(item: CartItem): string[] {
     .filter(([key, value]) => Boolean(value?.trim()) && !skip.has(key.toLowerCase()))
     .map(([key, value]) => {
       const displayVal =
-        key === "simConfiguration" ? formatSimConfigurationShortLabel(value, simDesc) : value;
+        key === "simConfiguration"
+          ? formatSimConfigurationShortLabel(value, simDesc)
+          : key === "regionOfSale"
+            ? formatRegionOfSaleLabel(value)
+            : value;
       return `${CHECKOUT_SPEC_LABELS[key] || key}: ${displayVal}`;
     });
 }

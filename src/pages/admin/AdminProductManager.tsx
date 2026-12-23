@@ -33,7 +33,11 @@ import { AdminMediaLibrary } from "./AdminMediaLibrary";
 import { AdminBuyPageGallery } from "../../components/admin/AdminBuyPageGallery";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
 import { AdminIphoneSimPricingMatrix } from "../../components/admin/AdminIphoneSimPricingMatrix";
-import { isIphoneCatalogProduct } from "../../catalog/iphoneSimCompatibility";
+import {
+  getIphoneSimCompatibility,
+  isIphoneCatalogProduct,
+  validateIphoneVariantHardwareCompatibility,
+} from "../../catalog/iphoneSimCompatibility";
 import { SwipeableProductGallery } from "../../components/buy/SwipeableProductGallery";
 import { validateImageUploadFile } from "../../cms/imageUploadValidation";
 import { getMediaItemConditionLane, isVerifiedUkUsedMediaItem } from "../../cms/mediaLane";
@@ -78,7 +82,9 @@ import { getVariantConditionLane, getVariantsForConditionLane } from "../../cata
 import { getUkUsedAdminPublishReadiness, resolveVerifiedUkUsedImages } from "../../catalog/ukUsedMarketplace";
 import { useCms } from "../../cms/CmsContext";
 import {
+  formatRegionOfSaleLabel,
   formatSimConfigurationShortLabel,
+  normalizeAppleModelIdentifier,
   normalizeVariantSimMetadata,
   validateVariantHardwareMetadata,
 } from "../../catalog/variantHardwareMetadata";
@@ -2164,7 +2170,7 @@ function ProductForm({
     const connectivity = newVariantConnectivity.trim() || undefined;
     const finish = newVariantFinish.trim() || undefined;
     const sku = newVariantSku.trim() || undefined;
-    const appleModelIdentifier = newVariantAppleModelIdentifier.trim() || undefined;
+    const appleModelIdentifier = normalizeAppleModelIdentifier(newVariantAppleModelIdentifier) || undefined;
     const regionOfSale = newVariantRegionOfSale.trim().toUpperCase() || undefined;
     const simConfiguration = newVariantSimConfiguration.trim();
     const simConfigurationDescription = simConfiguration === "other-verified"
@@ -2194,11 +2200,23 @@ function ProductForm({
     }
     if (!Number.isFinite(price) || price < 0 || (previousPrice !== null && (!Number.isFinite(previousPrice) || previousPrice < 0)) || !Number.isInteger(quantity) || quantity < 0) return setVariantError("Enter non-negative prices and a whole-number stock quantity. Unconfirmed price or zero stock will remain unavailable.");
     const metadataError = validateVariantHardwareMetadata({
+      appleModelIdentifier,
       regionOfSale,
       simConfiguration,
       simConfigurationDescription: simConfiguration === "other-verified" ? simConfigurationDescription : undefined,
     });
     if (metadataError) return setVariantError(metadataError);
+    if (isIphoneProduct) {
+      const appleCheck = validateIphoneVariantHardwareCompatibility(existingProduct, {
+        appleModelIdentifier,
+        regionOfSale,
+        simConfiguration: simConfiguration || undefined,
+        simConfigurationDescription: simConfiguration === "other-verified" ? simConfigurationDescription : undefined,
+      });
+      if (!appleCheck.valid) {
+        return setVariantError(appleCheck.message || "Selected SIM, region, or Apple model ID is incompatible with this iPhone.");
+      }
+    }
     setAddingVariant(true);
     setVariantError("");
     try {
@@ -3075,7 +3093,7 @@ function ProductForm({
                   Creating a new {form.inventoryLane === "uk-used" ? "UK Used" : "Brand New"} device?
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Fill in the device name, category, storage tiers, and colour finishes, then click <strong>Save Draft</strong> to immediately unlock storage/colour variants{isIphoneProduct ? ", the Physical SIM vs eSIM pricing matrix," : ""} and lane-specific product photo uploads — without leaving this editor.
+                  Fill in the device name, category, storage tiers, and colour finishes, then click <strong>Save Draft</strong> to immediately unlock storage/colour variants{isIphoneProduct ? ", the Apple-verified regional SIM & storage pricing matrix," : ""} and lane-specific product photo uploads — without leaving this editor.
                 </p>
               </div>
               <button
@@ -3137,6 +3155,7 @@ function ProductForm({
                   <VariantPricingEditor
                     key={variant.id}
                     variant={variant}
+                    product={existingProduct}
                   />
                 ))}
               </div>
@@ -3165,10 +3184,30 @@ function ProductForm({
                   <input aria-label="New variant region of sale" value={newVariantRegionOfSale} onChange={(e) => setNewVariantRegionOfSale(e.target.value)} placeholder="Verified region" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />
                   <select aria-label="New variant SIM configuration" value={newVariantSimConfiguration} onChange={(e) => setNewVariantSimConfiguration(e.target.value)} className="rounded border border-slate-200 bg-white p-1.5 text-[11px]">
                     <option value="">SIM configuration (not recorded)</option>
-                    <option value="nano-sim-esim">Nano-SIM + eSIM</option>
-                    <option value="dual-physical-sim">Dual physical SIM</option>
-                    <option value="esim-only">eSIM only</option>
-                    <option value="other-verified">Other verified hardware</option>
+                    {(!isIphoneProduct || getIphoneSimCompatibility(existingProduct, {
+                      appleModelIdentifier: newVariantAppleModelIdentifier || undefined,
+                      regionOfSale: newVariantRegionOfSale || undefined,
+                    }).allowedSimConfigurations.includes("nano-sim-esim")) && (
+                      <option value="nano-sim-esim">Nano-SIM + eSIM</option>
+                    )}
+                    {(!isIphoneProduct || getIphoneSimCompatibility(existingProduct, {
+                      appleModelIdentifier: newVariantAppleModelIdentifier || undefined,
+                      regionOfSale: newVariantRegionOfSale || undefined,
+                    }).allowedSimConfigurations.includes("dual-physical-sim")) && (
+                      <option value="dual-physical-sim">Dual Nano-SIM (Two Physical SIMs)</option>
+                    )}
+                    {(!isIphoneProduct || getIphoneSimCompatibility(existingProduct, {
+                      appleModelIdentifier: newVariantAppleModelIdentifier || undefined,
+                      regionOfSale: newVariantRegionOfSale || undefined,
+                    }).allowedSimConfigurations.includes("esim-only")) && (
+                      <option value="esim-only">eSIM Only</option>
+                    )}
+                    {(!isIphoneProduct || getIphoneSimCompatibility(existingProduct, {
+                      appleModelIdentifier: newVariantAppleModelIdentifier || undefined,
+                      regionOfSale: newVariantRegionOfSale || undefined,
+                    }).allowedSimConfigurations.includes("other-verified")) && (
+                      <option value="other-verified">Other verified hardware</option>
+                    )}
                   </select>
                   {newVariantSimConfiguration === "other-verified" && <input aria-label="New variant verified SIM hardware" value={newVariantOtherSimConfiguration} onChange={(e) => setNewVariantOtherSimConfiguration(e.target.value)} placeholder="Verified SIM description" className="rounded border border-slate-200 bg-white p-1.5 text-[11px]" />}
                 </div>
@@ -4163,8 +4202,9 @@ function getBackendLabel(status: string) {
   return "Seed Fallback";
 }
 
-function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
+function VariantPricingEditor({ variant, product }: { variant: ProductVariant; product?: Product }) {
   const { updateVariantPriceAndStock, refreshProducts, backendStatus } = useProductCatalog();
+  const isIphone = Boolean(product && isIphoneCatalogProduct(product));
   const [price, setPrice] = useState(String(variant.price));
   const [previousPrice, setPreviousPrice] = useState(variant.previousPrice == null ? "" : String(variant.previousPrice));
   const [quantity, setQuantity] = useState(String(variant.stockQuantity));
@@ -4217,6 +4257,7 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
     const nextPrice = Number(price);
     const nextPrevious = previousPrice.trim() === "" ? null : Number(previousPrice);
     const nextQuantity = Number(quantity);
+    const nextModelId = normalizeAppleModelIdentifier(appleModelIdentifier);
     const nextRegionOfSale = regionOfSale.trim().toUpperCase();
     const nextSimConfiguration = simConfiguration.trim();
     const nextSimConfigurationDescription = nextSimConfiguration === "other-verified"
@@ -4229,6 +4270,7 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
       return;
     }
     const metadataError = validateVariantHardwareMetadata({
+      appleModelIdentifier: nextModelId || undefined,
       regionOfSale: nextRegionOfSale,
       simConfiguration: nextSimConfiguration,
       simConfigurationDescription: nextSimConfigurationDescription || undefined,
@@ -4236,6 +4278,18 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
     if (metadataError) {
       setMessage(metadataError);
       return;
+    }
+    if (isIphone && product) {
+      const appleCheck = validateIphoneVariantHardwareCompatibility(product, {
+        appleModelIdentifier: nextModelId || undefined,
+        regionOfSale: nextRegionOfSale || undefined,
+        simConfiguration: nextSimConfiguration || undefined,
+        simConfigurationDescription: nextSimConfigurationDescription || undefined,
+      });
+      if (!appleCheck.valid) {
+        setMessage(appleCheck.message || "Selected SIM, region, or Apple model ID is incompatible with this iPhone.");
+        return;
+      }
     }
     const specsChanged =
       (storage.trim() || "") !== (variant.storage || "") ||
@@ -4245,7 +4299,7 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
       (screenSize.trim() || "") !== (variant.screenSize || "") ||
       (connectivity.trim() || "") !== (variant.connectivity || "") ||
       (finish.trim() || "") !== (variant.finish || "") ||
-      (appleModelIdentifier.trim() || "") !== (variant.appleModelIdentifier || "") ||
+      (nextModelId || "") !== (variant.appleModelIdentifier || "") ||
       (nextRegionOfSale || "") !== (variant.regionOfSale || "") ||
       (nextSimConfiguration || "") !== (variant.simConfiguration || "") ||
       (nextSimConfigurationDescription || "") !== (variant.simConfigurationDescription || "");
@@ -4277,7 +4331,7 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
             screenSize: screenSize.trim() || undefined,
             connectivity: connectivity.trim() || undefined,
             finish: finish.trim() || undefined,
-            appleModelIdentifier: appleModelIdentifier.trim() || undefined,
+            appleModelIdentifier: nextModelId || undefined,
             regionOfSale: nextRegionOfSale || undefined,
             simConfiguration: nextSimConfiguration ? nextSimConfiguration as NonNullable<ProductVariant["simConfiguration"]> : undefined,
             simConfigurationDescription: nextSimConfigurationDescription || undefined,
@@ -4318,10 +4372,21 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
   return (
     <div className="rounded border border-amber-100 bg-white p-3 text-xs">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="font-semibold text-slate-800">
-          {variant.title}
-          <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">{variant.condition}</span>
-          {variant.sku ? <span className="ml-2 text-[10px] font-normal text-slate-400">SKU: {variant.sku}</span> : null}
+        <div className="font-semibold text-slate-800 flex flex-wrap items-center gap-1.5">
+          <span>{variant.title}</span>
+          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">{variant.condition}</span>
+          {variant.simConfiguration ? (
+            <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+              {formatSimConfigurationShortLabel(variant.simConfiguration, variant.simConfigurationDescription)}
+              {variant.appleModelIdentifier ? ` · ${variant.appleModelIdentifier}` : ""}
+              {variant.regionOfSale ? ` · ${formatRegionOfSaleLabel(variant.regionOfSale)}` : ""}
+            </span>
+          ) : isIphone ? (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+              Unclassified SIM
+            </span>
+          ) : null}
+          {variant.sku ? <span className="text-[10px] font-normal text-slate-400">SKU: {variant.sku}</span> : null}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -4401,10 +4466,28 @@ function VariantPricingEditor({ variant }: { variant: ProductVariant }) {
           <label className="font-medium text-slate-600">SIM Configuration
             <select value={simConfiguration} onChange={(e) => setSimConfiguration(e.target.value)} className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]">
               <option value="">Not recorded</option>
-              <option value="nano-sim-esim">Nano-SIM + eSIM</option>
-              <option value="dual-physical-sim">Dual physical SIM</option>
-              <option value="esim-only">eSIM only</option>
-              <option value="other-verified">Other verified configuration</option>
+              {(() => {
+                const allowed = isIphone && product
+                  ? getIphoneSimCompatibility(product, {
+                      appleModelIdentifier: appleModelIdentifier || undefined,
+                      regionOfSale: regionOfSale || undefined,
+                    }).allowedSimConfigurations
+                  : (["nano-sim-esim", "dual-physical-sim", "esim-only", "other-verified"] as const);
+                const opts: Array<{ value: string; label: string }> = [
+                  { value: "nano-sim-esim", label: "Nano-SIM + eSIM" },
+                  { value: "dual-physical-sim", label: "Dual Nano-SIM (Two Physical SIMs)" },
+                  { value: "esim-only", label: "eSIM Only" },
+                  { value: "other-verified", label: "Other verified configuration" },
+                ];
+                return opts
+                  .filter((opt) => (allowed as readonly string[]).includes(opt.value) || simConfiguration === opt.value)
+                  .map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                      {!(allowed as readonly string[]).includes(opt.value) ? " (Incompatible — change)" : ""}
+                    </option>
+                  ));
+              })()}
             </select>
             {simConfiguration === "other-verified" && (
               <input value={otherSimConfiguration} onChange={(e) => setOtherSimConfiguration(e.target.value)} placeholder="Verified hardware description" className="mt-1 w-full rounded border border-slate-200 p-1.5 text-[11px]" />

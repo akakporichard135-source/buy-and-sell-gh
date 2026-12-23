@@ -438,28 +438,24 @@ export function resolveProductSelection(
 
     if (matchingStorageVariants.length > 0) {
       // Strict hardware dimension guard: if the customer requested a specific SIM configuration,
-      // region of sale, or Apple model identifier (and variants record that dimension), NEVER
-      // silently fall back to a different SIM / region / hardware SKU's price or stock!
+      // region of sale, or Apple model identifier, NEVER silently fall back to a different
+      // SIM / region / hardware SKU's price or stock (even if some variants omit that metadata)!
       const requestedSimToken = normalizeSpecToken(selection.simConfiguration);
       const requestedRegionToken = normalizeSpecToken(selection.regionOfSale);
       const requestedModelToken = normalizeSpecToken(selection.appleModelIdentifier);
 
-      const hasRecordedSimVariants = variants.some((v) => Boolean(v.simConfiguration?.trim()));
-      const hasRecordedRegionVariants = variants.some((v) => Boolean(v.regionOfSale?.trim()));
-      const hasRecordedModelVariants = variants.some((v) => Boolean(v.appleModelIdentifier?.trim()));
-
       let candidateStorageVariants = matchingStorageVariants;
-      if (requestedSimToken && hasRecordedSimVariants) {
+      if (requestedSimToken) {
         candidateStorageVariants = candidateStorageVariants.filter(
           (v) => Boolean(v.simConfiguration) && normalizeSpecToken(v.simConfiguration) === requestedSimToken
         );
       }
-      if (requestedRegionToken && hasRecordedRegionVariants) {
+      if (requestedRegionToken) {
         candidateStorageVariants = candidateStorageVariants.filter(
           (v) => Boolean(v.regionOfSale) && normalizeSpecToken(v.regionOfSale) === requestedRegionToken
         );
       }
-      if (requestedModelToken && hasRecordedModelVariants) {
+      if (requestedModelToken) {
         candidateStorageVariants = candidateStorageVariants.filter(
           (v) => Boolean(v.appleModelIdentifier) && normalizeSpecToken(v.appleModelIdentifier) === requestedModelToken
         );
@@ -472,7 +468,7 @@ export function resolveProductSelection(
           matchType: "unavailable",
           purchasable: false,
           reason: "variant_unavailable",
-          errorMessage: `${product.name} (${rawStorage || resolvedStorage}) is not available in the selected SIM / hardware configuration.`,
+          errorMessage: `${product.name} (${rawStorage || resolvedStorage}) is not available in the selected SIM / regional hardware configuration.`,
           price: 0,
           previousPrice: null,
           isSale: false,
@@ -493,6 +489,9 @@ export function resolveProductSelection(
       const bestPurchasable = ranked.find(isVariantPurchasable);
       if (!bestPurchasable) {
         const unavailableRef = ranked[0];
+        const hasStrictHardwareDimension = Boolean(
+          requestedSimToken || requestedRegionToken || requestedModelToken
+        );
         return {
           product,
           variant: unavailableRef,
@@ -500,7 +499,7 @@ export function resolveProductSelection(
           purchasable: false,
           reason: unavailableRef.price > 0 ? "variant_unavailable" : "unpriced",
           errorMessage: `${product.name} (${rawStorage || unavailableRef.storage}) is currently out of stock.`,
-          price: requestedSimToken ? 0 : (unavailableRef.price > 0 ? unavailableRef.price : basePrice),
+          price: hasStrictHardwareDimension ? 0 : (unavailableRef.price > 0 ? unavailableRef.price : basePrice),
           previousPrice: unavailableRef.previousPrice ?? null,
           isSale: Boolean(unavailableRef.isSale),
           effectiveStock: 0,

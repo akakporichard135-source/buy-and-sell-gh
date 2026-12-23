@@ -8,9 +8,15 @@ import { useProductCatalog } from "../catalog/ProductCatalogContext";
 import { isProductImageEligible, isProductUnavailable } from "../catalog/productCatalog";
 import { buildConditionLaneProduct, type VariantConditionLane } from "../catalog/variantConditionLane";
 import {
+  formatRegionOfSaleLabel,
   formatSimConfigurationLabel,
+  formatSimConfigurationShortLabel,
   formatSimConfigurationSubtitle,
 } from "../catalog/variantHardwareMetadata";
+import {
+  isIphoneCatalogProduct,
+  isVariantSimSupportedForIphone,
+} from "../catalog/iphoneSimCompatibility";
 import { resolveVerifiedUkUsedImages } from "../catalog/ukUsedMarketplace";
 import { productBuyPath, type ProductFamilyKey } from "../catalog/productExperience";
 import { business } from "../config/business";
@@ -98,11 +104,16 @@ export function ProductDetailsPage() {
 
   const selectableStorageOptions = useMemo(() => getSelectableStorageOptions(product), [product]);
   const colorOptions = useMemo(() => resolveColorOptions(product?.colors ?? []), [product?.colors]);
+  const hardwareValidVariants = useMemo(() => {
+    const vars = product?.variants ?? [];
+    if (!product || !isIphoneCatalogProduct(product)) return vars;
+    return vars.filter((variant) => isVariantSimSupportedForIphone(product, variant));
+  }, [product]);
   const simConfigurationOptions = useMemo(() => {
     const order = ["nano-sim-esim", "dual-physical-sim", "esim-only", "other-verified"];
     const unique = [
       ...new Set(
-        (product?.variants ?? [])
+        hardwareValidVariants
           .map((variant) => variant.simConfiguration?.trim())
           .filter(Boolean) as string[]
       ),
@@ -115,11 +126,13 @@ export function ProductDetailsPage() {
       if (ib === -1) return -1;
       return ia - ib;
     });
-  }, [product?.variants]);
+  }, [hardwareValidVariants]);
 
   const [storage, setStorage] = useState(selectableStorageOptions[0] ?? "");
   const [color, setColor] = useState(product?.colors[0] ?? "");
   const [simConfiguration, setSimConfiguration] = useState(simConfigurationOptions[0] ?? "");
+  const [regionOfSale, setRegionOfSale] = useState("");
+  const [appleModelIdentifier, setAppleModelIdentifier] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
   const [pageUrl, setPageUrl] = useState("");
@@ -127,15 +140,40 @@ export function ProductDetailsPage() {
   const [variantError, setVariantError] = useState("");
   const [bagNotice, setBagNotice] = useState("");
 
+  const scopedRegionalOptions = useMemo(() => {
+    if (!product || !isIphoneCatalogProduct(product)) return [];
+    const scoped = hardwareValidVariants.filter((v) => {
+      if (!v.regionOfSale?.trim() && !v.appleModelIdentifier?.trim()) return false;
+      if (simConfiguration && simConfigurationOptions.length > 0) {
+        return Boolean(v.simConfiguration) && normalizeSpecToken(v.simConfiguration) === normalizeSpecToken(simConfiguration);
+      }
+      return true;
+    });
+    const seen = new Set<string>();
+    const out: Array<{ key: string; regionOfSale: string; appleModelIdentifier: string }> = [];
+    for (const v of scoped) {
+      const r = v.regionOfSale?.trim().toUpperCase() || "";
+      const m = v.appleModelIdentifier?.trim().toUpperCase() || "";
+      const k = `${r}::${m}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push({ key: k, regionOfSale: r, appleModelIdentifier: m });
+      }
+    }
+    return out;
+  }, [product, hardwareValidVariants, simConfiguration, simConfigurationOptions.length]);
+
   const configured = useMemo(
     () =>
       resolveConfiguredPrice(product, {
         storage,
         color,
         simConfiguration: simConfiguration || undefined,
+        regionOfSale: regionOfSale || undefined,
+        appleModelIdentifier: appleModelIdentifier || undefined,
         conditionLane: product?.conditionLane,
       }),
-    [product, storage, color, simConfiguration]
+    [product, storage, color, simConfiguration, regionOfSale, appleModelIdentifier]
   );
 
   // `effectiveStock` is already capped by both the parent product and the selected
@@ -195,10 +233,15 @@ export function ProductDetailsPage() {
         (product.colors ?? []).find((c) => normalizeSpecToken(c) === normalizeSpecToken(entryColor));
       setStorage(matchedStorage ?? nextStorages[0] ?? "");
       setColor(matchedColor ?? product.defaultColor ?? product.colors[0] ?? "");
-      const firstSim = (product.variants ?? []).find(
+      const validVars = isIphoneCatalogProduct(product)
+        ? (product.variants ?? []).filter((v) => isVariantSimSupportedForIphone(product, v))
+        : (product.variants ?? []);
+      const firstSimVar = validVars.find(
         (v) => v.available && v.stockQuantity > 0 && v.price > 0 && v.simConfiguration
-      )?.simConfiguration ?? (product.variants ?? []).find((v) => v.simConfiguration)?.simConfiguration ?? "";
-      setSimConfiguration(firstSim);
+      ) ?? validVars.find((v) => v.simConfiguration);
+      setSimConfiguration(firstSimVar?.simConfiguration ?? "");
+      setRegionOfSale(firstSimVar?.regionOfSale?.toUpperCase() ?? "");
+      setAppleModelIdentifier(firstSimVar?.appleModelIdentifier?.toUpperCase() ?? "");
       setQuantity(1);
       setActiveImage(0);
       setVariantError("");
@@ -509,10 +552,18 @@ export function ProductDetailsPage() {
                 <span>
                   <CheckCircle2 size={17} /> SIM:{" "}
                   {configured.variant?.simConfiguration
-                    ? formatSimConfigurationLabel(
-                        configured.variant.simConfiguration,
-                        configured.variant.simConfigurationDescription
-                      )
+                    ? [
+                        formatSimConfigurationLabel(
+                          configured.variant.simConfiguration,
+                          configured.variant.simConfigurationDescription
+                        ),
+                        configured.variant.appleModelIdentifier,
+                        configured.variant.regionOfSale
+                          ? formatRegionOfSaleLabel(configured.variant.regionOfSale)
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
                     : product.simStatus ?? "Confirm selected unit"}
                 </span>
               </>
@@ -545,8 +596,10 @@ export function ProductDetailsPage() {
               )}
               {hasSimOptions && (
                 <div data-testid="pdp-sim-selector" className="space-y-2">
-                  <span className="block text-sm font-bold text-ink">SIM Type</span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <span className="block text-sm font-bold text-ink">
+                    {simConfigurationOptions.length > 1 ? "SIM Type" : "Verified SIM Hardware"}
+                  </span>
+                  <div className={simConfigurationOptions.length > 1 ? "grid grid-cols-1 sm:grid-cols-2 gap-2.5" : "grid grid-cols-1 gap-2.5"}>
                     {simConfigurationOptions.map((simOpt) => {
                       const isSel = normalizeSpecToken(simConfiguration) === normalizeSpecToken(simOpt);
                       const simPreview = resolveConfiguredPrice(product, {
@@ -555,7 +608,7 @@ export function ProductDetailsPage() {
                         simConfiguration: simOpt,
                         conditionLane: product.conditionLane,
                       });
-                      const simVar = (product.variants ?? []).find((v) => v.simConfiguration === simOpt);
+                      const simVar = hardwareValidVariants.find((v) => v.simConfiguration === simOpt);
                       const isSimAvail = simPreview.purchasable && simPreview.price > 0;
                       return (
                         <button
@@ -564,6 +617,17 @@ export function ProductDetailsPage() {
                           data-testid={`pdp-sim-${normalizeSpecToken(simOpt)}`}
                           onClick={() => {
                             setSimConfiguration(simOpt);
+                            const matched =
+                              hardwareValidVariants.find(
+                                (v) =>
+                                  v.simConfiguration === simOpt &&
+                                  v.available &&
+                                  v.stockQuantity > 0 &&
+                                  v.price > 0 &&
+                                  (!storage || !v.storage || normalizeSpecToken(v.storage) === normalizeSpecToken(storage))
+                              ) ?? hardwareValidVariants.find((v) => v.simConfiguration === simOpt);
+                            setRegionOfSale(matched?.regionOfSale?.toUpperCase() ?? "");
+                            setAppleModelIdentifier(matched?.appleModelIdentifier?.toUpperCase() ?? "");
                             setVariantError("");
                             setBagNotice("");
                           }}
@@ -584,6 +648,63 @@ export function ProductDetailsPage() {
                           <p className="mt-1 text-xs text-ink/60">
                             {isSimAvail
                               ? formatSimConfigurationSubtitle(simOpt)
+                              : storage
+                                ? `Unavailable for ${storage}`
+                                : "Currently unavailable"}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {scopedRegionalOptions.length > 1 && (
+                <div data-testid="pdp-region-selector" className="space-y-2">
+                  <span className="block text-sm font-bold text-ink">Regional Hardware Model</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {scopedRegionalOptions.map(({ key, regionOfSale: reg, appleModelIdentifier: modId }) => {
+                      const isSel =
+                        normalizeSpecToken(regionOfSale) === normalizeSpecToken(reg) &&
+                        normalizeSpecToken(appleModelIdentifier) === normalizeSpecToken(modId);
+                      const regPreview = resolveConfiguredPrice(product, {
+                        storage,
+                        color,
+                        simConfiguration: simConfiguration || undefined,
+                        regionOfSale: reg || undefined,
+                        appleModelIdentifier: modId || undefined,
+                        conditionLane: product.conditionLane,
+                      });
+                      const isRegAvail = regPreview.purchasable && regPreview.price > 0;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          data-testid={`pdp-region-${normalizeSpecToken(`${reg}-${modId}`)}`}
+                          onClick={() => {
+                            setRegionOfSale(reg);
+                            setAppleModelIdentifier(modId);
+                            setVariantError("");
+                            setBagNotice("");
+                          }}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            isSel
+                              ? "border-[#d8a72d] bg-[#fbf7eb] ring-2 ring-[#d8a72d]/25"
+                              : "border-black/10 bg-white hover:border-black/25"
+                          } ${!isRegAvail ? "opacity-65" : ""}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-ink">
+                              {reg ? formatRegionOfSaleLabel(reg) : modId}
+                            </span>
+                            <span className="text-sm font-extrabold text-ink whitespace-nowrap">
+                              {isRegAvail ? regPreview.formattedPrice : "Unavailable"}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-ink/60">
+                            {isRegAvail
+                              ? [modId ? `Model ${modId}` : "", simConfiguration ? formatSimConfigurationShortLabel(simConfiguration) : ""]
+                                  .filter(Boolean)
+                                  .join(" · ")
                               : storage
                                 ? `Unavailable for ${storage}`
                                 : "Currently unavailable"}

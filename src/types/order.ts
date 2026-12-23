@@ -1,6 +1,6 @@
 import type { CartItem } from "./product";
 import { resolveCartItemThumbnail } from "../utils/cartThumbnail";
-import { formatSimConfigurationLabel } from "../catalog/variantHardwareMetadata";
+import { formatRegionOfSaleLabel, formatSimConfigurationLabel } from "../catalog/variantHardwareMetadata";
 
 export const ORDER_STATUSES = [
   "Pending",
@@ -400,7 +400,11 @@ export function formatOrderConfigurationSummary(
     const formatted = entries
       .map(([k, v]) => {
         const displayValue =
-          k === "simConfiguration" ? formatSimConfigurationLabel(v, simDesc) : v.trim();
+          k === "simConfiguration"
+            ? formatSimConfigurationLabel(v, simDesc)
+            : k === "regionOfSale"
+              ? formatRegionOfSaleLabel(v)
+              : v.trim();
         return `${ORDER_SPEC_LABELS[k] || k}: ${displayValue}`;
       })
       .join(", ");

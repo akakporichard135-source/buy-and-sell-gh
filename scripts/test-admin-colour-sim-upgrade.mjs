@@ -298,15 +298,17 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
   assert.match(pdpSrc, /strictColorIsolation: hasMultipleColorOptions/, "ProductDetailsPage enforces strict multi-colour image isolation");
 
   // =========================================================================
-  // 4. PHASE 4: IPHONE PHYSICAL SIM VS ESIM & STORAGE-SPECIFIC PRICING
+  // 4. PHASE 4: IPHONE SIM & STORAGE-SPECIFIC PRICING (OFFICIAL APPLE SPECS)
   // =========================================================================
-  assert.equal(hardwareMetaMod.formatSimConfigurationLabel("nano-sim-esim"), "Physical SIM (Nano-SIM + eSIM)");
-  assert.equal(hardwareMetaMod.formatSimConfigurationLabel("dual-physical-sim"), "Physical SIM (Dual Physical SIM)");
+  assert.equal(hardwareMetaMod.formatSimConfigurationLabel("nano-sim-esim"), "Nano-SIM + eSIM");
+  assert.equal(hardwareMetaMod.formatSimConfigurationLabel("dual-physical-sim"), "Dual Nano-SIM (Two Physical SIMs)");
   assert.equal(hardwareMetaMod.formatSimConfigurationLabel("esim-only"), "eSIM Only");
   assert.equal(
     hardwareMetaMod.formatSimConfigurationLabel("other-verified", "HK Dual Physical"),
     "HK Dual Physical"
   );
+  assert.equal(hardwareMetaMod.formatRegionOfSaleLabel("GB"), "United Kingdom (GB)");
+  assert.equal(hardwareMetaMod.formatRegionOfSaleLabel("AE"), "United Arab Emirates (AE)");
 
   // Synthetic test-fixture iPhone with verified storage-specific Physical SIM vs eSIM prices
   const testFixtureIphone = {
@@ -335,12 +337,12 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
       {
         id: "v-256-psim",
         productId: "test-iphone-17-pro-sim",
-        title: "iPhone 17 Pro 256GB Physical SIM + eSIM (GB)",
+        title: "iPhone 17 Pro 256GB Nano-SIM + eSIM A3523 (GB)",
         storage: "256GB",
         condition: "Brand New",
         simConfiguration: "nano-sim-esim",
         regionOfSale: "GB",
-        appleModelIdentifier: "A3293",
+        appleModelIdentifier: "A3523",
         price: 19500,
         stockQuantity: 4,
         stockStatus: "In Stock",
@@ -350,12 +352,12 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
       {
         id: "v-256-esim",
         productId: "test-iphone-17-pro-sim",
-        title: "iPhone 17 Pro 256GB eSIM Only (US)",
+        title: "iPhone 17 Pro 256GB eSIM Only A3256 (US)",
         storage: "256GB",
         condition: "Brand New",
         simConfiguration: "esim-only",
         regionOfSale: "US",
-        appleModelIdentifier: "A3083",
+        appleModelIdentifier: "A3256",
         price: 18200,
         stockQuantity: 5,
         stockStatus: "In Stock",
@@ -365,12 +367,12 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
       {
         id: "v-512-psim",
         productId: "test-iphone-17-pro-sim",
-        title: "iPhone 17 Pro 512GB Physical SIM + eSIM (GB)",
+        title: "iPhone 17 Pro 512GB Nano-SIM + eSIM A3523 (GB)",
         storage: "512GB",
         condition: "Brand New",
         simConfiguration: "nano-sim-esim",
         regionOfSale: "GB",
-        appleModelIdentifier: "A3293",
+        appleModelIdentifier: "A3523",
         price: 22500,
         stockQuantity: 2,
         stockStatus: "In Stock",
@@ -380,12 +382,12 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
       {
         id: "v-512-esim",
         productId: "test-iphone-17-pro-sim",
-        title: "iPhone 17 Pro 512GB eSIM Only (US)",
+        title: "iPhone 17 Pro 512GB eSIM Only A3256 (US)",
         storage: "512GB",
         condition: "Brand New",
         simConfiguration: "esim-only",
         regionOfSale: "US",
-        appleModelIdentifier: "A3083",
+        appleModelIdentifier: "A3256",
         price: 21000,
         stockQuantity: 3,
         stockStatus: "In Stock",
@@ -395,12 +397,12 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
       {
         id: "v-1tb-psim",
         productId: "test-iphone-17-pro-sim",
-        title: "iPhone 17 Pro 1TB Physical SIM + eSIM (GB)",
+        title: "iPhone 17 Pro 1TB Nano-SIM + eSIM A3523 (GB)",
         storage: "1TB",
         condition: "Brand New",
         simConfiguration: "nano-sim-esim",
         regionOfSale: "GB",
-        appleModelIdentifier: "A3293",
+        appleModelIdentifier: "A3523",
         price: 25800,
         stockQuantity: 1,
         stockStatus: "Low Stock",
@@ -440,7 +442,7 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
     finish: "Cosmic Orange",
     simConfiguration: "nano-sim-esim",
     regionOfSale: "GB",
-    appleModelIdentifier: "A3293",
+    appleModelIdentifier: "A3523",
     variantId: "v-256-psim",
     conditionLane: "brand-new",
   });
@@ -520,19 +522,19 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
       conditionLane: "brand-new",
       simConfiguration: "nano-sim-esim",
       regionOfSale: "GB",
-      appleModelIdentifier: "A3293",
+      appleModelIdentifier: "A3523",
     },
   };
   const cartEsimItem = {
     ...cartPsimItem,
     variantId: "v-256-esim",
-    variantTitle: "iPhone 17 Pro 256GB eSIM Only (US)",
+    variantTitle: "iPhone 17 Pro 256GB eSIM Only A3256 (US)",
     configuredPrice: 18200,
     options: {
       ...cartPsimItem.options,
       simConfiguration: "esim-only",
       regionOfSale: "US",
-      appleModelIdentifier: "A3083",
+      appleModelIdentifier: "A3256",
     },
   };
   assert.notEqual(
@@ -546,7 +548,7 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
   assert.equal(orderItems[0].unitPrice, 19500);
   assert.equal(orderItems[0].specifications.simConfiguration, "nano-sim-esim");
   assert.equal(orderItems[0].specifications.regionOfSale, "GB");
-  assert.equal(orderItems[0].specifications.appleModelIdentifier, "A3293");
+  assert.equal(orderItems[0].specifications.appleModelIdentifier, "A3523");
   assert.equal(orderItems[1].variantId, "v-256-esim");
   assert.equal(orderItems[1].unitPrice, 18200);
   assert.equal(orderItems[1].specifications.simConfiguration, "esim-only");
@@ -563,9 +565,9 @@ export async function testAdminColourSimUpgrade({ projectRoot, bundle, outdir })
       specifications: orderItems[0].specifications,
     },
   ]);
-  assert.match(configSummary, /Physical SIM \(Nano-SIM \+ eSIM\)/, "Order configuration summary formats SIM label cleanly");
-  assert.match(configSummary, /Region of sale: GB/, "Order configuration summary includes region of sale");
-  assert.match(configSummary, /Apple model identifier: A3293/, "Order configuration summary includes Apple model ID");
+  assert.match(configSummary, /SIM configuration: Nano-SIM \+ eSIM/, "Order configuration summary formats Apple-accurate SIM label cleanly");
+  assert.match(configSummary, /Region of sale: United Kingdom \(GB\)/, "Order configuration summary includes human-readable region of sale");
+  assert.match(configSummary, /Apple model identifier: A3523/, "Order configuration summary includes exact Apple model ID");
 
   const [orderRepoSrc, adminOrderDetailSrc, bagReviewSrc, checkoutSrc] = await Promise.all([
     readFile(path.join(projectRoot, "src/orders/supabaseOrderRepository.ts"), "utf8"),

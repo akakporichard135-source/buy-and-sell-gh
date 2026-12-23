@@ -22,7 +22,7 @@ import { formatGhs } from "../utils/format";
 import { normalizeDisplayColorName } from "../utils/productColors";
 import { resolveCartItemThumbnail } from "../utils/cartThumbnail";
 import { getEffectiveCondition, isUkUsedProduct } from "../catalog/shopClassification";
-import { formatSimConfigurationLabel } from "../catalog/variantHardwareMetadata";
+import { formatRegionOfSaleLabel, formatSimConfigurationLabel } from "../catalog/variantHardwareMetadata";
 import "../styles/apple-bag-checkout.css";
 
 function itemImage(item: CartItem): string {
@@ -72,6 +72,9 @@ function getStructuredCartOptions(item: CartItem): Array<[string, string]> {
     .map(([name, value]) => {
       if (name === "simConfiguration") {
         return [name, formatSimConfigurationLabel(value, simDesc)];
+      }
+      if (name === "regionOfSale") {
+        return [name, formatRegionOfSaleLabel(value)];
       }
       return [name, value];
     });

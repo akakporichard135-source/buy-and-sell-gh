@@ -375,25 +375,31 @@ export async function testUkUsedMediaAndAllIphoneSim({ projectRoot, bundle, outd
     "iPhone accessories must not display the iPhone SIM pricing matrix"
   );
 
-  const iphoneAirCompat = iphoneSimMod.getIphoneSimCompatibility({
-    slug: "iphone-air",
-    name: "iPhone Air",
-    model: "iPhone Air",
-  });
-  assert.equal(iphoneAirCompat.supportsPhysicalSim, false, "iPhone Air is eSIM-only worldwide (no Physical SIM tray)");
-  assert.equal(iphoneAirCompat.supportsEsimOnly, true, "iPhone Air supports eSIM Only");
-
-  for (const legacyModel of ["iPhone 11 Pro Max", "iPhone 12", "iPhone 12 mini", "iPhone 13 Pro Max"]) {
+  // eSIM-only worldwide models (Apple Support 118569 & 108044): iPhone Air & iPhone Duo
+  for (const esimOnlyWorldwide of ["iPhone Air", "iPhone Duo"]) {
     const compat = iphoneSimMod.getIphoneSimCompatibility({
-      slug: legacyModel.toLowerCase().replace(/\s+/g, "-"),
-      name: legacyModel,
-      model: legacyModel,
+      slug: esimOnlyWorldwide.toLowerCase().replace(/\s+/g, "-"),
+      name: esimOnlyWorldwide,
+      model: esimOnlyWorldwide,
     });
-    assert.equal(compat.supportsPhysicalSim, true, `${legacyModel} supports Physical SIM hardware`);
-    assert.equal(compat.supportsEsimOnly, false, `${legacyModel} must never invent factory eSIM-only hardware`);
+    assert.equal(compat.compatibilityMode, "esim-only-worldwide", `${esimOnlyWorldwide} is eSIM-only worldwide`);
+    assert.equal(compat.supportsPhysicalSimTray, false, `${esimOnlyWorldwide} has no physical SIM tray`);
+    assert.equal(compat.supportsEsimOnly, true, `${esimOnlyWorldwide} supports eSIM Only`);
   }
 
-  for (const dualSimModel of [
+  // iPhone 11, 12, 13 families support Nano-SIM + eSIM (NOT "Physical SIM only"!), and NEVER factory eSIM-only
+  for (const nanoAndEsimModel of ["iPhone 11 Pro Max", "iPhone 12", "iPhone 12 mini", "iPhone 13 Pro", "iPhone 13 Pro Max"]) {
+    const compat = iphoneSimMod.getIphoneSimCompatibility({
+      slug: nanoAndEsimModel.toLowerCase().replace(/\s+/g, "-"),
+      name: nanoAndEsimModel,
+      model: nanoAndEsimModel,
+    });
+    assert.equal(compat.supportsNanoSimAndEsim, true, `${nanoAndEsimModel} supports Nano-SIM + eSIM per Apple 118569`);
+    assert.equal(compat.supportsEsimOnly, false, `${nanoAndEsimModel} does not have factory eSIM-only hardware`);
+  }
+
+  // Region-dependent models (iPhone 14–18 families, 16e, 17e): eSIM-only in specified regions, Nano-SIM + eSIM elsewhere
+  for (const regionalModel of [
     "iPhone 14",
     "iPhone 14 Pro Max",
     "iPhone 15",
@@ -407,17 +413,25 @@ export async function testUkUsedMediaAndAllIphoneSim({ projectRoot, bundle, outd
     "iPhone 17 Pro Max",
     "iPhone 18 Pro",
     "iPhone 18 Pro Max",
-    "iPhone Duo",
-    "iPhone 19 Pro", // Future Admin-created model
   ]) {
     const compat = iphoneSimMod.getIphoneSimCompatibility({
-      slug: dualSimModel.toLowerCase().replace(/\s+/g, "-"),
-      name: dualSimModel,
-      model: dualSimModel,
+      slug: regionalModel.toLowerCase().replace(/\s+/g, "-"),
+      name: regionalModel,
+      model: regionalModel,
     });
-    assert.equal(compat.supportsPhysicalSim, true, `${dualSimModel} supports Physical SIM`);
-    assert.equal(compat.supportsEsimOnly, true, `${dualSimModel} supports eSIM Only`);
+    assert.equal(compat.appleVerified, true, `${regionalModel} is backed by official Apple 118569/108044 specs`);
+    assert.equal(compat.supportsNanoSimAndEsim, true, `${regionalModel} supports Nano-SIM + eSIM in non-eSIM-only regions`);
+    assert.equal(compat.supportsEsimOnly, true, `${regionalModel} supports eSIM Only in Apple-specified eSIM-only regions`);
   }
+
+  // Future unlisted Admin-created model must NOT invent Apple A-numbers
+  const futureModelCompat = iphoneSimMod.getIphoneSimCompatibility({
+    slug: "iphone-19-pro",
+    name: "iPhone 19 Pro",
+    model: "iPhone 19 Pro",
+  });
+  assert.equal(futureModelCompat.appleVerified, false, "Unlisted future iPhone model must not invent Apple verification");
+  assert.equal(futureModelCompat.hardwareVariants.length, 0, "Unlisted future iPhone model must never invent Apple A-numbers");
 
   // Test independent Physical SIM vs eSIM price switching across Brand New + UK Used iPhones
   const iphone16ProDual = {
@@ -559,8 +573,8 @@ export async function testUkUsedMediaAndAllIphoneSim({ projectRoot, bundle, outd
     legacyHybridUkUsedIphone,
   ]);
   assert.equal(auditRows.length, 2);
-  assert.equal(auditRows[0].configuredPhysicalCount, 2);
-  assert.equal(auditRows[0].configuredEsimCount, 1);
+  assert.equal(auditRows[0].configuredNanoSimEsimCount, 2);
+  assert.equal(auditRows[0].configuredEsimOnlyCount, 1);
   assert.equal(auditRows[1].inventoryLane, "uk-used");
   assert.equal(auditRows[1].status, "needs-sim-classification");
 

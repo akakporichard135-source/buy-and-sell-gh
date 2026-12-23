@@ -57,7 +57,7 @@ import {
   type StoredOrderRequest,
 } from "../../types/order";
 import { formatGhs } from "../../utils/format";
-import { formatSimConfigurationLabel } from "../../catalog/variantHardwareMetadata";
+import { formatRegionOfSaleLabel, formatSimConfigurationLabel } from "../../catalog/variantHardwareMetadata";
 import { ORDER_SPEC_LABELS } from "../../types/order";
 import { orderRequestWhatsAppUrl } from "../../utils/whatsapp";
 
@@ -907,7 +907,7 @@ export function AdminOrderDetailPage() {
                           data-testid="admin-order-item-region"
                           className="inline-block rounded-full bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold"
                         >
-                          Region: {specs.regionOfSale}
+                          Region: {formatRegionOfSaleLabel(specs.regionOfSale)}
                         </span>
                       )}
                       {specs.appleModelIdentifier && (

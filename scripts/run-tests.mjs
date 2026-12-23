@@ -27,6 +27,7 @@ import { testServiceRequestLifecycle } from "./test-service-request-lifecycle.mj
 import { testUkUsedMarketplace } from "./test-uk-used-marketplace.mjs";
 import { testAdminColourSimUpgrade } from "./test-admin-colour-sim-upgrade.mjs";
 import { testUkUsedMediaAndAllIphoneSim } from "./test-uk-used-media-and-all-iphone-sim.mjs";
+import { testIphoneAppleSimCompatibility } from "./test-iphone-apple-sim-compatibility.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -1910,6 +1911,7 @@ try {
   await testUkUsedMarketplace(projectRoot, bundle, outdir);
   await testAdminColourSimUpgrade({ projectRoot, bundle, outdir });
   await testUkUsedMediaAndAllIphoneSim({ projectRoot, bundle, outdir });
+  await testIphoneAppleSimCompatibility({ projectRoot, bundle, outdir });
   await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE);
 
   console.log("All tests passed");
