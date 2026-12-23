@@ -51,11 +51,11 @@ const notifyListeners = () => {
 const readLocalPromotions = (): PromotionCampaign[] => {
   try {
     const raw = localStorage.getItem(PROMOTIONS_STORAGE_KEY);
-    if (!raw) return defaultPromotions;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : defaultPromotions;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return defaultPromotions;
+    return [];
   }
 };
 

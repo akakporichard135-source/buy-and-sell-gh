@@ -6,6 +6,7 @@ import { FormField } from "../components/FormField";
 import { SEO } from "../components/SEO";
 import { SuccessForm } from "../components/SuccessForm";
 import { WhatsAppButton } from "../components/WhatsAppButton";
+import "../styles/service-booking.css";
 import "../styles/service-experience.css";
 
 function normalizeRequestedCondition(raw?: string | null): string {
@@ -103,15 +104,66 @@ export function DeviceRequestPage() {
               <span className="sourcing-form-step-tag">Request Details</span>
               <h2>Tell us the exact device to source</h2>
               <p>
-                Fill in the specifications below. Only essential fields are required — add storage,
+                Fill in your contact details and specifications below. Only essential fields are required — add storage,
                 colour, or SIM preferences if you have them.
               </p>
             </div>
 
-            <SuccessForm serviceType="pre-order" buttonLabel="Submit Sourcing Request">
+            <SuccessForm
+              serviceType="pre-order"
+              buttonLabel="Submit Sourcing Request"
+              whatsappMessageBuilder={({ reference, customerName, details }) =>
+                `Hello Buy & Sell GH, I submitted a Device Sourcing / Pre-Order request (${reference}) for ${customerName}. Device: ${
+                  details.model || "Device"
+                } (${details.storage || "Any storage"}, ${details.condition || "Any condition"}). Budget: ${
+                  details.budget || "To discuss"
+                }.`
+              }
+            >
+              <div className="service-form-section-head sm:col-span-2">
+                <span className="service-form-step-badge">1</span>
+                <div>
+                  <h2>Your Contact Details</h2>
+                  <p>So we can confirm availability, arrival dates, and exact GH₵ pricing.</p>
+                </div>
+              </div>
+
+              <FormField
+                label="Customer full name"
+                name="name"
+                required
+                placeholder="e.g. Kwame Mensah"
+                maxLength={120}
+              />
+              <FormField
+                label="Phone / WhatsApp number"
+                name="phone"
+                type="tel"
+                required
+                placeholder="e.g. 055 197 5451"
+                maxLength={32}
+              />
+              <div className="sm:col-span-2">
+                <FormField
+                  label="Email address"
+                  name="email"
+                  type="email"
+                  placeholder="Optional — e.g. kwame@example.com"
+                  maxLength={254}
+                />
+              </div>
+
+              <div className="service-form-section-head sm:col-span-2">
+                <span className="service-form-step-badge">2</span>
+                <div>
+                  <h2>Device Specifications</h2>
+                  <p>Specify the exact model, capacity, condition, and estimated budget.</p>
+                </div>
+              </div>
+
               <div className="sourcing-form-span-2 sm:col-span-2">
                 <FormField
-                  label="Device model *"
+                  label="Device model"
                   name="model"
                   required
                   defaultValue={requestedModel}
@@ -136,19 +188,30 @@ export function DeviceRequestPage() {
               <FormField
                 label="Preferred condition"
                 name="condition"
+                selectPlaceholder="Select preferred condition"
                 defaultValue={requestedCondition}
                 options={["Brand New", "UK Used", "Either"]}
               />
               <FormField
-                label="Estimated budget (GH₵) *"
+                label="Estimated budget (GH₵)"
                 name="budget"
                 required
                 placeholder="e.g. GH₵ 14,500"
                 maxLength={80}
               />
+
+              <div className="service-form-section-head sm:col-span-2">
+                <span className="service-form-step-badge">3</span>
+                <div>
+                  <h2>Fulfilment &amp; Notes</h2>
+                  <p>Optional payment, SIM preference, or delivery notes.</p>
+                </div>
+              </div>
+
               <FormField
                 label="Preferred payment method"
                 name="payment"
+                selectPlaceholder="Select payment preference"
                 options={["Cash", "Mobile Money", "Bank transfer", "To confirm"]}
               />
               <FormField
@@ -156,20 +219,6 @@ export function DeviceRequestPage() {
                 name="delivery"
                 placeholder="e.g. Dome Pillar 2 pickup, East Legon, Kumasi"
                 maxLength={500}
-              />
-              <FormField
-                label="Your full name *"
-                name="name"
-                required
-                placeholder="Full name"
-                maxLength={120}
-              />
-              <FormField
-                label="Phone / WhatsApp number *"
-                name="phone"
-                required
-                placeholder="e.g. 055 197 5451"
-                maxLength={32}
               />
               <div className="sourcing-form-span-2 sm:col-span-2">
                 <FormField
@@ -225,7 +274,7 @@ export function DeviceRequestPage() {
                   <span>UK Used Marketplace</span>
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>
-                <Link to="/sell-or-trade" className="sourcing-sidebar-link">
+                <Link to="/sell-your-device?action=trade-in" className="sourcing-sidebar-link">
                   <span>Trade In &amp; Upgrade</span>
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>

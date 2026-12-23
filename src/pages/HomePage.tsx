@@ -196,9 +196,6 @@ export function HomePage({
           title="Premium Tech Store in Accra | Buy & Sell GH"
           description="Shop original devices and get trusted trade-in, repair, installment and customer support from Buy & Sell GH in Accra."
         />
-        <div className="home-ref-announcement" style={{ opacity: 0, pointerEvents: "none" }}>
-          &nbsp;
-        </div>
         <section className="home-ref-hero is-dark" style={{ minHeight: "650px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
           <div style={{ width: "90%", maxWidth: "980px", minHeight: "420px", borderRadius: "24px", background: "rgba(255, 255, 255, 0.03)" }} />
         </section>

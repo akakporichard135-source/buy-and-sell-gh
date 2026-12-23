@@ -55,6 +55,7 @@ import { getSelectableStorageOptions, normalizeSpecToken } from "../../utils/var
 import { productWhatsAppUrl } from "../../utils/whatsapp";
 import { ProductPromotionalBadge } from "../promotions/ProductPromotionalBadge";
 import { SEO } from "../SEO";
+import { buildTradeInUrl } from "../../utils/tradeInLinks";
 import { buildProductVariantsJsonLd } from "../../utils/structuredData";
 import { SwipeableProductGallery } from "./SwipeableProductGallery";
 import { SmoothDisclosure } from "../ui/SmoothDisclosure";
@@ -2027,6 +2028,23 @@ export function AppleDeviceConfigurator({
                 )}
               </button>
             </div>
+            <p className="mt-3 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+              <span>Want a standalone Trade-In valuation for your current device before ordering?</span>
+              <Link
+                to={buildTradeInUrl({
+                  action: "trade-in",
+                  productName: activeProduct.name,
+                  productSlug: activeProduct.slug,
+                  storage: selectedStorage || undefined,
+                  color: selectedColor || undefined,
+                  source: "configurator",
+                })}
+                data-testid="cfg-standalone-trade-in-link"
+                className="font-semibold text-[#8a6412] hover:underline whitespace-nowrap"
+              >
+                Open Trade-In form &rsaquo;
+              </Link>
+            </p>
           </section>
 
           {/* UNAVAILABLE COMBINATION / OUT OF STOCK GUARDRAIL + ALTERNATIVE SUGGESTIONS */}

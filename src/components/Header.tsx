@@ -48,7 +48,7 @@ export const MOBILE_NAV_SECTIONS: MobileNavSection[] = [
       { label: "AirPods", to: "/airpods", group: "primary" },
       { label: "Accessories", to: "/accessories", group: "primary" },
       { label: "Special Offers", to: "/offers", group: "secondary" },
-      { label: "Trade In & Upgrade", to: "/sell-or-trade", group: "secondary" },
+      { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in", group: "secondary" },
       { label: "Installment Plans", to: "/installment", group: "secondary" },
     ],
   },
@@ -156,7 +156,7 @@ export const MOBILE_NAV_SECTIONS: MobileNavSection[] = [
       { label: "UK Used AirPods", to: "/uk-used?category=airpods", group: "primary" },
       { label: "Other UK Used Devices", to: "/uk-used?category=other", group: "primary" },
       { label: "Inspection & Grading Standards", to: "/uk-used#uk-used-standards", group: "secondary" },
-      { label: "Trade In & Upgrade", to: "/sell-or-trade", group: "secondary" },
+      { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in", group: "secondary" },
       { label: "Custom UK Used Sourcing", to: "/pre-order?condition=UK%20Used", group: "secondary" },
     ],
   },
@@ -182,7 +182,7 @@ export const MOBILE_NAV_SECTIONS: MobileNavSection[] = [
     subitems: [
       { label: "Contact Us", to: "/contact", isExplore: true, group: "primary" },
       { label: "Repairs & Diagnostics", to: "/repairs", group: "primary" },
-      { label: "Trade In & Upgrade", to: "/sell-or-trade", group: "primary" },
+      { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in", group: "primary" },
       { label: "Installment Plans", to: "/installment", group: "primary" },
       { label: "Warranty & Delivery Info", to: "/shopping-information", group: "secondary" },
       { label: "FAQs", to: "/faq", group: "secondary" },
@@ -841,7 +841,7 @@ export function Header() {
                     <div className="global-curtain-footer">
                       <div className="global-curtain-quick-links">
                         <Link
-                          to="/sell-or-trade"
+                          to="/sell-your-device?action=trade-in"
                           onClick={handleLinkClick}
                           className="global-curtain-quick-link"
                           tabIndex={isSubmenuActive ? -1 : 0}

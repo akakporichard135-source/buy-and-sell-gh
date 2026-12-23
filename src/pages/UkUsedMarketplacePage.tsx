@@ -188,7 +188,7 @@ export function UkUsedMarketplacePage() {
                   <span>Browse Brand New Store</span>
                 </Link>
               )}
-              <Link to="/sell-or-trade" className="bsg-ukused-btn-outline">
+              <Link to="/sell-your-device?action=trade-in" className="bsg-ukused-btn-outline">
                 <span>Trade In &amp; Upgrade</span>
               </Link>
             </div>

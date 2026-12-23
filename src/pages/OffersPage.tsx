@@ -197,19 +197,33 @@ export function OffersPage() {
             >
               <Sparkles size={36} color="#d4af37" style={{ margin: "0 auto 12px" }} />
               <h3 style={{ fontSize: "1.25rem", fontWeight: 700, color: "#1d1d1f", margin: "0 0 6px" }}>
-                No active offers in this category
+                {activeOffers.length === 0
+                  ? "No active promotional campaigns right now"
+                  : "No active offers in this category"}
               </h3>
               <p style={{ color: "#6e6e73", margin: "0 0 16px" }}>
-                Check back soon or explore all our active promotions across the catalogue.
+                {activeOffers.length === 0
+                  ? "New seasonal offers and gift bundles appear here automatically when published by Buy & Sell GH."
+                  : "Check back soon or explore all our active promotions across the catalogue."}
               </p>
-              <button
-                type="button"
-                className="apple-checkout-btn-primary is-gold"
-                style={{ maxWidth: 200, margin: "0 auto" }}
-                onClick={() => setFilterType("all")}
-              >
-                View All Offers
-              </button>
+              {activeOffers.length === 0 ? (
+                <Link
+                  to="/store"
+                  className="apple-checkout-btn-primary is-gold"
+                  style={{ maxWidth: 220, margin: "0 auto", display: "inline-flex", justifyContent: "center", textDecoration: "none" }}
+                >
+                  Explore Store
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="apple-checkout-btn-primary is-gold"
+                  style={{ maxWidth: 200, margin: "0 auto" }}
+                  onClick={() => setFilterType("all")}
+                >
+                  View All Offers
+                </button>
+              )}
             </div>
           ) : (
             <div style={{ display: "grid", gap: 32 }}>

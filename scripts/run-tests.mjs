@@ -30,6 +30,7 @@ import { testUkUsedMediaAndAllIphoneSim } from "./test-uk-used-media-and-all-iph
 import { testIphoneAppleSimCompatibility } from "./test-iphone-apple-sim-compatibility.mjs";
 import { testIphoneOutOfStockUi } from "./test-iphone-out-of-stock-ui.mjs";
 import { testUkUsedSyncAndMediaDeletion } from "./test-uk-used-sync-and-media-deletion.mjs";
+import { testCampaignBannerTradeInAndServices } from "./test-campaign-banner-trade-in-and-services.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -1916,6 +1917,7 @@ try {
   await testIphoneAppleSimCompatibility({ projectRoot, bundle, outdir });
   await testIphoneOutOfStockUi({ projectRoot, bundle, outdir });
   await testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outdir });
+  await testCampaignBannerTradeInAndServices();
   await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE);
 
   console.log("All tests passed");

@@ -1,63 +1,56 @@
-import { ChevronRight, Pause, Play } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
-import type { PromotionCampaign } from "../../types/promotion";
-import { isPromotionCurrentlyActive } from "../../promotions/promotionEngine";
-
-interface AnnouncementItem {
-  id: string;
-  text: string;
-  destination: string;
-  title: string;
-}
+import {
+  getActiveAnnouncementCampaigns,
+  type AnnouncementBannerItem,
+} from "../../promotions/announcementCampaigns";
 
 export function PromotionalAnnouncementBar() {
-  const { promotions } = useCart();
+  const { promotions, refreshPromotions } = useCart();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [clockTick, setClockTick] = useState(() => Date.now());
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Extract active campaigns with announcement text enabled
-  const announcements: AnnouncementItem[] = useMemo(() => {
-    const list: AnnouncementItem[] = [];
-    const active = promotions.filter(
-      (p) =>
-        isPromotionCurrentlyActive(p) &&
-        p.showOnAnnouncementBar &&
-        p.announcementBarText &&
-        p.announcementBarText.trim()
-    );
+  // Revalidate fresh promotions from Supabase on mount so removed/unpublished
+  // campaigns never linger from stale client state.
+  useEffect(() => {
+    void refreshPromotions();
+  }, [refreshPromotions]);
 
-    active.forEach((p) => {
-      list.push({
-        id: p.id,
-        text: p.announcementBarText!.trim(),
-        destination: p.ctaDestination || `/offers#${p.slug}`,
-        title: p.title,
-      });
-    });
+  // Periodically re-evaluate campaign flight windows when any promotion has a start or end date,
+  // so expired banners vanish automatically without requiring a manual page reload.
+  const hasDatedCampaigns = useMemo(
+    () => promotions.some((p) => Boolean(p.startDate || p.endDate)),
+    [promotions]
+  );
 
-    // Default fallback announcement if none explicitly enabled
-    if (list.length === 0) {
-      list.push({
-        id: "default-tradein",
-        text: "Trade in your current device toward your next Apple upgrade in Accra.",
-        destination: "/sell-or-trade",
-        title: "Trade-In & Upgrade",
-      });
-      list.push({
-        id: "default-offers",
-        text: "Explore special promotional offers, free gifts and genuine Apple discounts.",
-        destination: "/offers",
-        title: "Special Offers",
-      });
+  useEffect(() => {
+    if (!hasDatedCampaigns) return;
+    const interval = window.setInterval(() => {
+      setClockTick(Date.now());
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, [hasDatedCampaigns]);
+
+  // Extract ONLY active, published, date-eligible campaigns configured for the announcement bar.
+  // Never injects hardcoded fallback messages when no active campaign exists.
+  const announcements: AnnouncementBannerItem[] = useMemo(() => {
+    return getActiveAnnouncementCampaigns(promotions, new Date(clockTick));
+  }, [promotions, clockTick]);
+
+  // Keep index safely within bounds when campaigns are added, removed, or expire
+  useEffect(() => {
+    if (announcements.length === 0) {
+      setCurrentIndex(0);
+    } else if (currentIndex >= announcements.length) {
+      setCurrentIndex(0);
     }
+  }, [announcements.length, currentIndex]);
 
-    return list;
-  }, [promotions]);
-
-  // Handle automatic rotation
+  // Handle automatic rotation only when multiple active campaigns exist
   useEffect(() => {
     if (announcements.length <= 1 || isPaused) {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -76,9 +69,12 @@ export function PromotionalAnnouncementBar() {
     };
   }, [announcements.length, isPaused]);
 
+  // Completely hide the campaign banner (zero DOM node, zero blank space) when no active campaign exists
   if (announcements.length === 0) return null;
 
-  const current = announcements[currentIndex] || announcements[0];
+  const activeIndex = currentIndex % announcements.length;
+  const current = announcements[activeIndex];
+  const isExternal = /^https?:\/\//i.test(current.destination);
 
   return (
     <aside
@@ -119,7 +115,7 @@ export function PromotionalAnnouncementBar() {
           {current.text}
         </span>
 
-        {current.destination.startsWith("http") ? (
+        {isExternal ? (
           <a
             href={current.destination}
             target="_blank"
@@ -135,7 +131,7 @@ export function PromotionalAnnouncementBar() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>Learn more</span>
+            <span>{current.ctaLabel}</span>
             <ChevronRight size={13} aria-hidden="true" />
           </a>
         ) : (
@@ -152,7 +148,7 @@ export function PromotionalAnnouncementBar() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>Explore offer</span>
+            <span>{current.ctaLabel}</span>
             <ChevronRight size={13} aria-hidden="true" />
           </Link>
         )}
@@ -166,17 +162,17 @@ export function PromotionalAnnouncementBar() {
               marginLeft: 8,
             }}
           >
-            {announcements.map((_, idx) => (
+            {announcements.map((item, idx) => (
               <button
-                key={idx}
+                key={item.id}
                 type="button"
                 aria-label={`Go to announcement ${idx + 1}`}
                 onClick={() => setCurrentIndex(idx)}
                 style={{
-                  width: idx === currentIndex ? 14 : 5,
+                  width: idx === activeIndex ? 14 : 5,
                   height: 5,
                   borderRadius: 999,
-                  background: idx === currentIndex ? "#d4af37" : "#d2d2d7",
+                  background: idx === activeIndex ? "#d4af37" : "#d2d2d7",
                   border: "none",
                   padding: 0,
                   cursor: "pointer",

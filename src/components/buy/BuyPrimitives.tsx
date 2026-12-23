@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Check, ShieldCheck, Truck, Store, MessageCircle, ShoppingBag } from "lucide-react";
 import { SwipeableProductGallery } from "./SwipeableProductGallery";
 import { buildColorVariantId, normalizeColorKey } from "../../utils/variantSelection";
+import { buildTradeInUrl } from "../../utils/tradeInLinks";
 import "../../styles/apple-buy-experience.css";
 
 export function useBuyEntrySelection(): { storage?: string; color?: string; size?: string } {
@@ -283,22 +284,28 @@ export function BuyColorSwatches({
 export interface BuyTradeInStepProps {
   tradeInSelected: boolean;
   onSelect: (tradeIn: boolean) => void;
+  productName?: string;
+  productSlug?: string;
 }
 
-export function BuyTradeInStep({ tradeInSelected, onSelect }: BuyTradeInStepProps) {
-  const [deviceType, setDeviceType] = React.useState("iPhone");
-  const [condition, setCondition] = React.useState("Working & Flawless");
+export function BuyTradeInStep({ tradeInSelected, onSelect, productName, productSlug }: BuyTradeInStepProps) {
+  const standaloneTradeInPath = buildTradeInUrl({
+    action: "trade-in",
+    productName,
+    productSlug,
+    source: "buy-page",
+  });
 
   return (
     <section className="apple-buy-step">
       <div className="apple-buy-step-header">
-        <h3 className="apple-buy-step-title">Buy &amp; Sell GH Trade-in. <span>Get credit toward your upgrade.</span></h3>
-        <p className="apple-buy-step-subtitle">Trade in your current device with our Dome team for instant value toward this purchase.</p>
+        <h3 className="apple-buy-step-title">Buy &amp; Sell GH Trade-In. <span>Apply credit toward your upgrade.</span></h3>
+        <p className="apple-buy-step-subtitle">Include a physical trade-in during checkout or request a standalone valuation first.</p>
       </div>
       <div className="apple-buy-cards-grid">
         <BuyOptionCard
-          title="Yes, evaluate my trade-in"
-          subtitle="Our team will inspect your device in Dome or evaluate photos on WhatsApp for upgrade credit."
+          title="Yes, include Trade-In at checkout"
+          subtitle="Provide your trade-in device details at checkout. Final credit is confirmed after physical inspection at Dome Pillar 2."
           selected={tradeInSelected}
           onClick={() => onSelect(true)}
         />
@@ -310,66 +317,41 @@ export function BuyTradeInStep({ tradeInSelected, onSelect }: BuyTradeInStepProp
         />
       </div>
 
-      {tradeInSelected && (
-        <div
+      <div
+        style={{
+          marginTop: 14,
+          padding: "14px 16px",
+          background: "#fbfbfd",
+          borderRadius: 14,
+          border: "1px solid #e5e5ea",
+          fontSize: "0.85rem",
+          color: "#424245",
+          lineHeight: 1.5,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 10,
+        }}
+      >
+        <span>
+          {tradeInSelected
+            ? "Trade-in credit is never deducted automatically online; final valuation is confirmed after physical inspection in Accra."
+            : "Want a standalone Sell or Trade-In valuation before placing an order?"}
+        </span>
+        <Link
+          to={standaloneTradeInPath}
+          data-testid="buy-standalone-trade-in-link"
           style={{
-            marginTop: 16,
-            padding: "18px 20px",
-            background: "#fbfbfd",
-            borderRadius: 16,
-            border: "1px solid #d2d2d7",
+            color: "#8a6412",
+            fontWeight: 700,
+            textDecoration: "none",
+            whiteSpace: "nowrap",
           }}
         >
-          <h4 style={{ margin: "0 0 12px", fontSize: "0.98rem", fontWeight: 700, color: "#1d1d1f" }}>
-            Select your trade-in device category
-          </h4>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10, marginBottom: 14 }}>
-            {["iPhone", "Mac", "iPad", "Apple Watch", "Other Brand"].map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setDeviceType(type)}
-                className={`apple-buy-card ${deviceType === type ? "is-selected" : ""}`}
-                style={{ padding: "12px 14px", minHeight: "auto", textAlign: "center" }}
-              >
-                <span style={{ fontSize: "0.9rem", fontWeight: 600 }}>{type}</span>
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-            {[
-              { label: "Working & Flawless", desc: "No cracks, full battery health" },
-              { label: "Normal Everyday Wear", desc: "Light scratches, all functional" },
-              { label: "Cracked or Minor Faults", desc: "Screen cracks or battery replacement needed" },
-            ].map((cond) => (
-              <button
-                key={cond.label}
-                type="button"
-                onClick={() => setCondition(cond.label)}
-                className={`apple-buy-card ${condition === cond.label ? "is-selected" : ""}`}
-                style={{ flex: "1 1 200px", padding: "10px 14px", minHeight: "auto" }}
-              >
-                <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>{cond.label}</div>
-                <div style={{ fontSize: "0.75rem", color: "#86868b" }}>{cond.desc}</div>
-              </button>
-            ))}
-          </div>
-
-          <div
-            style={{
-              padding: "10px 14px",
-              background: "#e8f5e9",
-              borderRadius: 10,
-              fontSize: "0.84rem",
-              color: "#2e7d32",
-              lineHeight: 1.4,
-            }}
-          >
-            <strong>Note on trade-in value:</strong> Bring your {deviceType} ({condition.toLowerCase()}) to our showroom at Dome Pillar 2 or send photos via WhatsApp. We do not automatically deduct trade-in value online; your credit will be finalized in person upon physical verification.
-          </div>
-        </div>
-      )}
+          Open Trade-In form &rsaquo;
+        </Link>
+      </div>
     </section>
   );
 }

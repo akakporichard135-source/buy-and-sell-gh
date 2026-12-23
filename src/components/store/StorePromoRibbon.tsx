@@ -14,10 +14,9 @@ export function StorePromoRibbon({
 }) {
   const { mainStore } = useCms();
   const activeConfig = configOverride || mainStore;
-  const rawSlides =
-    activeConfig?.promoRibbonSlides && activeConfig.promoRibbonSlides.length > 0
-      ? activeConfig.promoRibbonSlides
-      : defaultMainStoreConfig.promoRibbonSlides || [];
+  const rawSlides = Array.isArray(activeConfig?.promoRibbonSlides)
+    ? activeConfig.promoRibbonSlides
+    : defaultMainStoreConfig.promoRibbonSlides || [];
 
   const slides = rawSlides.filter((slide) => slide.visible !== false && slide.text.trim() !== "");
   const [index, setIndex] = useState(0);

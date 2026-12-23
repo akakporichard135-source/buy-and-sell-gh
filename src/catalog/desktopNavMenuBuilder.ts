@@ -282,7 +282,7 @@ export function buildDesktopMegaMenu(
             variant: "secondary",
             items: [
               { label: "Special Offers", to: "/offers" },
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
               { label: "Installment Plans", to: "/installment" },
               { label: "Pre-Order & Device Request", to: "/pre-order" },
               { label: "Gift Cards", to: "/gift-cards" },
@@ -350,7 +350,7 @@ export function buildDesktopMegaMenu(
             items: [
               ...macAccessories,
               { label: "All Accessories", to: "/accessories" },
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
               { label: "Installment Plans", to: "/installment" },
             ],
           },
@@ -403,7 +403,7 @@ export function buildDesktopMegaMenu(
             items: [
               ...ipadAccessories,
               { label: "All Accessories", to: "/accessories" },
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
             ],
           },
           {
@@ -458,7 +458,7 @@ export function buildDesktopMegaMenu(
             items: [
               ...iphoneAccessories,
               { label: "All Accessories", to: "/accessories" },
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
               { label: "Installment Plans", to: "/installment" },
             ],
           },
@@ -514,7 +514,7 @@ export function buildDesktopMegaMenu(
             items: [
               ...watchAccessories,
               { label: "All Accessories", to: "/accessories" },
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
             ],
           },
           {
@@ -670,7 +670,7 @@ export function buildDesktopMegaMenu(
             variant: "secondary",
             items: [
               { label: "Inspection & Grading Standards", to: "/uk-used#uk-used-standards" },
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
               { label: "Custom UK Used Sourcing", to: "/pre-order?condition=UK%20Used" },
               { label: "Installment Plans", to: "/installment" },
             ],
@@ -733,7 +733,7 @@ export function buildDesktopMegaMenu(
             heading: "More from Buy & Sell GH",
             variant: "secondary",
             items: [
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
               { label: "Installment Plans", to: "/installment" },
               { label: "Delivery & Pickup Info", to: "/shopping-information" },
             ],
@@ -764,7 +764,7 @@ export function buildDesktopMegaMenu(
             heading: "Order & Device Support",
             variant: "secondary",
             items: [
-              { label: "Trade In & Upgrade", to: "/sell-or-trade" },
+              { label: "Trade In & Upgrade", to: "/sell-your-device?action=trade-in" },
               { label: "Installment Plans", to: "/installment" },
               { label: "Pre-Order & Device Request", to: "/pre-order" },
               { label: "Special Offers", to: "/offers" },

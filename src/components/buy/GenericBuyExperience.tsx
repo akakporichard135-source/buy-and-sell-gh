@@ -412,7 +412,12 @@ export function GenericBuyExperience({
 
       {/* Trade-in */}
       {family !== "accessories" && (
-        <BuyTradeInStep tradeInSelected={tradeIn} onSelect={setTradeIn} />
+        <BuyTradeInStep
+          tradeInSelected={tradeIn}
+          onSelect={setTradeIn}
+          productName={name}
+          productSlug={effectiveProduct?.slug || slug}
+        />
       )}
 
       {/* Summary */}

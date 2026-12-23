@@ -1,4 +1,3 @@
-import { Share2 } from "lucide-react";
 import { useCms } from "../cms/CmsContext";
 import {
   resolveEffectiveImageUrl,
@@ -9,8 +8,8 @@ import {
 import { defaultPageContent } from "../cms/defaultCmsData";
 import { FormField } from "../components/FormField";
 import { SEO } from "../components/SEO";
+import { ServiceBookingPage } from "../components/ServiceBookingPage";
 import { SuccessForm } from "../components/SuccessForm";
-import { WhatsAppButton } from "../components/WhatsAppButton";
 import defaultReferralCampaign from "../assets/homepage/owner-refer-friend.jpg";
 
 export function ReferFriendPage() {
@@ -20,71 +19,125 @@ export function ReferFriendPage() {
 
   const title = referral?.title || "Refer a Friend";
   const eyebrow = referral?.eyebrow || "Refer a Friend";
-  const heading = referral?.heading || "Good tech is better when shared.";
+  const heading = referral?.heading || "Good tech is better when shared";
   const subtitle =
     referral?.subtitle ||
-    "Send a simple referral enquiry for someone looking for a device, repair, trade-in or pre-order.";
+    "Refer someone looking for a genuine Apple device, trade-in, repair, or custom pre-order in Accra.";
   const rawImage = referral?.image?.trim() || "";
   const image =
     !rawImage || rawImage.startsWith("/assets/homepage/")
       ? defaultReferralCampaign
       : rawImage;
-  const sideCardHeading = referral?.sideCardHeading || "Referral note";
   const sideCardText =
     referral?.sideCardText ||
-    "No reward or discount is promised here unless Buy & Sell GH confirms a current offer directly.";
-  const whatsappLabel = referral?.whatsappLabel || "Referral WhatsApp";
+    "Our Accra team will reach out politely to assist your friend with verified stock, pricing, or service guidance. Rewards or discounts apply only when explicitly confirmed by Buy & Sell GH.";
+  const assistance =
+    "Prefer to introduce your friend directly in a quick chat? Connect with our team on WhatsApp.";
+
+  const frameStyle = resolveImageFrameStyle(referral?.imagePresentation, { isMobile });
+  const imgStyle = resolveImagePresentationStyle(referral?.imagePresentation, {
+    isMobile,
+    defaultFit: "cover",
+    sectionBackground: "#f5f5f7",
+  });
+  const resolvedImg = resolveEffectiveImageUrl(image, referral?.imagePresentation);
+
+  const asideVisual = (
+    <div className="service-aside-media" style={frameStyle || undefined}>
+      <img src={resolvedImg} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+    </div>
+  );
 
   return (
     <>
       <SEO
-        title={title}
+        title={`${title} | Buy & Sell GH`}
         description="Refer someone to Buy & Sell GH for phones, repairs, trade-ins, pre-orders and tech support."
       />
-      <section className="service-hero service-hero-light">
-        <div>
-          <p className="campaign-eyebrow">{eyebrow}</p>
-          <h1>{heading}</h1>
-          <p>{subtitle}</p>
-        </div>
-        {(() => {
-          const frameStyle = resolveImageFrameStyle(referral?.imagePresentation, { isMobile });
-          const imgStyle = resolveImagePresentationStyle(referral?.imagePresentation, {
-            isMobile,
-            defaultFit: "cover",
-            sectionBackground: "#f5f5f7",
-          });
-          const resolvedImg = resolveEffectiveImageUrl(image, referral?.imagePresentation);
-          return frameStyle ? (
-            <div className="overflow-hidden rounded-2xl" data-image-frame-bg="custom" style={frameStyle}>
-              <img src={resolvedImg} alt={heading} loading="eager" decoding="async" style={imgStyle} />
+      <ServiceBookingPage
+        category={eyebrow}
+        title={heading}
+        description={subtitle}
+        guidance={sideCardText}
+        assistance={assistance}
+        asideExtra={asideVisual}
+      >
+        <SuccessForm
+          serviceType="referral"
+          buttonLabel="Submit Referral"
+          whatsappMessageBuilder={({ reference, customerName, details }) =>
+            `Hello Buy & Sell GH, I submitted a Refer a Friend request (${reference}) from ${customerName} for ${
+              details.friendName || "my friend"
+            } (${details.interest || "device enquiry"}).`
+          }
+        >
+          <div className="service-form-section-head service-booking-wide">
+            <span className="service-form-step-badge">1</span>
+            <div>
+              <h2>Your Details</h2>
+              <p>So we know who referred them.</p>
             </div>
-          ) : (
-            <img src={resolvedImg} alt={heading} loading="eager" decoding="async" style={imgStyle} />
-          );
-        })()}
-      </section>
-      <section className="section service-layout">
-        <SuccessForm serviceType="referral" buttonLabel="Submit Referral">
-          <FormField label="Your name" name="yourName" required maxLength={120} />
-          <FormField label="Your phone number" name="yourPhone" required maxLength={32} />
-          <FormField label="Friend's name" name="friendName" required maxLength={120} />
-          <FormField label="Friend's phone number" name="friendPhone" required maxLength={32} />
+          </div>
+
           <FormField
-            label="What do they need?"
-            name="interest"
-            options={["Buy a device", "Sell or trade", "Repair", "Pre-order", "Gift card enquiry", "Not sure"]}
+            label="Your full name"
+            name="yourName"
             required
+            maxLength={120}
+            placeholder="e.g. Efua Mensah"
           />
-          <FormField label="Additional note" name="details" textarea maxLength={1200} />
+          <FormField
+            label="Your phone number"
+            name="yourPhone"
+            type="tel"
+            required
+            maxLength={32}
+            placeholder="e.g. 055 197 5451"
+          />
+
+          <div className="service-form-section-head service-booking-wide">
+            <span className="service-form-step-badge">2</span>
+            <div>
+              <h2>Your Friend's Details</h2>
+              <p>Tell us who to contact and what they are looking for.</p>
+            </div>
+          </div>
+
+          <FormField
+            label="Friend's full name"
+            name="friendName"
+            required
+            maxLength={120}
+            placeholder="e.g. Kojo Appiah"
+          />
+          <FormField
+            label="Friend's phone number"
+            name="friendPhone"
+            type="tel"
+            required
+            maxLength={32}
+            placeholder="e.g. 024 000 0000"
+          />
+          <div className="service-booking-wide">
+            <FormField
+              label="What do they need?"
+              name="interest"
+              selectPlaceholder="Select what they need"
+              options={["Buy a device", "Sell or trade", "Repair", "Pre-order", "Gift card enquiry", "Not sure"]}
+              required
+            />
+          </div>
+          <div className="service-booking-wide">
+            <FormField
+              label="Additional note"
+              name="details"
+              textarea
+              maxLength={1200}
+              placeholder="Optional — specific model, budget, or best time to contact them."
+            />
+          </div>
         </SuccessForm>
-        <aside className="service-side-card">
-          <Share2 size={24} />
-          <h2>{sideCardHeading}</h2>
-          <p>{sideCardText}</p>
-          <WhatsAppButton className="mt-6 w-full">{whatsappLabel}</WhatsAppButton>
-        </aside>
-      </section>
+      </ServiceBookingPage>
     </>
   );
 }

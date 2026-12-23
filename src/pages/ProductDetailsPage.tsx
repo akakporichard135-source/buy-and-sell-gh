@@ -33,6 +33,7 @@ import { resolveColorOptions } from "../utils/productColors";
 import { getSelectableStorageOptions, normalizeSpecToken } from "../utils/variantSelection";
 import { hasOwnerUploadedProductImages, resolveProductGallery, resolveProductImage } from "../utils/productImages";
 import { buildProductVariantsJsonLd } from "../utils/structuredData";
+import { buildTradeInUrl } from "../utils/tradeInLinks";
 import { productWhatsAppUrl } from "../utils/whatsapp";
 import { SwipeableProductGallery } from "../components/buy/SwipeableProductGallery";
 import { BuyColorSwatches, useBuyEntrySelection } from "../components/buy/BuyPrimitives";
@@ -825,6 +826,23 @@ export function ProductDetailsPage() {
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <a className="btn-secondary" href={`tel:+${business.whatsapp.primary.replace(/^\+/, "")}`}><Phone size={18} /> Call Shop</a>
             <button className="btn-secondary" type="button" onClick={handleShare}><Share2 size={18} /> Share Product</button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/40 px-4 py-3 text-xs text-ink/80">
+            <span>Have a device to swap or sell toward this model?</span>
+            <Link
+              to={buildTradeInUrl({
+                action: "trade-in",
+                productName: product.name,
+                productSlug: product.slug,
+                storage: storage || undefined,
+                color: color || undefined,
+                source: "product-page",
+              })}
+              data-testid="pdp-trade-in-link"
+              className="font-bold text-[#8a6412] hover:underline whitespace-nowrap"
+            >
+              Start Trade-In request &rsaquo;
+            </Link>
           </div>
           <div className="product-purchase-assurance" aria-label="Ordering reassurance">
             <span><CheckCircle2 size={16} /> Order request reviewed before payment</span>

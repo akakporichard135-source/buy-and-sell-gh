@@ -86,7 +86,7 @@ interface BundleItem {
 export function AdminPromotionsPage() {
   const { products, saveProduct, refreshProducts } = useProductCatalog();
   const { promotionPresentations, updatePromotionPresentations } = useCms();
-  const [promotions, setPromotions] = useState<PromotionCampaign[]>(defaultPromotions);
+  const [promotions, setPromotions] = useState<PromotionCampaign[]>([]);
   const [editingFlyerPres, setEditingFlyerPres] = useState<{
     desktop?: ImagePresentationConfig;
     mobile?: ImagePresentationConfig;
@@ -3045,7 +3045,7 @@ export function AdminPromotionsPage() {
                       />
                       <div className="flex-1">
                         <div className="text-xs font-bold text-slate-900">Homepage Announcement Bar</div>
-                        <div className="text-[11px] text-slate-500">Rotate in the slim top announcement bar above the navigation.</div>
+                        <div className="text-[11px] text-slate-500">Display automatically in the top campaign banner while this campaign is active and within its flight dates. Hidden automatically when inactive or expired.</div>
                       </div>
                     </label>
 

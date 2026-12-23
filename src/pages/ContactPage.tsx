@@ -1,4 +1,5 @@
-import { ExternalLink, Mail, MapPin, Phone } from "lucide-react";
+import { ArrowUpRight, ExternalLink, Mail, MapPin, Phone } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useCms } from "../cms/CmsContext";
 import { defaultPageContent } from "../cms/defaultCmsData";
 import { FormField } from "../components/FormField";
@@ -6,18 +7,18 @@ import { SEO } from "../components/SEO";
 import { SuccessForm } from "../components/SuccessForm";
 import { WhatsAppButton } from "../components/WhatsAppButton";
 import { business } from "../config/business";
+import "../styles/service-booking.css";
 import "../styles/service-experience.css";
 
 export function ContactPage() {
   const { settings, pages } = useCms();
   const contact = pages?.contact || defaultPageContent.contact;
 
-  const title = contact?.title || "Talk to Buy & Sell GH";
-  const eyebrow = contact?.eyebrow || "Contact";
+  const eyebrow = contact?.eyebrow || "Contact & Support";
   const heading = contact?.heading || "Talk to Buy & Sell GH";
   const subtitle =
     contact?.subtitle ||
-    "Call, WhatsApp, send a message, or confirm a visit to the shop in Accra.";
+    "Call, WhatsApp, send a message, or confirm a visit to our Dome Pillar 2 showroom in Accra.";
   const visitHeading = contact?.visitHeading || "Visit the shop";
   const visitNotice =
     contact?.visitNotice ||
@@ -35,8 +36,8 @@ export function ContactPage() {
   return (
     <div className="service-experience-page contact-experience">
       <SEO
-        title="Contact Buy & Sell GH"
-        description="Contact Buy & Sell GH by phone or WhatsApp, visit Accra Dome Pillar 2 No Visa, or submit a contact form."
+        title="Contact & Support | Buy & Sell GH"
+        description="Contact Buy & Sell GH by phone or WhatsApp, visit Accra Dome Pillar 2 No Visa, or submit a support message."
       />
       <section className="contact-experience-hero">
         <p className="eyebrow-dark">{eyebrow}</p>
@@ -86,13 +87,91 @@ export function ContactPage() {
             ))}
           </div>
           <WhatsAppButton className="w-full">Open WhatsApp</WhatsAppButton>
+
+          <div className="mt-5 rounded-xl border border-black/8 bg-[#fbfbfd] p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#8a6412]">
+              Dedicated Services
+            </p>
+            <div className="mt-2.5 flex flex-col gap-2 text-sm font-semibold">
+              <Link to="/sell-your-device" className="flex items-center justify-between text-[#1d1d1f] hover:text-[#8a6412]">
+                <span>Sell or Trade-In a Device</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+              <Link to="/repairs" className="flex items-center justify-between text-[#1d1d1f] hover:text-[#8a6412]">
+                <span>Book a Repair</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+              <Link to="/installment" className="flex items-center justify-between text-[#1d1d1f] hover:text-[#8a6412]">
+                <span>Installment Plans (Pay Small-Small)</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+              <Link to="/pre-order" className="flex items-center justify-between text-[#1d1d1f] hover:text-[#8a6412]">
+                <span>Device Sourcing &amp; Pre-Order</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+              <Link to="/track-order" className="flex items-center justify-between text-[#1d1d1f] hover:text-[#8a6412]">
+                <span>Track an Existing Order</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
         </aside>
         <div>
-          <SuccessForm serviceType="contact" buttonLabel="Submit contact message">
-            <FormField label="Name" name="name" required maxLength={120} />
-            <FormField label="Phone number" name="phone" required maxLength={32} />
-            <FormField label="Subject" name="subject" maxLength={160} />
-            <FormField label="Message" name="message" textarea required maxLength={2000} />
+          <SuccessForm
+            serviceType="contact"
+            buttonLabel="Submit Support Message"
+            whatsappMessageBuilder={({ reference, customerName, details }) =>
+              `Hello Buy & Sell GH, I submitted a Contact / Support message (${reference}) from ${customerName}${
+                details.subject ? ` regarding "${details.subject}"` : ""
+              }.`
+            }
+          >
+            <div className="service-form-section-head sm:col-span-2">
+              <span className="service-form-step-badge">1</span>
+              <div>
+                <h2>Send Us a Message</h2>
+                <p>Ask about product availability, order updates, warranty, or showroom pickup.</p>
+              </div>
+            </div>
+
+            <FormField
+              label="Full name"
+              name="name"
+              required
+              maxLength={120}
+              placeholder="e.g. Kwame Mensah"
+            />
+            <FormField
+              label="Phone number"
+              name="phone"
+              type="tel"
+              required
+              maxLength={32}
+              placeholder="e.g. 055 197 5451"
+            />
+            <FormField
+              label="Email address"
+              name="email"
+              type="email"
+              maxLength={254}
+              placeholder="Optional — e.g. kwame@example.com"
+            />
+            <FormField
+              label="Subject"
+              name="subject"
+              maxLength={160}
+              placeholder="e.g. Stock availability, Order enquiry, Showroom visit"
+            />
+            <div className="sm:col-span-2">
+              <FormField
+                label="Message"
+                name="message"
+                textarea
+                required
+                maxLength={2000}
+                placeholder="How can our Accra team help you today?"
+              />
+            </div>
           </SuccessForm>
           <div className="contact-visit-details">
             <p className="eyebrow-dark">{visitHeading}</p>

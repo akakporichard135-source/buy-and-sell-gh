@@ -10,7 +10,7 @@ const footerColumns = [
   },
   {
     title: "Services",
-    links: [["Trade In", "/sell-or-trade"], ["Repairs", "/repairs"], ["Installment", "/installment"], ["Visa Card Trading", "/gift-cards"], ["Pre-Order", "/pre-order"], ["Refer a Friend", "/refer-a-friend"]],
+    links: [["Trade In", "/sell-your-device?action=trade-in"], ["Repairs", "/repairs"], ["Installment", "/installment"], ["Visa Card Trading", "/gift-cards"], ["Pre-Order", "/pre-order"], ["Refer a Friend", "/refer-a-friend"]],
   },
   {
     title: "Account",
@@ -22,7 +22,7 @@ const footerColumns = [
   },
   {
     title: "Support",
-    links: [["Contact Support", "/contact"], ["Device Request", "/pre-order"], ["Sell or Trade", "/sell-or-trade"]],
+    links: [["Contact Support", "/contact"], ["Device Request", "/pre-order"], ["Sell or Trade", "/sell-your-device"]],
   },
 ];
 

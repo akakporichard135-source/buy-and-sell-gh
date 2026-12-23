@@ -16,7 +16,7 @@ export function StoreCategoryTrustBar() {
       title: "Trade-In & Upgrade",
       copy: "Trade your current iPhone or MacBook towards your purchase with instant evaluation and credit.",
       linkText: "Start a trade-in quote",
-      to: "/sell-or-trade?mode=upgrade",
+      to: "/sell-your-device?action=trade-in",
       isExternal: false,
     },
     {

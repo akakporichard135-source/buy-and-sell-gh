@@ -132,7 +132,7 @@ export function MarketplaceCatalogue({ products, categoryLabels, getCategory, lo
           ) : (
             <div className="marketplace-empty-actions">
               <Link className="btn-primary" to="/pre-order">Request a device</Link>
-              <Link className="btn-secondary" to="/sell-or-trade?mode=sell">Sell a device</Link>
+              <Link className="btn-secondary" to="/sell-your-device?action=sell">Sell a device</Link>
             </div>
           )}
         </div>

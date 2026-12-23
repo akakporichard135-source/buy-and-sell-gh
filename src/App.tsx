@@ -212,9 +212,10 @@ function PublicShell() {
           <Route path="/refer-a-friend" element={<ReferFriendPage />} />
           <Route path="/refer-friend" element={<Navigate to="/refer-a-friend" replace />} />
           <Route path="/product/:slug" element={<ProductDetailsPage />} />
+          <Route path="/sell-your-device" element={<SellTradePage />} />
           <Route path="/sell-or-trade" element={<SellTradePage />} />
-          <Route path="/trade-in" element={<Navigate to="/sell-or-trade" replace />} />
-          <Route path="/sell-trade" element={<Navigate to="/sell-or-trade" replace />} />
+          <Route path="/trade-in" element={<RedirectPreservingSearch to="/sell-your-device" />} />
+          <Route path="/sell-trade" element={<RedirectPreservingSearch to="/sell-your-device" />} />
           <Route path="/services" element={<Navigate to="/store" replace />} />
           <Route path="/pre-order" element={<DeviceRequestPage />} />
           <Route path="/device-request" element={<Navigate to="/pre-order" replace />} />
@@ -242,6 +243,11 @@ function PublicShell() {
     </div>
     </BuyJourneyProvider>
   );
+}
+
+function RedirectPreservingSearch({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
 }
 
 function RouteLoading() {
