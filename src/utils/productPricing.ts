@@ -162,7 +162,7 @@ export function getCardPriceDisplay(product: Product): CardPriceDisplay {
 }
 
 /**
- * Availability-aware storefront card pricing helper used across Homepage, Store,
+ * Availability-aware storefront card pricing helper used across Store,
  * Category pages, Search, and Related sections.
  *
  * - Never invents a price.

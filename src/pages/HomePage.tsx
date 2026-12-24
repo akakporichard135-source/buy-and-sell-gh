@@ -18,11 +18,9 @@ import {
 } from "../cms/imagePresentation";
 import { useUnifiedStudioImageUrl } from "../cms/unifiedProductCutout";
 import { useProductCatalog } from "../catalog/ProductCatalogContext";
-import { isProductOrderable } from "../catalog/productCatalog";
-import { isProductUkUsedOnly } from "../catalog/conditionIsolation";
 import { getPublicPurchaseAction } from "../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath } from "../catalog/productExperience";
-import { formatPrice, resolveStorefrontCardPrice } from "../utils/productPricing";
+import { resolveHomepageAvailabilityLabel } from "../utils/homepagePricing";
 import { SEO } from "../components/SEO";
 import { buildStoreOrganizationJsonLd } from "../utils/structuredData";
 import { HomepageSectionRenderer } from "../components/homepage/HomepageSectionRenderer";
@@ -185,30 +183,6 @@ function resolveCampaignCategoryLineup(
   return null;
 }
 
-function resolveCategoryStartingPriceText(
-  categoryName: string,
-  products: Product[]
-): string | null {
-  let minPrice = Number.POSITIVE_INFINITY;
-  for (const product of products) {
-    if (product.archived || isProductUkUsedOnly(product)) continue;
-    if (product.category !== categoryName) continue;
-    if (!isProductOrderable(product)) continue;
-    const activePurchasableVariants = (product.variants ?? []).filter(
-      (v) => v.available !== false && v.price > 0 && v.stockQuantity > 0
-    );
-    if ((product.variants ?? []).length > 0) {
-      for (const v of activePurchasableVariants) {
-        if (v.price < minPrice) minPrice = v.price;
-      }
-    } else if (product.price > 0 && !product.priceOnRequest) {
-      if (product.price < minPrice) minPrice = product.price;
-    }
-  }
-  if (!Number.isFinite(minPrice) || minPrice <= 0) return null;
-  return `From ${formatPrice(minPrice)}`;
-}
-
 function resolveCampaignCatalogProduct(
   campaign: Pick<Campaign, "id" | "title" | "productId" | "primary" | "secondary">,
   products: Product[]
@@ -251,40 +225,29 @@ function resolveCampaignCatalogProduct(
   return undefined;
 }
 
-function CampaignPriceDisplay({
+/**
+ * Homepage availability status. The homepage never shows product prices:
+ * purchasable products render nothing here; unavailable products keep their
+ * price-free "Out of Stock / Sold / Pre-order · Contact for Price" label.
+ */
+function CampaignAvailabilityLabel({
   product,
-  categoryPriceText,
   isPreOrder = false,
 }: {
   product?: Product;
-  categoryPriceText?: string | null;
   isPreOrder?: boolean;
 }) {
-  if (!product) {
-    if (!categoryPriceText) return null;
-    return (
-      <div
-        className="home-ref-price-row"
-        data-testid="home-campaign-price"
-      >
-        <span className="home-ref-price-value">{categoryPriceText}</span>
-      </div>
-    );
-  }
-  const cardPrice = resolveStorefrontCardPrice(product, { isPreOrder });
+  if (!product) return null;
+  const label = resolveHomepageAvailabilityLabel(product, { isPreOrder });
+  if (!label) return null;
   return (
     <div
-      className={`home-ref-price-row ${cardPrice.isOutOfStock ? "is-out-of-stock" : ""}`}
-      data-testid="home-campaign-price"
+      className={`home-ref-price-row ${label.isOutOfStock ? "is-out-of-stock" : ""}`}
+      data-testid="home-campaign-availability"
       data-product-slug={product.slug}
     >
-      {cardPrice.availabilityBadge && (
-        <span className="home-ref-oos-pill">{cardPrice.availabilityBadge}</span>
-      )}
-      <span className="home-ref-price-value">{cardPrice.priceText}</span>
-      {cardPrice.isAvailable && cardPrice.previousPriceText && (
-        <span className="home-ref-price-old">{cardPrice.previousPriceText}</span>
-      )}
+      {label.badge && <span className="home-ref-oos-pill">{label.badge}</span>}
+      <span className="home-ref-price-value">{label.text}</span>
     </div>
   );
 }
@@ -574,16 +537,11 @@ export function HomePage({
         ))}
         {activeHeroes.map((campaign, index) => {
           const linkedProduct = resolveCampaignCatalogProduct(campaign, products);
-          const categoryLineup = !linkedProduct ? resolveCampaignCategoryLineup(campaign) : null;
-          const categoryPriceText = categoryLineup
-            ? resolveCategoryStartingPriceText(categoryLineup, products)
-            : null;
           return (
             <Fragment key={`${campaign.id}-${index}`}>
               <ProductHero
                 campaign={campaign}
                 linkedProduct={linkedProduct}
-                categoryPriceText={categoryPriceText}
                 priority={index < 2}
                 previewViewportWidth={previewViewportWidth}
                 externalLinks={openLinksExternallyInPreview}
@@ -615,15 +573,10 @@ export function HomePage({
             <div className="home-ref-row" key={`${row[0].id}-${rowIdx}`}>
               {row.map((campaign, tileIdx) => {
                 const linkedProduct = resolveCampaignCatalogProduct(campaign, products);
-                const categoryLineup = !linkedProduct ? resolveCampaignCategoryLineup(campaign) : null;
-                const categoryPriceText = categoryLineup
-                  ? resolveCategoryStartingPriceText(categoryLineup, products)
-                  : null;
                 return (
                   <ProductTile
                     campaign={campaign}
                     linkedProduct={linkedProduct}
-                    categoryPriceText={categoryPriceText}
                     previewViewportWidth={previewViewportWidth}
                     externalLinks={openLinksExternallyInPreview}
                     key={`${campaign.id}-${tileIdx}`}
@@ -1002,14 +955,12 @@ function CampaignVideo({
 function ProductHero({
   campaign,
   linkedProduct,
-  categoryPriceText,
   priority,
   previewViewportWidth,
   externalLinks = false,
 }: {
   campaign: Campaign;
   linkedProduct?: Product;
-  categoryPriceText?: string | null;
   priority: boolean;
   previewViewportWidth?: number;
   externalLinks?: boolean;
@@ -1175,9 +1126,8 @@ function ProductHero({
         {campaign.promoText ? (
           <p className="home-ref-promo-text">{campaign.promoText}</p>
         ) : null}
-        <CampaignPriceDisplay
+        <CampaignAvailabilityLabel
           product={linkedProduct}
-          categoryPriceText={categoryPriceText}
           isPreOrder={Boolean(
             campaign.primary?.to?.startsWith("/pre-order") ||
               campaign.secondary?.to?.startsWith("/pre-order")
@@ -1215,13 +1165,11 @@ function ProductHero({
 function ProductTile({
   campaign,
   linkedProduct,
-  categoryPriceText,
   previewViewportWidth,
   externalLinks = false,
 }: {
   campaign: Campaign;
   linkedProduct?: Product;
-  categoryPriceText?: string | null;
   previewViewportWidth?: number;
   externalLinks?: boolean;
 }) {
@@ -1373,9 +1321,8 @@ function ProductTile({
         {campaign.promoText ? (
           <p className="home-ref-promo-text">{campaign.promoText}</p>
         ) : null}
-        <CampaignPriceDisplay
+        <CampaignAvailabilityLabel
           product={linkedProduct}
-          categoryPriceText={categoryPriceText}
           isPreOrder={Boolean(
             campaign.primary?.to?.startsWith("/pre-order") ||
               campaign.secondary?.to?.startsWith("/pre-order")
@@ -1621,7 +1568,7 @@ function CustomHomepageSectionView({
         {section.promoText ? (
           <p className="home-ref-promo-text">{section.promoText}</p>
         ) : null}
-        <CampaignPriceDisplay
+        <CampaignAvailabilityLabel
           product={linkedProduct}
           isPreOrder={Boolean(
             section.primary?.to?.startsWith("/pre-order") ||

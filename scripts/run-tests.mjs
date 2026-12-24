@@ -31,6 +31,7 @@ import { testIphoneAppleSimCompatibility } from "./test-iphone-apple-sim-compati
 import { testIphoneOutOfStockUi } from "./test-iphone-out-of-stock-ui.mjs";
 import { testUkUsedSyncAndMediaDeletion } from "./test-uk-used-sync-and-media-deletion.mjs";
 import { testCampaignBannerTradeInAndServices } from "./test-campaign-banner-trade-in-and-services.mjs";
+import { testHomepagePriceHiding } from "./test-homepage-price-hiding.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -1493,7 +1494,8 @@ try {
     assert.ok(rSrc.includes("resolveImagePresentationStyle"), `${rendererFile} applies resolveImagePresentationStyle`);
   }
 
-  // Storefront carousels & shelves display live catalogue pricing (and Out of Stock / Contact for Price when unavailable)
+  // Storefront carousels & shelves on /store display live catalogue pricing (and Out of Stock / Contact for Price when unavailable).
+  // The HOMEPAGE is the only price-free surface.
   const storeLatestSrc = await readFile(path.join(projectRoot, "src/components/store/StoreLatestCarousel.tsx"), "utf8");
   assert.ok(storeLatestSrc.includes("store-vibrant-card-price"), "Store 'The latest.' carousel renders live catalogue price labels");
   assert.ok(storeLatestSrc.includes("store-vibrant-card-footer-price"), "Store 'The latest.' carousel includes price footer slot");
@@ -1503,15 +1505,17 @@ try {
   const homepageRendererSrc = await readFile(path.join(projectRoot, "src/components/homepage/HomepageSectionRenderer.tsx"), "utf8");
   assert.ok(
     !homepageRendererSrc.includes('const hidePrice = mode === "devices"') &&
-      homepageRendererSrc.includes("resolveStorefrontCardPrice") &&
-      homepageRendererSrc.includes("modular-shelf-price"),
-    "Modular homepage product carousels display live catalogue prices across devices and accessories"
+      !homepageRendererSrc.includes("resolveStorefrontCardPrice") &&
+      homepageRendererSrc.includes("resolveHomepageAvailabilityLabel") &&
+      homepageRendererSrc.includes("modular-shelf-availability"),
+    "Modular homepage product carousels are price-free and keep price-free availability labels (homepage-only; see test-homepage-price-hiding.mjs)"
   );
   const homePagePricingSrc = await readFile(path.join(projectRoot, "src/pages/HomePage.tsx"), "utf8");
   assert.ok(
-    homePagePricingSrc.includes("resolveStorefrontCardPrice") &&
-      homePagePricingSrc.includes('data-testid="home-campaign-price"'),
-    "Homepage product heroes and tiles display live catalogue prices"
+    !homePagePricingSrc.includes("resolveStorefrontCardPrice") &&
+      homePagePricingSrc.includes("resolveHomepageAvailabilityLabel") &&
+      homePagePricingSrc.includes('data-testid="home-campaign-availability"'),
+    "Homepage product heroes and tiles are price-free and keep price-free availability labels"
   );
 
   // Homepage Preview (iframe-free, CSP-safe) & Campaign Destination Selection verification
@@ -1925,6 +1929,7 @@ try {
   await testIphoneOutOfStockUi({ projectRoot, bundle, outdir });
   await testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outdir });
   await testCampaignBannerTradeInAndServices();
+  await testHomepagePriceHiding();
   await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE);
 
   console.log("All tests passed");

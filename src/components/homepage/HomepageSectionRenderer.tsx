@@ -31,7 +31,7 @@ import { useProductCatalog } from "../../catalog/ProductCatalogContext";
 import { getPublicPurchaseAction } from "../../catalog/productPurchaseAction";
 import { getProductFamily, productBuyPath, productStoryPath } from "../../catalog/productExperience";
 import { isProductImageEligible, resolveCatalogueProductImage, resolveProductImage } from "../../utils/productImages";
-import { resolveStorefrontCardPrice } from "../../utils/productPricing";
+import { resolveHomepageAvailabilityLabel } from "../../utils/homepagePricing";
 import { whatsappUrl } from "../../utils/whatsapp";
 import type { Product } from "../../types/product";
 import { hasActiveSlotMedia, type MediaSlotLike } from "../../cms/homepageBuilderUtils";
@@ -386,8 +386,8 @@ function ModularHeroSection({
     [section.secondaryButtonDestination, section.buttonDestination],
     products
   );
-  const heroPrice = linkedProduct
-    ? resolveStorefrontCardPrice(linkedProduct, {
+  const heroAvailability = linkedProduct
+    ? resolveHomepageAvailabilityLabel(linkedProduct, {
         isPreOrder: Boolean(
           section.buttonDestination?.startsWith("/pre-order") ||
             section.secondaryButtonDestination?.startsWith("/pre-order")
@@ -437,15 +437,12 @@ function ModularHeroSection({
         {section.description ? (
           <p className="apple-modular-hero__description">{section.description}</p>
         ) : null}
-        {heroPrice ? (
-          <p className="apple-modular-hero__price" data-testid="modular-hero-price">
-            {heroPrice.availabilityBadge && (
-              <span className="apple-modular-oos-pill">{heroPrice.availabilityBadge}</span>
+        {heroAvailability ? (
+          <p className="apple-modular-hero__price" data-testid="modular-hero-availability">
+            {heroAvailability.badge && (
+              <span className="apple-modular-oos-pill">{heroAvailability.badge}</span>
             )}
-            <span>{heroPrice.priceText}</span>
-            {heroPrice.isAvailable && heroPrice.previousPriceText && (
-              <span className="apple-modular-price-old">{heroPrice.previousPriceText}</span>
-            )}
+            <span>{heroAvailability.text}</span>
           </p>
         ) : null}
         {(primary || secondary) && (
@@ -730,8 +727,8 @@ function ModularPromoTile({
     [tile.secondaryDestination, tile.primaryDestination],
     products
   );
-  const tilePrice = linkedProduct
-    ? resolveStorefrontCardPrice(linkedProduct, {
+  const tileAvailability = linkedProduct
+    ? resolveHomepageAvailabilityLabel(linkedProduct, {
         isPreOrder: Boolean(
           tile.primaryDestination?.startsWith("/pre-order") ||
             tile.secondaryDestination?.startsWith("/pre-order")
@@ -767,15 +764,12 @@ function ModularPromoTile({
         {tile.description ? (
           <p className="apple-modular-promo-tile__description">{tile.description}</p>
         ) : null}
-        {tilePrice ? (
-          <p className="apple-modular-hero__price" data-testid="modular-tile-price">
-            {tilePrice.availabilityBadge && (
-              <span className="apple-modular-oos-pill">{tilePrice.availabilityBadge}</span>
+        {tileAvailability ? (
+          <p className="apple-modular-hero__price" data-testid="modular-tile-availability">
+            {tileAvailability.badge && (
+              <span className="apple-modular-oos-pill">{tileAvailability.badge}</span>
             )}
-            <span>{tilePrice.priceText}</span>
-            {tilePrice.isAvailable && tilePrice.previousPriceText && (
-              <span className="apple-modular-price-old">{tilePrice.previousPriceText}</span>
-            )}
+            <span>{tileAvailability.text}</span>
           </p>
         ) : null}
         {(primary || secondary) && (
@@ -1156,14 +1150,14 @@ function ModularProductShelfSection({
               mode === "accessories"
                 ? resolveCatalogueProductImage(product) || resolveProductImage(product)
                 : resolveProductImage(product);
-            const cardPrice = resolveStorefrontCardPrice(product);
+            const availability = resolveHomepageAvailabilityLabel(product);
             const family = getProductFamily(product);
             const action = getPublicPurchaseAction(product);
             const detailUrl = productStoryPath(family, product.slug);
             const buyUrl =
               action === "enquire"
                 ? whatsappUrl(
-                    `Hello Buy & Sell GH, I am interested in ${product.name} (${cardPrice.priceText}). Please confirm availability.`
+                    `Hello Buy & Sell GH, I am interested in ${product.name}. Please confirm availability and pricing.`
                   )
                 : productBuyPath(family, product.slug);
 
@@ -1171,7 +1165,7 @@ function ModularProductShelfSection({
               <article key={product.id} className="apple-modular-product-card">
                 <div>
                   <div className="apple-modular-product-card__badge">
-                    {cardPrice.availabilityBadge || product.condition || "Brand New"}
+                    {availability?.badge || product.condition || "Brand New"}
                   </div>
                   <Link to={detailUrl} className="apple-modular-product-card__title">
                     {product.name}
@@ -1192,22 +1186,21 @@ function ModularProductShelfSection({
                   ) : null}
                 </Link>
 
-                <div className="apple-modular-product-card__footer">
-                  <div className="apple-modular-product-card__price-wrap">
-                    <span
-                      className={`apple-modular-product-card__price ${
-                        cardPrice.isEnquiry || cardPrice.isOutOfStock ? "is-muted" : ""
-                      }`}
-                      data-testid="modular-shelf-price"
-                    >
-                      {cardPrice.priceText}
-                    </span>
-                    {cardPrice.isAvailable && cardPrice.previousPriceText && (
-                      <span className="apple-modular-product-card__price-old">
-                        {cardPrice.previousPriceText}
+                <div
+                  className={`apple-modular-product-card__footer ${
+                    availability ? "" : "apple-modular-product-card__footer--actions-only"
+                  }`}
+                >
+                  {availability ? (
+                    <div className="apple-modular-product-card__price-wrap">
+                      <span
+                        className="apple-modular-product-card__price is-muted"
+                        data-testid="modular-shelf-availability"
+                      >
+                        {availability.text}
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  ) : null}
                   {action === "enquire" ? (
                     <a
                       href={buyUrl}
