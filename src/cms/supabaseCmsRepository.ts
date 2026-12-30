@@ -2235,8 +2235,22 @@ export const mergeMediaItems = (
   return Array.from(map.values());
 };
 
+export const hasAuthenticatedSupabaseSession = async (
+  client: typeof supabase = supabase
+): Promise<boolean> => {
+  if (!client) return false;
+  try {
+    const { data, error } = await client.auth.getSession();
+    if (error) return false;
+    return Boolean(data?.session?.user && data?.session?.access_token);
+  } catch {
+    return false;
+  }
+};
+
 export const syncMissingMediaToSupabase = async (missingItems: MediaItem[]): Promise<void> => {
   if (!supabase || missingItems.length === 0) return;
+  if (!(await hasAuthenticatedSupabaseSession(supabase))) return;
   try {
     const deletedIds = getDeletedMediaIds();
     const toInsert = missingItems.filter((item) => !deletedIds.has(item.id));
@@ -2284,6 +2298,7 @@ export const fetchMediaLibrary = async (): Promise<MediaItem[]> => {
   const localWithLm = [...localBase, ...buildLearnMoreDerivedMediaItems(localBase, deletedIds)];
   const local = [...localWithLm, ...buildProductColorGalleryDerivedMediaItems(localWithLm, deletedIds)];
   if (!supabase) return local;
+  if (!(await hasAuthenticatedSupabaseSession(supabase))) return local;
 
   try {
     const [{ data, error }, pubLmRes, ukProductsRes] = await Promise.all([

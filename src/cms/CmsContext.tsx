@@ -40,6 +40,7 @@ import {
   fetchMediaLibrary,
   fetchPageContent,
   fetchSiteSettings,
+  hasAuthenticatedSupabaseSession,
   getInitialFaqs,
   getInitialHomepageContent,
   getInitialHomepageDraft,
@@ -358,11 +359,17 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
     });
 
     // 3. Load admin-only drafts and Media Library strictly in Admin / preview sessions.
+    //    Gate `fetchMediaLibrary` on an authenticated Supabase session so unauthenticated
+    //    routes like `/admin/login` never emit unnecessary 401/42501 requests to `media_library`.
+    const hasAuthSession = includeAdminSlices
+      ? await hasAuthenticatedSupabaseSession(supabase)
+      : false;
+
     const adminSlicesPromise = includeAdminSlices
       ? Promise.allSettled([
           fetchHomepageDraft(),
           fetchHomepageLegacyDraft(),
-          fetchMediaLibrary(),
+          hasAuthSession ? fetchMediaLibrary() : Promise.resolve(getInitialMediaLibrary()),
           fetchMainStoreDraft(),
           fetchMacPageDraft(),
           fetchIpadPageDraft(),
@@ -469,9 +476,29 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    let authSubscription: { unsubscribe: () => void } | null = null;
+    if (!isPublicSession && supabase) {
+      try {
+        const { data } = supabase.auth.onAuthStateChange((event, session) => {
+          if (
+            session?.user &&
+            (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "MFA_CHALLENGE_VERIFIED" || event === "USER_UPDATED")
+          ) {
+            void loadAll();
+          }
+        });
+        authSubscription = data.subscription;
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+
     return () => {
       unsubscribeCms();
       unsubscribePub();
+      if (authSubscription) {
+        authSubscription.unsubscribe();
+      }
       if (isPublicSession && typeof window !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibilityChange);
         window.removeEventListener("focus", onWindowFocus);

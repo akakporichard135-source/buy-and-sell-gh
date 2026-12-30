@@ -379,8 +379,22 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 16px;
   font-size: 0.95rem;
   color: #6e6e73;
+}
+
+.apple-bag-summary-row > span:first-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.apple-bag-summary-row > span:last-child {
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .apple-bag-summary-row.is-total {

@@ -34,6 +34,48 @@ export async function testWordBreaksAndResponsive(projectRoot) {
   const bagReviewCss = await readFile(path.join(projectRoot, "src/styles/bag-review.css"), "utf8");
   assert.ok(!bagReviewCss.includes("overflow-wrap: anywhere"), "bag-review.css has zero overflow-wrap: anywhere");
 
+  // 4b. Verify mobile checkout summary row prevents label word-splitting (e.g. "Fulfilment" at 390px)
+  const checkoutCss = await readFile(path.join(projectRoot, "src/styles/apple-bag-checkout.css"), "utf8");
+  assert.match(
+    checkoutCss,
+    /\.apple-bag-summary-row\s*\{[\s\S]*gap:\s*16px;/i,
+    "apple-bag-checkout.css gives summary rows clean horizontal breathing room"
+  );
+  assert.match(
+    checkoutCss,
+    /\.apple-bag-summary-row\s*>\s*span:first-child\s*\{[\s\S]*flex-shrink:\s*0;[\s\S]*white-space:\s*nowrap;[\s\S]*word-break:\s*keep-all;/i,
+    "apple-bag-checkout.css prevents checkout summary labels (e.g. Fulfilment) from breaking mid-word on mobile"
+  );
+  assert.match(
+    checkoutCss,
+    /\.apple-bag-summary-row\s*>\s*span:last-child\s*\{[\s\S]*text-align:\s*right;[\s\S]*min-width:\s*0;/i,
+    "apple-bag-checkout.css right-aligns and wraps checkout summary values cleanly"
+  );
+
+  // 4c. Verify Admin Media Library background fetch is gated on an authenticated Supabase session
+  const cmsRepoTs = await readFile(path.join(projectRoot, "src/cms/supabaseCmsRepository.ts"), "utf8");
+  assert.match(
+    cmsRepoTs,
+    /export const hasAuthenticatedSupabaseSession\b[\s\S]*client\.auth\.getSession\(\)/,
+    "supabaseCmsRepository.ts defines hasAuthenticatedSupabaseSession using auth.getSession()"
+  );
+  assert.match(
+    cmsRepoTs,
+    /export const fetchMediaLibrary[\s\S]*?if\s*\(!\(await hasAuthenticatedSupabaseSession\(supabase\)\)\)\s*return local;/,
+    "fetchMediaLibrary gates database reads on an authenticated Supabase session"
+  );
+  const cmsContextTsx = await readFile(path.join(projectRoot, "src/cms/CmsContext.tsx"), "utf8");
+  assert.match(
+    cmsContextTsx,
+    /hasAuthSession\s*\?\s*fetchMediaLibrary\(\)/,
+    "CmsContext gates background fetchMediaLibrary calls on an authenticated session"
+  );
+  assert.match(
+    cmsContextTsx,
+    /onAuthStateChange\(/,
+    "CmsContext re-hydrates Admin slices automatically once sign-in / MFA completes"
+  );
+
   // 5. Verify honeypot field in SuccessForm does not cause container overflow
   const successFormTsx = await readFile(path.join(projectRoot, "src/components/SuccessForm.tsx"), "utf8");
   assert.match(successFormTsx, /name="website"[\s\S]*position:\s*"absolute"[\s\S]*clip:\s*"rect\(0,\s*0,\s*0,\s*0\)"/, "Honeypot input has inline position: absolute clipping to protect document width");
