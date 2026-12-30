@@ -73,7 +73,7 @@ import type {
   ServiceFlyer,
   Tone,
 } from "../../cms/types";
-import { isAdminHostname } from "../../config/adminHost";
+import { isAdminHostname, isLocalAdminPreviewEnvironment } from "../../config/adminHost";
 import { HomepageSectionBuilder } from "../../components/admin/HomepageSectionBuilder";
 import { HeroImageTransformControls } from "../../components/admin/HeroImageTransformControls";
 import { AdminImagePresentationControls } from "../../components/admin/AdminImagePresentationControls";
@@ -684,12 +684,9 @@ export function AdminHomepageManager() {
   const legacyPreviewHref =
     typeof window !== "undefined" && isAdminHostname()
       ? `/admin/homepage-preview?mode=legacy${
-          window.location.hostname === "localhost" ||
-          window.location.hostname === "127.0.0.1"
-            ? "&admin_preview=1"
-            : ""
+          import.meta.env.DEV && isLocalAdminPreviewEnvironment() ? "&admin_preview=1" : ""
         }`
-      : "/?admin_preview=1";
+      : "/admin/homepage-preview?mode=legacy";
 
   const customSectionsList = content.customSections || [];
 

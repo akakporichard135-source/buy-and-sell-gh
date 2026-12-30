@@ -934,42 +934,9 @@ export const submitOrderToSupabase = async (input: OrderSubmissionInput) => {
     });
   }
 
-  // Broadcast new order to open admin dashboards instantly and clean up channel afterwards
-  try {
-    const realtimeChannel = client.channel("admin-orders-realtime");
-    let cleanedUp = false;
-    const cleanupChannel = () => {
-      if (cleanedUp) return;
-      cleanedUp = true;
-      void client.removeChannel(realtimeChannel);
-    };
-    const cleanupTimer = typeof window !== "undefined" ? window.setTimeout(cleanupChannel, 5000) : null;
-
-    realtimeChannel.subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        void realtimeChannel
-          .send({
-            type: "broadcast",
-            event: "new_order",
-            payload: {
-              id: createdOrder.id,
-              referenceNumber: createdOrder.referenceNumber,
-              customerName: createdOrder.customer.fullName,
-              createdAt: createdOrder.createdAt,
-            },
-          })
-          .finally(() => {
-            if (cleanupTimer !== null) window.clearTimeout(cleanupTimer);
-            cleanupChannel();
-          });
-      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-        if (cleanupTimer !== null) window.clearTimeout(cleanupTimer);
-        cleanupChannel();
-      }
-    });
-  } catch {
-    // Non-blocking real-time broadcast
-  }
+  // Admin dashboards receive server-authorized real-time notifications via RLS-protected
+  // postgres_changes on public.orders (requiring AAL2 is_admin()), so customer browsers never
+  // broadcast customer names, order references, or Admin alerts over a public Realtime channel.
 
   return createdOrder;
 };
@@ -1185,6 +1152,9 @@ export const subscribeToNewAdminOrders = (
   onStatus: (status: "connected" | "disconnected") => void
 ) => {
   const client = getSupabaseOrThrow();
+  // Subscribe exclusively to server-authorized postgres_changes on public.orders
+  // (enforced server-side by RLS policy "Admins can read orders" -> public.is_admin() AAL2).
+  // Never accept unauthenticated public Realtime broadcast events as trusted Admin alerts.
   const channel = client
     .channel("admin-orders-realtime")
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "orders" }, (payload) => {
@@ -1202,23 +1172,6 @@ export const subscribeToNewAdminOrders = (
         customerName: row.customer_name,
         createdAt: row.created_at,
       });
-    })
-    .on("broadcast", { event: "new_order" }, ({ payload }) => {
-      const p = payload as Partial<AdminOrderNotificationRecord> | undefined;
-      if (
-        p &&
-        typeof p.id === "string" &&
-        typeof p.referenceNumber === "string" &&
-        typeof p.customerName === "string" &&
-        typeof p.createdAt === "string"
-      ) {
-        onOrder({
-          id: p.id,
-          referenceNumber: p.referenceNumber,
-          customerName: p.customerName,
-          createdAt: p.createdAt,
-        });
-      }
     })
     .subscribe((status) => {
       onStatus(status === "SUBSCRIBED" ? "connected" : "disconnected");

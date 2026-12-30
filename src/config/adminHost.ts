@@ -3,6 +3,27 @@
  * Separates the public storefront from the administration interface.
  */
 
+export function isLocalDevelopmentHostname(hostname?: string): boolean {
+  const currentHost = (
+    hostname ||
+    (typeof window !== "undefined" && window.location?.hostname ? window.location.hostname : "")
+  ).toLowerCase();
+  return (
+    currentHost === "localhost" ||
+    currentHost === "127.0.0.1" ||
+    currentHost === "::1" ||
+    currentHost === "admin.localhost"
+  );
+}
+
+/**
+ * Local preview shortcuts are strictly confined to local Vite development on loopback hosts.
+ * Production builds unconditionally return false.
+ */
+export function isLocalAdminPreviewEnvironment(hostname?: string): boolean {
+  return Boolean(import.meta.env.DEV) && isLocalDevelopmentHostname(hostname);
+}
+
 export function isAdminHostname(hostname?: string): boolean {
   if (!hostname && (typeof window === "undefined" || !window.location?.hostname)) return false;
   const currentHost = (hostname || window.location.hostname).toLowerCase();
@@ -23,8 +44,8 @@ export function isAdminHostname(hostname?: string): boolean {
     return true;
   }
 
-  // Support local test verification via ?admin_preview=1 or persisted preview session
-  if (typeof window !== "undefined") {
+  // Support local development preview verification ONLY in dev mode on loopback hosts
+  if (import.meta.env.DEV && isLocalAdminPreviewEnvironment(currentHost) && typeof window !== "undefined") {
     try {
       if (window.location.search.includes("admin_preview=1")) {
         sessionStorage.setItem("admin_preview_active", "1");

@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { assertAdminAal2, fetchAdminRole, type AdminRole } from "./adminAuthorization";
+import { assertAdminAal2, fetchAdminRole, isPreviewMode, type AdminRole } from "./adminAuthorization";
 import { getAdminSessionFailureMessage, getAdminSignInErrorMessage, type AdminSessionFailureReason } from "./adminAuthMessages";
+import { isLocalAdminPreviewEnvironment } from "../config/adminHost";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 
 export type AdminAssuranceLevel = "aal1" | "aal2" | null;
@@ -47,28 +48,18 @@ interface AdminAuthValue {
 
 const STORAGE_KEY = "buyandsell-gh-temp-admin-session";
 const AdminAuthContext = createContext<AdminAuthValue | undefined>(undefined);
-const isPreviewMode = (): boolean => {
-  if (typeof window === "undefined") return false;
-  try {
-    return (
-      window.location.search.includes("admin_preview=1") ||
-      sessionStorage.getItem("admin_preview_active") === "1" ||
-      localStorage.getItem("admin_preview_active") === "1"
-    );
-  } catch {
-    return false;
-  }
-};
 const isLocalAdminAllowed = () => {
+  if (!import.meta.env.DEV || !isLocalAdminPreviewEnvironment()) return false;
   const envVal = import.meta.env.VITE_ENABLE_LOCAL_ADMIN;
   return envVal === "true" || envVal === true || envVal === '"true"' || isPreviewMode();
 };
-const EMAIL_CHANGE_ACCOUNT_ID = "950ec818-3b39-4e28-a02c-01f0597b5455";
-const EMAIL_CHANGE_OLD = "akakporichard135@gmail.com";
-const EMAIL_CHANGE_NEW = "buyandsellgh@yahoo.com";
 
 const clearAdminClientState = () => {
-  localStorage.removeItem(STORAGE_KEY);
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem("admin_preview_active");
+    sessionStorage.removeItem("admin_preview_active");
+  } catch {}
 };
 
 const notifyAdminSessionCleared = () => {
@@ -162,6 +153,10 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+
+    if (!isLocalAdminAllowed()) {
+      clearAdminClientState();
+    }
 
     if (supabase) {
       supabase.auth.getSession()
@@ -395,9 +390,8 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail) || nextEmail.length > 254) {
         return { ok: false, message: "Enter a valid email address." };
       }
-      if (session.userId !== EMAIL_CHANGE_ACCOUNT_ID ||
-          session.email.toLowerCase() !== EMAIL_CHANGE_OLD || nextEmail !== EMAIL_CHANGE_NEW) {
-        return { ok: false, message: "This request does not match the approved account and email change." };
+      if (nextEmail === session.email.toLowerCase()) {
+        return { ok: false, message: "Enter a new email address different from your current login email." };
       }
       try {
         await assertAdminAal2();

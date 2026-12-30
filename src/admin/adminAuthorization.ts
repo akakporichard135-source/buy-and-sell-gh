@@ -1,9 +1,10 @@
+import { isLocalAdminPreviewEnvironment } from "../config/adminHost";
 import { supabase } from "../lib/supabase";
 
 export type AdminRole = "owner" | "admin";
 
 export const isPreviewMode = (): boolean => {
-  if (typeof window === "undefined") return false;
+  if (!import.meta.env.DEV || typeof window === "undefined" || !isLocalAdminPreviewEnvironment()) return false;
   try {
     return (
       window.location.search.includes("admin_preview=1") ||
@@ -16,7 +17,7 @@ export const isPreviewMode = (): boolean => {
 };
 
 export const isLocalAdminActive = (): boolean => {
-  if (typeof window === "undefined") return false;
+  if (!import.meta.env.DEV || typeof window === "undefined" || !isLocalAdminPreviewEnvironment()) return false;
   const envVal = import.meta.env.VITE_ENABLE_LOCAL_ADMIN;
   if (envVal !== "true" && envVal !== true && envVal !== '"true"' && !isPreviewMode()) return false;
   try {
@@ -42,8 +43,7 @@ export const fetchAdminRole = async (userId: string): Promise<AdminRole | null> 
 };
 
 export const assertAdminAal2 = async (requiredRole?: AdminRole) => {
-  const envVal = import.meta.env.VITE_ENABLE_LOCAL_ADMIN;
-  if (envVal === "true" || envVal === true || envVal === '"true"' || isPreviewMode()) {
+  if (import.meta.env.DEV && isLocalAdminActive()) {
     try {
       const saved = localStorage.getItem("buyandsell-gh-temp-admin-session");
       if (saved) {

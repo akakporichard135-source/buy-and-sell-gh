@@ -34,7 +34,8 @@ function adminHostnameGuard(): Plugin {
     const hostname = rawHost.split(":")[0];
     const url = (rawReq.url || "").split("?")[0];
 
-    const hasAdminPreview = (rawReq.url || "").includes("admin_preview=1");
+    const isLocalHost = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+    const hasAdminPreview = isLocalHost && (rawReq.url || "").includes("admin_preview=1");
     const isAdminHost = hostname.startsWith("admin.") || hostname === "admin.localhost" || hasAdminPreview;
     const isAdminRoute = url === "/admin" || url.startsWith("/admin/");
 

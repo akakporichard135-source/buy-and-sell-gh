@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useTransition } from "react";
-import { isAdminHostname } from "../config/adminHost";
+import { isAdminHostname, isLocalAdminPreviewEnvironment } from "../config/adminHost";
 import { supabase } from "../lib/supabase";
 import { CATEGORY_DEPARTMENTS } from "../components/store/category/categoryData";
 import {
@@ -255,7 +255,11 @@ function shouldLoadAdminCmsSlices(): boolean {
   if (typeof window === "undefined") return false;
   const pathname = window.location.pathname || "";
   const search = window.location.search || "";
-  return pathname.startsWith("/admin") || search.includes("preview=") || search.includes("admin_preview=1");
+  return (
+    pathname.startsWith("/admin") ||
+    search.includes("preview=") ||
+    (import.meta.env.DEV && isLocalAdminPreviewEnvironment() && search.includes("admin_preview=1"))
+  );
 }
 
 export function CmsProvider({ children }: { children: React.ReactNode }) {

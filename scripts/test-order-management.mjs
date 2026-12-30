@@ -65,7 +65,16 @@ export async function testOrderManagement(projectRoot) {
 
   assert.match(adminOrdersPageSource, /deleteModalError/, "AdminOrdersPage tracks deleteModalError inside modal");
   assert.match(orderRepoSource, /admin-orders-realtime/, "Order repository uses unified admin-orders-realtime channel");
-  assert.match(orderRepoSource, /\.on\("broadcast",\s*\{\s*event:\s*"new_order"\s*\}/, "Order repository subscribes to broadcast new_order");
+  assert.match(
+    orderRepoSource,
+    /\.on\("postgres_changes",\s*\{\s*event:\s*"INSERT",\s*schema:\s*"public",\s*table:\s*"orders"\s*\}/,
+    "Order repository subscribes to RLS-protected postgres_changes INSERT on public.orders"
+  );
+  assert.doesNotMatch(
+    orderRepoSource,
+    /event:\s*"new_order"/,
+    "Order repository must not broadcast or accept unauthenticated public new_order events"
+  );
 
   console.log("Order management tests passed successfully!");
 }

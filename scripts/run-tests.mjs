@@ -1931,7 +1931,7 @@ try {
   await testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outdir });
   await testCampaignBannerTradeInAndServices();
   await testHomepagePriceHiding();
-  await testPhase1SecurityRemediation(projectRoot);
+  await testPhase1SecurityRemediation(projectRoot, bundle, outdir);
   await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE, bundle, outdir);
 
   console.log("All tests passed");

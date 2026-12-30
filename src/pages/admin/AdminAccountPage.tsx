@@ -33,8 +33,8 @@ export function AdminAccountPage() {
   const [resetSending, setResetSending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [newEmail, setNewEmail] = useState("buyandsellgh@yahoo.com");
-  const [confirmEmail, setConfirmEmail] = useState("buyandsellgh@yahoo.com");
+  const [newEmail, setNewEmail] = useState("");
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [emailSending, setEmailSending] = useState(false);
   const [emailMessage, setEmailMessage] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -42,8 +42,6 @@ export function AdminAccountPage() {
   const [syncingProfile, setSyncingProfile] = useState(false);
   const [authEmailStatus, setAuthEmailStatus] = useState<{ email: string; pendingEmail: string | null } | null>(null);
   const [checkingEmailStatus, setCheckingEmailStatus] = useState(false);
-  const approvedEmailChangeAccount = session?.userId === "950ec818-3b39-4e28-a02c-01f0597b5455" &&
-    session.email.toLowerCase() === "akakporichard135@gmail.com";
 
   // MFA Handover state (never stores or renders raw TOTP secrets)
   const [mfaEnrollment, setMfaEnrollment] = useState<TotpEnrollment | null>(null);
@@ -612,7 +610,7 @@ export function AdminAccountPage() {
           <h3 className="font-bold text-slate-900 text-sm">Change Login Email</h3>
         </div>
         <p className="text-xs text-slate-600">
-          Current login: <strong>{session?.email || "N/A"}</strong>. Approved destination: <strong>buyandsellgh@yahoo.com</strong>. Supabase will request email verification before changing this account. Your user ID and authenticator enrollment stay with the same account.
+          Current login: <strong>{session?.email || "N/A"}</strong>. Enter a new email address below. Supabase will request email verification before changing this account. Your user ID and authenticator enrollment stay with the same account.
         </p>
         {session?.mode === "supabase" && session.assuranceLevel === "aal2" && (
           <div className="space-y-2 border-y border-slate-100 py-3 text-xs text-slate-600">
@@ -625,12 +623,12 @@ export function AdminAccountPage() {
         )}
         <form onSubmit={handleRequestEmailChange} className="grid gap-3 text-xs sm:grid-cols-2">
           <label className="font-semibold text-slate-700">New email
-            <input required type="email" maxLength={254} autoComplete="off" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5" />
+            <input required type="email" maxLength={254} autoComplete="off" placeholder="new-admin@example.com" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5" />
           </label>
           <label className="font-semibold text-slate-700">Confirm new email
-            <input required type="email" maxLength={254} autoComplete="off" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5" />
+            <input required type="email" maxLength={254} autoComplete="off" placeholder="Confirm new email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5" />
           </label>
-          <button type="submit" disabled={emailSending || !approvedEmailChangeAccount || session?.mode !== "supabase" || session.assuranceLevel !== "aal2"} className="admin-btn admin-btn-primary w-full justify-center sm:w-fit">
+          <button type="submit" disabled={emailSending || !newEmail.trim() || !confirmEmail.trim() || session?.mode !== "supabase" || session.assuranceLevel !== "aal2"} className="admin-btn admin-btn-primary w-full justify-center sm:w-fit">
             <Mail size={14} /> {emailSending ? "Requesting..." : "Send Verification Emails"}
           </button>
         </form>
