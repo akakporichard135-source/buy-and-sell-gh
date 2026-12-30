@@ -76,6 +76,19 @@ export async function testWordBreaksAndResponsive(projectRoot) {
     "CmsContext re-hydrates Admin slices automatically once sign-in / MFA completes"
   );
 
+  // 4d. Verify Admin Product Editor exposes Short Summary so short_description stays editable and never goes stale
+  const adminProductManagerTsx = await readFile(path.join(projectRoot, "src/pages/admin/AdminProductManager.tsx"), "utf8");
+  assert.match(
+    adminProductManagerTsx,
+    /id="admin-product-short-description"[\s\S]*value=\{form\.shortDescription\}[\s\S]*update\("shortDescription"/,
+    "AdminProductManager exposes editable Short Summary field bound to form.shortDescription"
+  );
+  assert.match(
+    adminProductManagerTsx,
+    /shortDescription:\s*form\.shortDescription\.trim\(\)\s*\|\|\s*undefined,/,
+    "AdminProductManager clears blank shortDescription so product saves fall back cleanly to description"
+  );
+
   // 5. Verify honeypot field in SuccessForm does not cause container overflow
   const successFormTsx = await readFile(path.join(projectRoot, "src/components/SuccessForm.tsx"), "utf8");
   assert.match(successFormTsx, /name="website"[\s\S]*position:\s*"absolute"[\s\S]*clip:\s*"rect\(0,\s*0,\s*0,\s*0\)"/, "Honeypot input has inline position: absolute clipping to protect document width");

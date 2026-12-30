@@ -3149,6 +3149,23 @@ function ProductForm({
           </div>
 
           <div className="md:col-span-2">
+            <label htmlFor="admin-product-short-description" className="block font-bold text-slate-700 mb-1">
+              Short Summary
+              <span className="ml-1.5 text-[11px] font-normal text-slate-500">
+                (Optional — shown on product cards and buy headers; leave blank to use Full Description)
+              </span>
+            </label>
+            <input
+              id="admin-product-short-description"
+              type="text"
+              value={form.shortDescription}
+              onChange={(e) => update("shortDescription", e.target.value)}
+              className="w-full p-2.5 rounded-lg border border-slate-200 bg-white"
+              placeholder="Concise one-line customer summary (optional)..."
+            />
+          </div>
+
+          <div className="md:col-span-2">
             <label className="block font-bold text-slate-700 mb-1">Full Description *</label>
             <textarea
               required
@@ -4697,7 +4714,7 @@ export function formToProduct(form: ProductFormState, products: Product[]): Prod
     batteryHealth: form.batteryHealth,
     warranty: form.warranty,
     warrantyInfo: form.warranty,
-    shortDescription: form.shortDescription,
+    shortDescription: form.shortDescription.trim() || undefined,
     description: form.description,
     specifications,
     specs: specifications,
