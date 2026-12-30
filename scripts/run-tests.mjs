@@ -1930,7 +1930,7 @@ try {
   await testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outdir });
   await testCampaignBannerTradeInAndServices();
   await testHomepagePriceHiding();
-  await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE);
+  await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE, bundle, outdir);
 
   console.log("All tests passed");
 } finally {
