@@ -32,6 +32,7 @@ import { testIphoneOutOfStockUi } from "./test-iphone-out-of-stock-ui.mjs";
 import { testUkUsedSyncAndMediaDeletion } from "./test-uk-used-sync-and-media-deletion.mjs";
 import { testCampaignBannerTradeInAndServices } from "./test-campaign-banner-trade-in-and-services.mjs";
 import { testHomepagePriceHiding } from "./test-homepage-price-hiding.mjs";
+import { testPhase1SecurityRemediation } from "./test-phase1-security-remediation.mjs";
 
 const outdir = path.join(tmpdir(), `buyandsell-tests-${Date.now()}`);
 const projectRoot = process.cwd();
@@ -1930,6 +1931,7 @@ try {
   await testUkUsedSyncAndMediaDeletion({ projectRoot, bundle, outdir });
   await testCampaignBannerTradeInAndServices();
   await testHomepagePriceHiding();
+  await testPhase1SecurityRemediation(projectRoot);
   await testServiceRequestLifecycle(projectRoot, process.env.BUYSELL_LOCAL_MIGRATION_025_CANDIDATE, bundle, outdir);
 
   console.log("All tests passed");
