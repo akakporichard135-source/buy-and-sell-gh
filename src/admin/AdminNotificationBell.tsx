@@ -445,7 +445,7 @@ export function AdminNotificationBell({ userId }: { userId: string }) {
       {/* Toast Notification Stack (Floating Top-Right) */}
       {activeToasts.length > 0 && (
         <div
-          className="fixed top-4 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-auto"
+          className="fixed top-4 left-3 right-3 sm:left-auto sm:right-4 z-50 flex flex-col gap-2.5 sm:max-w-sm sm:w-full pointer-events-auto"
           aria-live="assertive"
           role="region"
           aria-label="New inbound alerts"
@@ -522,7 +522,7 @@ export function AdminNotificationBell({ userId }: { userId: string }) {
       <button
         type="button"
         onClick={() => setDropdownOpen((prev) => !prev)}
-        className={`relative p-2 rounded-xl transition ${
+        className={`relative inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2.5 rounded-xl transition ${
           dropdownOpen
             ? "bg-slate-200 text-slate-900"
             : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
@@ -532,7 +532,7 @@ export function AdminNotificationBell({ userId }: { userId: string }) {
       >
         <Bell size={19} />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[0.62rem] font-black text-white shadow-sm ring-2 ring-white animate-pulse">
+          <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[0.62rem] font-black leading-none text-white shadow-sm ring-2 ring-white animate-pulse">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}

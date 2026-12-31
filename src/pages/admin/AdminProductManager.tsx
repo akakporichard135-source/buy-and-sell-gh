@@ -1761,26 +1761,26 @@ export function AdminProductManager() {
           />
           <div className="admin-drawer-panel" ref={editorRef} tabIndex={-1}>
             <div className="admin-drawer-header">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 mb-0.5">
-                  <span className="text-[0.68rem] font-bold uppercase tracking-wider text-[#d4af37]">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-0.5">
+                  <span className="text-[0.68rem] font-bold uppercase tracking-wider text-[#d4af37] whitespace-nowrap shrink-0">
                     Product Editor
                   </span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold whitespace-nowrap shrink-0">
                     {editing.category || "Listing"}
                   </span>
                   {editing.condition && (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium whitespace-nowrap shrink-0">
                       {editing.condition}
                     </span>
                   )}
                 </div>
-                <h2 id="admin-product-editor-title" className="text-lg font-bold text-slate-900 truncate">
+                <h2 id="admin-product-editor-title" className="text-base sm:text-lg font-bold text-slate-900 truncate">
                   {editing.name || "New Device Listing"}
                 </h2>
               </div>
               <button
-                className="admin-btn admin-btn-secondary admin-btn-sm"
+                className="admin-btn admin-btn-secondary admin-btn-sm shrink-0"
                 type="button"
                 onClick={() => setEditing(null)}
                 aria-label="Close product editor"
@@ -1799,7 +1799,7 @@ export function AdminProductManager() {
               return (
                 <div
                   data-testid="admin-condition-isolation-bar"
-                  className={`px-6 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
+                  className={`px-4 sm:px-6 py-2 sm:py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
                     isUkLane
                       ? "bg-amber-50/90 border-amber-200 text-amber-950"
                       : "bg-emerald-50/80 border-emerald-200 text-emerald-950"
@@ -1807,7 +1807,7 @@ export function AdminProductManager() {
                 >
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide whitespace-nowrap shrink-0 ${
                         isUkLane
                           ? "bg-amber-600 text-white"
                           : "bg-emerald-600 text-white"
@@ -1815,7 +1815,7 @@ export function AdminProductManager() {
                     >
                       {isUkLane ? "UK Used Inventory" : "Brand New Inventory"}
                     </span>
-                    <span className="text-[11px] font-medium">
+                    <span className="hidden sm:inline text-[11px] font-medium">
                       Isolated record (<code className="font-mono text-[10px] bg-white/80 px-1 py-0.5 rounded border border-black/10">{editing.slug || "new-draft"}</code>) — edits to price, stock, description, configurations, and galleries never affect {isUkLane ? "Brand New" : "UK Used"} inventory.
                     </span>
                   </div>
@@ -1897,11 +1897,11 @@ export function AdminProductManager() {
             )}
 
             {/* Tabs Selector */}
-            <div className="flex border-b border-slate-200 bg-slate-50/80 px-6 pt-1 gap-2 shrink-0">
+            <div className="flex border-b border-slate-200 bg-slate-50/80 px-4 sm:px-6 pt-1 gap-2 shrink-0 overflow-x-auto scrollbar-none">
               <button
                 type="button"
                 onClick={() => setEditorTab("details")}
-                className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-3 sm:px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-colors ${
                   editorTab === "details"
                     ? "border-black text-black bg-white rounded-t-lg shadow-xs"
                     : "border-transparent text-slate-500 hover:text-slate-800"
@@ -1913,7 +1913,7 @@ export function AdminProductManager() {
               <button
                 type="button"
                 onClick={() => setEditorTab("buy-gallery")}
-                className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-3 sm:px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition-colors ${
                   editorTab === "buy-gallery"
                     ? "border-[#d4af37] text-slate-900 bg-white rounded-t-lg shadow-xs"
                     : "border-transparent text-slate-500 hover:text-slate-800"
@@ -4072,8 +4072,8 @@ function ProductForm({
         </div>
       )}
 
-      {/* 5. Sticky Action Bar */}
-      <div className="p-4 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 sticky bottom-0 shadow-lg z-20 mt-8">
+      {/* 5. Sticky Action Bar (flows inline on <640px mobile so full editor remains scrollable) */}
+      <div className="p-3.5 sm:p-4 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 static sm:sticky sm:bottom-0 shadow-lg z-20 mt-6 sm:mt-8">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className={`w-2 h-2 rounded-full ${form.available ? "bg-emerald-500" : "bg-amber-500"}`} />

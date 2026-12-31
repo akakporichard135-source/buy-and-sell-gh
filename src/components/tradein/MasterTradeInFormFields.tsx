@@ -93,15 +93,7 @@ export function MasterTradeInFormFields({
   return (
     <div
       data-testid="trade-in-form-panel"
-      style={{
-        background: "#fbfbfd",
-        border: "1.5px solid #e5e5ea",
-        borderRadius: 18,
-        padding: "22px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 22,
-      }}
+      className="trade-in-form-panel"
     >
       {/* Physical Inspection & Security Assurance Banner */}
       <div
@@ -233,7 +225,7 @@ export function MasterTradeInFormFields({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(132px, 100%), 1fr))",
             gap: 10,
             marginBottom: 16,
           }}
@@ -354,7 +346,7 @@ export function MasterTradeInFormFields({
           <label style={{ display: "block", fontSize: "0.86rem", fontWeight: 600, color: "#1d1d1f", marginBottom: 8 }}>
             Basic Function Check (uncheck anything that is not working properly)
           </label>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(210px, 100%), 1fr))", gap: 8 }}>
             {TRADE_IN_FUNCTIONALITY_CHECKS.map((item) => (
               <label
                 key={item.field}
@@ -417,6 +409,7 @@ export function MasterTradeInFormFields({
                 data-testid={`ti-accessory-${acc.toLowerCase().replace(/\s+/g, "-")}`}
                 onClick={() => onToggleAccessory(acc)}
                 style={{
+                  minHeight: 42,
                   padding: "8px 14px",
                   borderRadius: 999,
                   border: selected ? "1.5px solid #c59f27" : "1px solid #d2d2d7",
@@ -428,6 +421,7 @@ export function MasterTradeInFormFields({
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 6,
+                  whiteSpace: "nowrap",
                 }}
               >
                 {selected && <Check size={14} color="#9a6f08" />}

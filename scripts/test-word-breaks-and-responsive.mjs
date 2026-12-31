@@ -93,5 +93,42 @@ export async function testWordBreaksAndResponsive(projectRoot) {
   const successFormTsx = await readFile(path.join(projectRoot, "src/components/SuccessForm.tsx"), "utf8");
   assert.match(successFormTsx, /name="website"[\s\S]*position:\s*"absolute"[\s\S]*clip:\s*"rect\(0,\s*0,\s*0,\s*0\)"/, "Honeypot input has inline position: absolute clipping to protect document width");
 
+  // 6. Mobile UI/UX audit regression safeguards (viewport-fit, landscape, 320px overflow, touch targets, Admin mobile)
+  const indexHtml = await readFile(path.join(projectRoot, "index.html"), "utf8");
+  assert.match(indexHtml, /viewport-fit=cover/i, "index.html enables viewport-fit=cover for mobile safe-area insets");
+
+  const ukUsedCss = await readFile(path.join(projectRoot, "src/styles/uk-used-marketplace.css"), "utf8");
+  assert.match(ukUsedCss, /@media \(max-width:\s*820px\)[\s\S]*\.bsg-ukused-controls-band\s*\{[\s\S]*position:\s*static;/i, "UK Used filter band unsticks on mobile so it does not consume half the viewport");
+
+  assert.match(checkoutCss, /\.apple-checkout-step-num\s*\{[\s\S]*flex-shrink:\s*0;[\s\S]*white-space:\s*nowrap;/i, "Checkout step numbers never stack vertically on mobile");
+  assert.match(checkoutCss, /\.apple-checkout-option-cards\s*\{[\s\S]*minmax\(min\(240px,\s*100%\),\s*1fr\)/i, "Checkout/Trade-In option cards stay within 320px viewport width");
+  assert.match(checkoutCss, /\.trade-in-form-panel\s*\{/i, "Master Trade-In form panel uses responsive padding rules");
+
+  assert.match(checkoutCss, /\.bag-drawer-root,\s*\.apple-bag-drawer-root\s*\{[\s\S]*z-index:\s*1100;/i, "Bag drawer stacks cleanly above the global header");
+  assert.match(checkoutCss, /@media \(max-height:\s*540px\)[\s\S]*\.bag-drawer,\s*\.apple-bag-drawer\s*\{[\s\S]*overflow-y:\s*auto;/i, "Bag drawer in apple-bag-checkout.css remains scrollable in landscape viewports");
+  assert.match(bagReviewCss, /@media \(max-height:\s*540px\)[\s\S]*\.bag-drawer\s*\{[\s\S]*overflow-y:\s*auto;/i, "Bag drawer remains scrollable in landscape viewports");
+
+  assert.match(buyExpCss, /\.apple-buy-lightbox-dialog\s*\{[\s\S]*max-height:\s*92dvh;/i, "Buy gallery lightbox respects dynamic viewport height");
+  assert.match(buyExpCss, /@media \(max-height:\s*540px\)[\s\S]*\.apple-buy-lightbox-stage/i, "Buy gallery lightbox adapts cleanly to landscape viewports");
+  assert.match(buyExpCss, /\.apple-buy-cards-grid\s*\{[\s\S]*minmax\(min\(220px,\s*100%\),\s*1fr\)/i, "Buy option card grid prevents 320px horizontal overflow");
+  assert.match(buyExpCss, /\.apple-buy-swatch-btn::after\s*\{[\s\S]*inset:\s*-6px;/i, "Color swatches provide >=44px touch target hit area");
+
+  const iphoneCss = await readFile(path.join(projectRoot, "src/styles/iphone-page.css"), "utf8");
+  assert.match(iphoneCss, /@media \(max-width:\s*768px\)[\s\S]*\.iphone-chapter-paddle\s*\{[\s\S]*display:\s*none;/i, "iPhone chapter paddles hide on touch mobile to prevent label overlap");
+  const watchCss = await readFile(path.join(projectRoot, "src/styles/watch-page.css"), "utf8");
+  assert.match(watchCss, /@media \(max-width:\s*768px\)[\s\S]*\.watch-chapter-paddle\s*\{[\s\S]*display:\s*none;/i, "Watch chapter paddles hide on touch mobile to prevent label overlap");
+
+  const mobilePremiumCss = await readFile(path.join(projectRoot, "src/styles/mobile-premium.css"), "utf8");
+  assert.match(mobilePremiumCss, /\.public-shell:has\(\.apple-buy-mobile-bar\)\s*\.floating-whatsapp/i, "Floating WhatsApp button yields to sticky Buy mobile bar");
+  assert.match(mobilePremiumCss, /\.public-shell:has\(\.bsg-cfg-mobile-bar\)\s*\.floating-whatsapp/i, "Floating WhatsApp button yields to sticky Configurator mobile bar");
+
+  const pdpTsx = await readFile(path.join(projectRoot, "src/pages/ProductDetailsPage.tsx"), "utf8");
+  assert.match(pdpTsx, /product\.batteryHealth\?\.trim\(\)\s*\|\|\s*"Confirm selected unit"/, "ProductDetailsPage falls back cleanly when batteryHealth is an empty string");
+
+  const bellTsx = await readFile(path.join(projectRoot, "src/admin/AdminNotificationBell.tsx"), "utf8");
+  assert.match(bellTsx, /-top-1 -right-1/, "Admin notification unread badge is offset outside the bell icon");
+  const inquiriesTsx = await readFile(path.join(projectRoot, "src/pages/admin/AdminInquiriesPage.tsx"), "utf8");
+  assert.match(inquiriesTsx, /data-testid="admin-inquiries-mobile-list"/, "Admin Service Requests renders a mobile-friendly card layout below md");
+
   console.log("Word-breaking, typography, and responsive safeguards passed successfully!");
 }

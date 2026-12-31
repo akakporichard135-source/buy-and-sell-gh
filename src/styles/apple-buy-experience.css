@@ -96,22 +96,32 @@
 
 @media (max-width: 640px) {
   .apple-buy-header-inner {
-    flex-wrap: wrap;
-    padding: 10px 16px;
-    gap: 6px 12px;
+    flex-wrap: nowrap;
+    padding: 8px 14px;
+    gap: 10px;
   }
 
   .apple-buy-header-title {
-    flex: 1 1 100%;
-    gap: 6px 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
   }
 
   .apple-buy-header-title h1 {
-    font-size: 1rem;
+    font-size: 0.94rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .apple-buy-header-badge,
+  .apple-buy-header-stock-badge {
+    display: none;
   }
 
   .apple-buy-header-price {
-    font-size: 0.92rem;
+    font-size: 0.88rem;
   }
 }
 
@@ -692,6 +702,8 @@
 .apple-buy-lightbox-dialog {
   width: min(920px, 100%);
   max-height: 92vh;
+  max-height: 92dvh;
+  overflow-y: auto;
   background: #ffffff;
   border-radius: 24px;
   padding: 18px 20px 20px;
@@ -771,6 +783,33 @@
   }
 }
 
+@media (max-height: 540px) {
+  .apple-buy-lightbox-overlay {
+    padding: 10px;
+  }
+  .apple-buy-lightbox-dialog {
+    max-height: 94dvh;
+    padding: 10px 14px 12px;
+    gap: 8px;
+    border-radius: 16px;
+  }
+  .apple-buy-lightbox-stage {
+    min-height: 150px;
+    max-height: 54dvh;
+    padding: 4px 40px;
+  }
+  .apple-buy-lightbox-img {
+    max-height: 50dvh;
+  }
+  .apple-buy-lightbox-thumbs {
+    padding-top: 0;
+  }
+  .apple-buy-lightbox-thumbs .apple-buy-thumb {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 /* --------------------------------------------------------------------------
    Right Column: Progressive Configuration Flow
    -------------------------------------------------------------------------- */
@@ -818,6 +857,7 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
+  scroll-margin-top: calc(var(--global-header-height, 44px) + 56px);
 }
 
 .apple-buy-step:first-of-type {
@@ -854,8 +894,14 @@
 /* Option Cards (1-col or 2-col grids) */
 .apple-buy-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .apple-buy-cards-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .apple-buy-cards-grid-single {
@@ -1030,6 +1076,13 @@
   transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   outline: none;
+}
+
+.apple-buy-swatch-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
 }
 
 .apple-buy-swatch-btn.has-border {
@@ -1276,10 +1329,10 @@
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid rgba(0, 0, 0, 0.1);
-  padding: 12px 20px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
 }
 
@@ -1311,13 +1364,17 @@
 }
 
 .apple-buy-mobile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   white-space: nowrap;
   word-break: keep-all;
-  padding: 10px 22px;
+  padding: 10px 20px;
   background: var(--brand-gold);
   color: #000000;
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   border-radius: 999px;
   border: none;
   cursor: pointer;

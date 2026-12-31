@@ -142,6 +142,7 @@ export function OffersPage() {
 
         {/* Filter Navigation */}
         <nav
+          className="offers-filter-nav"
           aria-label="Promotion categories"
           style={{
             maxWidth: 1080,

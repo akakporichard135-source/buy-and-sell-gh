@@ -650,6 +650,15 @@
     padding: 20px 16px;
   }
 
+  .service-booking-page form :is(input:not([type="file"]):not([type="hidden"]), select, textarea) {
+    font-size: 16px;
+  }
+
+  .service-booking-page form > .btn-primary {
+    width: 100%;
+    padding-inline: 16px;
+  }
+
   .service-action-cards {
     grid-template-columns: 1fr;
   }
@@ -663,5 +672,16 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .service-booking-page form > .btn-primary,
+  .service-experience-page form > .btn-primary {
+    width: 100%;
+    padding-inline: 12px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    word-break: keep-all;
   }
 }

@@ -468,21 +468,21 @@ export function AdminInquiriesPage({
       )}
 
       {/* Active vs Archived View Tabs */}
-      <div className="flex items-center justify-between border-b border-slate-200 pb-1">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setViewTab("active")}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            className={`shrink-0 whitespace-nowrap min-h-[40px] flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all ${
               viewTab === "active"
                 ? "bg-slate-900 text-white shadow-sm"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
             }`}
           >
-            <Inbox size={15} />
+            <Inbox size={15} className="shrink-0" />
             <span>Active Requests</span>
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[0.65rem] font-black ${
+              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[0.68rem] font-black leading-none ${
                 viewTab === "active" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
               }`}
             >
@@ -493,16 +493,16 @@ export function AdminInquiriesPage({
           <button
             type="button"
             onClick={() => setViewTab("archived")}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            className={`shrink-0 whitespace-nowrap min-h-[40px] flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all ${
               viewTab === "archived"
                 ? "bg-slate-900 text-white shadow-sm"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
             }`}
           >
-            <Archive size={15} />
+            <Archive size={15} className="shrink-0" />
             <span>Archived Requests</span>
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[0.65rem] font-black ${
+              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[0.68rem] font-black leading-none ${
                 viewTab === "archived" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
               }`}
             >
@@ -680,8 +680,123 @@ export function AdminInquiriesPage({
         )}
       </div>
 
-      {/* Requests Table */}
-      <div className="admin-table-shell">
+      {/* Mobile Card List (avoids wide horizontal table scrolling on phones) */}
+      <div className="md:hidden space-y-3" data-testid="admin-inquiries-mobile-list">
+        {loading ? (
+          <div className="admin-card py-10 text-center text-slate-500 text-sm">
+            <RefreshCw size={18} className="animate-spin inline-block mr-2 text-slate-400" />
+            Loading customer submissions from Supabase...
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="admin-card py-10 text-center text-slate-500 text-sm">
+            No {viewTab === "active" ? "active" : "archived"} customer requests found matching these filters.
+          </div>
+        ) : (
+          entries.map((item) => (
+            <article
+              key={`mobile-${item.legacy ? "legacy" : "db"}-${item.id}`}
+              className="admin-card space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono font-bold text-xs text-[#b17d12] tracking-tight break-all">
+                    {item.reference}
+                  </div>
+                  <div className="text-xs font-bold text-slate-700 mt-0.5">
+                    {serviceNames[item.service_type]}
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 whitespace-nowrap inline-block px-2.5 py-0.5 rounded-full text-[0.68rem] font-bold border ${
+                    statusBadgeStyles[item.status] || "bg-slate-100 text-slate-700 border-slate-200"
+                  }`}
+                >
+                  {item.status}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs border-t border-slate-100 pt-2">
+                <span className="font-bold text-slate-900">{item.customer_name}</span>
+                <span className="font-mono text-slate-500">{item.phone}</span>
+              </div>
+
+              <div className="text-xs text-slate-600">
+                {item.service_type === "installment" ? (
+                  <span>
+                    <strong className="text-slate-800">{item.details.model || "iPhone"}</strong>
+                    {item.details.budget ? ` • Budget: GH₵ ${item.details.budget}` : ""}
+                  </span>
+                ) : item.service_type === "trade-in" || item.service_type === "upgrade" ? (
+                  <span>
+                    <strong className="text-slate-800">
+                      {item.details.brand} {item.details.model}
+                    </strong>
+                    {item.details.replacement ? ` → ${item.details.replacement}` : ""}
+                  </span>
+                ) : (
+                  <strong className="text-slate-800">
+                    {item.details.model ||
+                      item.details.interest ||
+                      item.details.subject ||
+                      item.details.cardType ||
+                      "Service enquiry"}
+                  </strong>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <span className="text-[0.72rem] text-slate-500">
+                  {new Date(item.created_at).toLocaleString("en-GH", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => open(item)}
+                    className="admin-btn admin-btn-secondary admin-btn-sm text-xs font-bold"
+                  >
+                    View
+                  </button>
+                  {viewTab === "active" ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleArchive(item)}
+                      disabled={updating}
+                      className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-lg border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-600 hover:text-amber-700 transition"
+                      aria-label={`Archive ${item.reference}`}
+                    >
+                      <Archive size={15} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleRestore(item)}
+                      disabled={updating}
+                      className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-lg border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition"
+                      aria-label={`Restore ${item.reference}`}
+                    >
+                      <RotateCcw size={15} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => promptDelete(item)}
+                    className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-lg border border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-slate-500 hover:text-rose-700 transition"
+                    aria-label={`Permanently delete ${item.reference}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Requests Table */}
+      <div className="hidden md:block admin-table-shell">
         <div className="admin-table-scroll">
           <table className="admin-data-table">
             <thead>

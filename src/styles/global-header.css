@@ -242,10 +242,26 @@ html {
 
   .global-header-menu-btn {
     display: inline-flex !important;
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+  }
+
+  .global-header-icon-btn {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+  }
+
+  .global-header-badge {
+    top: 4px;
+    right: 3px;
   }
 
   .global-header-actions {
-    gap: 10px;
+    gap: 4px;
   }
 }
 
@@ -649,12 +665,15 @@ html {
   }
 
   .global-curtain-quick-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 42px;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Helvetica, Arial, sans-serif;
-    font-size: 13.5px;
+    font-size: 14px;
     font-weight: 500;
     color: #6e6e73;
     text-decoration: none;
-    padding: 4px 0;
+    padding: 6px 4px;
     transition: color 160ms ease;
   }
 

@@ -285,6 +285,18 @@
 .iphone-chapter-paddle.prev { left: 0; }
 .iphone-chapter-paddle.next { right: 0; }
 
+@media (max-width: 768px) {
+  .iphone-chapter-paddle {
+    display: none;
+  }
+
+  .iphone-chapter-track {
+    padding-right: 24px;
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
+}
+
 /* 3. Featured Hero Gallery Carousel (2 slides: iPhone 18 Pro + iPhone Duo) */
 .iphone-hero-gallery-section {
   background: var(--ip-bg);

@@ -218,6 +218,18 @@
 .watch-chapter-paddle.prev { left: 0; }
 .watch-chapter-paddle.next { right: 0; }
 
+@media (max-width: 768px) {
+  .watch-chapter-paddle {
+    display: none;
+  }
+
+  .watch-chapter-track {
+    padding-right: 24px;
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
+}
+
 /* Section Head */
 .watch-section-head {
   display: flex;

@@ -150,7 +150,7 @@ export function AdminLayout() {
         <div className="admin-sidebar-header">
           <Logo to="/admin" />
           <button
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 lg:hidden"
+            className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 lg:hidden"
             type="button"
             aria-label="Close admin menu"
             onClick={() => setMenuOpen(false)}
@@ -227,7 +227,7 @@ export function AdminLayout() {
         <header className="admin-topbar">
           <div className="flex items-center gap-3 min-w-0">
             <button
-              className="p-2 -ml-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden"
+              className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 -ml-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden shrink-0"
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMenuOpen(true)}
@@ -241,11 +241,11 @@ export function AdminLayout() {
             </div>
           </div>
 
-          <div className="admin-topbar-actions flex items-center gap-2">
+          <div className="admin-topbar-actions flex items-center gap-2 shrink-0">
             <AdminNotificationBell userId={session?.userId ?? "admin"} />
             <AdminOrderSoundButton enabled={soundEnabled} onToggle={toggleSound} />
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <span>Production Admin</span>
             </div>
           </div>

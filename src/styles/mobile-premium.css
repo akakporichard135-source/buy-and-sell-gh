@@ -1181,9 +1181,14 @@
     background: var(--brand-gold);
     font-size: 0.82rem;
     font-weight: 800;
+    white-space: nowrap;
+    word-break: keep-all;
+    flex-shrink: 0;
   }
 
-  .public-shell:has(.mobile-buy-bar) .floating-whatsapp {
+  .public-shell:has(.mobile-buy-bar) .floating-whatsapp,
+  .public-shell:has(.apple-buy-mobile-bar) .floating-whatsapp,
+  .public-shell:has(.bsg-cfg-mobile-bar) .floating-whatsapp {
     display: none;
   }
 
@@ -1590,6 +1595,37 @@
 
   .iphone18-launch-hero::before {
     background: linear-gradient(90deg, #000 0 43%, rgba(0, 0, 0, 0.5) 54%, transparent 72%);
+  }
+}
+
+@media (max-width: 900px) and (pointer: coarse) {
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .offers-filter-nav {
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 6px !important;
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+  }
+
+  .offers-filter-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .offers-filter-nav button {
+    flex: 0 0 auto;
+    min-height: 42px;
+    white-space: nowrap;
+    word-break: keep-all;
   }
 }
 

@@ -123,7 +123,7 @@ export function OthersPage() {
                     key={brandName}
                     type="button"
                     onClick={() => setSelectedBrand(brandName)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                    className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs font-medium transition-all ${
                       isActive
                         ? "bg-[#1d1d1f] text-white shadow-xs"
                         : "bg-white border border-[#d2d2d7] text-[#1d1d1f] hover:bg-[#f5f5f7]"
@@ -144,20 +144,21 @@ export function OthersPage() {
           {/* Marketplace Toolbar (Search & Sort) */}
           <div className="store-toolbar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-8">
             {/* Search Input */}
-            <div className="store-search-box relative flex-1 max-w-md flex items-center bg-[#f5f5f7] border border-transparent focus-within:border-[#1d1d1f]/20 rounded-xl px-3.5 py-2.5 transition-all">
-              <Search size={18} className="text-[#86868b] shrink-0 mr-2.5" />
+            <div className="store-search-wrap max-w-md w-full">
+              <Search size={18} className="store-search-icon" aria-hidden="true" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search products, brands, models..."
-                className="w-full bg-transparent text-sm text-[#1d1d1f] placeholder-[#86868b] outline-none"
+                aria-label="Search Others marketplace products"
+                className="store-search-input"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="text-[#86868b] hover:text-[#1d1d1f] p-1 ml-1"
+                  className="store-search-clear"
                   aria-label="Clear search"
                 >
                   <X size={16} />

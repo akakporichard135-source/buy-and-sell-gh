@@ -247,7 +247,7 @@ export function UkUsedMarketplacePage() {
                 type="search"
                 value={query}
                 onChange={(e) => updateParam("q", e.target.value)}
-                placeholder="Search UK Used model, storage, chip, or grade..."
+                placeholder="Search UK Used devices..."
                 aria-label="Search UK Used devices"
                 className="bsg-ukused-search-input"
                 data-testid="uk-used-search-input"

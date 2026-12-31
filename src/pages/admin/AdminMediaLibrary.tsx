@@ -965,18 +965,18 @@ export function AdminMediaLibrary({
           </div>
 
           {/* Search + Sort + Grid Density */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 sm:flex-none sm:w-64">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full xl:w-auto">
+            <div className="relative w-full sm:w-64 sm:flex-none">
               <Search
                 size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
               />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search title, filename, or alt..."
-                className="w-full pl-9 pr-8 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                className="w-full min-h-[40px] pl-9 pr-8 py-2 rounded-lg border border-slate-200 bg-white text-xs"
               />
               {searchQuery && (
                 <button
@@ -990,52 +990,54 @@ export function AdminMediaLibrary({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs">
-              <ArrowUpDown size={13} className="text-slate-400 shrink-0" />
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SortMode)}
-                aria-label="Sort media assets"
-                className="bg-transparent font-semibold text-slate-700 focus:outline-none text-xs"
-              >
-                <option value="newest">Newest First</option>
-                <option value="name-asc">Name (A → Z)</option>
-                <option value="category">Category</option>
-                <option value="in-use">In Use First</option>
-              </select>
-            </div>
+            <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
+              <div className="flex flex-1 sm:flex-none items-center gap-1.5 min-h-[40px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs">
+                <ArrowUpDown size={13} className="text-slate-400 shrink-0" />
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  aria-label="Sort media assets"
+                  className="w-full sm:w-auto bg-transparent font-semibold text-slate-700 focus:outline-none text-xs"
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="name-asc">Name (A → Z)</option>
+                  <option value="category">Category</option>
+                  <option value="in-use">In Use First</option>
+                </select>
+              </div>
 
-            <div
-              className="flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200"
-              role="group"
-              aria-label="Preview size"
-            >
-              <button
-                type="button"
-                onClick={() => setDensity("comfortable")}
-                className={`px-2 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 transition ${
-                  density === "comfortable"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-                title="Large previews"
+              <div
+                className="flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0"
+                role="group"
+                aria-label="Preview size"
               >
-                <LayoutGrid size={13} />
-                <span className="hidden sm:inline">Large</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDensity("compact")}
-                className={`px-2 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 transition ${
-                  density === "compact"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-                title="Compact grid"
-              >
-                <Grid size={13} />
-                <span className="hidden sm:inline">Compact</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setDensity("comfortable")}
+                  className={`min-h-[36px] min-w-[36px] justify-center px-2 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 transition ${
+                    density === "comfortable"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                  title="Large previews"
+                >
+                  <LayoutGrid size={14} />
+                  <span className="hidden sm:inline">Large</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDensity("compact")}
+                  className={`min-h-[36px] min-w-[36px] justify-center px-2 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 transition ${
+                    density === "compact"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                  title="Compact grid"
+                >
+                  <Grid size={14} />
+                  <span className="hidden sm:inline">Compact</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

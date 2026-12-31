@@ -569,8 +569,8 @@ export function ProductDetailsPage() {
               </>
             ) : isApplePhone ? (
               <>
-                <span><CheckCircle2 size={17} /> Battery health: {product.batteryHealth ?? "Confirm selected unit"}</span>
-                <span><CheckCircle2 size={17} /> Face ID: {product.faceIdStatus ?? "Confirm selected unit"}</span>
+                <span><CheckCircle2 size={17} /> Battery health: {product.batteryHealth?.trim() || "Confirm selected unit"}</span>
+                <span><CheckCircle2 size={17} /> Face ID: {product.faceIdStatus?.trim() || "Confirm selected unit"}</span>
                 <span>
                   <CheckCircle2 size={17} /> SIM:{" "}
                   {configured.variant?.simConfiguration
@@ -586,7 +586,7 @@ export function ProductDetailsPage() {
                       ]
                         .filter(Boolean)
                         .join(" · ")
-                    : product.simStatus ?? "Confirm selected unit"}
+                    : product.simStatus?.trim() || "Confirm selected unit"}
                 </span>
               </>
             ) : (

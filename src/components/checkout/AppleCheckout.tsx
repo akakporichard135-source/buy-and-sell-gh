@@ -130,9 +130,12 @@ export function AppleCheckout() {
     <div className="apple-checkout-page">
       <div className="apple-checkout-shell">
         {/* Minimalist Apple Checkout Header */}
-        <div className="apple-bag-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 8 }}>
+        <div
+          className="apple-bag-header"
+          style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 8, flexWrap: "wrap" }}>
               <Link to="/cart" className="apple-bag-action-btn">
                 <ChevronLeft size={16} /> Return to Bag
               </Link>
@@ -144,7 +147,7 @@ export function AppleCheckout() {
             <h1 className="apple-bag-heading">Checkout</h1>
             <p className="apple-bag-subtitle">Review your details and submit your order request directly to Buy &amp; Sell GH.</p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#2e7d32", fontSize: "0.85rem", fontWeight: 600 }}>
+          <div className="apple-checkout-secure-badge">
             <Lock size={15} /> Secure Offline Request
           </div>
         </div>

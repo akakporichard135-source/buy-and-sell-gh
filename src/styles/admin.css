@@ -1132,3 +1132,42 @@ label {
   word-break: normal;
   overflow-wrap: break-word;
 }
+
+.eyebrow-dark,
+.admin-subpanel-title,
+.admin-metric-label,
+.admin-shell [class*="uppercase"] {
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: none;
+}
+
+@media (max-width: 639px) {
+  .admin-drawer-header {
+    padding: 0.8rem 1rem;
+    gap: 0.5rem;
+  }
+
+  .admin-drawer-body {
+    padding: 1rem;
+    gap: 1rem;
+  }
+
+  .admin-drawer-footer {
+    padding: 0.85rem 1rem;
+    flex-wrap: wrap;
+  }
+
+  .admin-btn-sm {
+    min-height: 38px;
+    padding: 0.45rem 0.75rem;
+  }
+
+  .admin-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]), select, textarea) {
+    font-size: 16px;
+  }
+
+  .admin-search-input {
+    max-width: none;
+  }
+}

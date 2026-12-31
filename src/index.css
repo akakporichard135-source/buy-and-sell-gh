@@ -399,7 +399,10 @@ textarea {
   height: 72px;
   width: 84px;
   border-radius: 0.45rem;
-  object-fit: cover;
+  object-fit: contain;
+  background: #f8f8fa;
+  padding: 4px;
+  box-sizing: border-box;
 }
 
 .instant-search-empty-image {
@@ -4611,6 +4614,22 @@ input[type="file"]::file-selector-button {
     width: 64px;
   }
 
+  .instant-search-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .instant-search-actions button,
+  .instant-search-actions a {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0.5rem 0.9rem;
+    white-space: nowrap;
+    word-break: keep-all;
+  }
+
   .filter-drawer-actions {
     grid-template-columns: 1fr;
   }
@@ -4631,7 +4650,16 @@ input[type="file"]::file-selector-button {
   }
 
   .sticky-product-actions {
-    grid-template-columns: minmax(0, 1fr) minmax(7.75rem, auto);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  .sticky-product-actions .btn-primary,
+  .sticky-product-actions .btn-ghost {
+    white-space: nowrap !important;
+    word-break: keep-all !important;
+    flex-shrink: 0;
+    min-height: 44px;
   }
 
   .cart-toast {

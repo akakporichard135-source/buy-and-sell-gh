@@ -547,12 +547,12 @@ export function AdminOrdersPage() {
       )}
 
       {/* 2. Top-level View Tabs: Active Queue vs Archived Vault */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setViewTab("active")}
-            className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-xs font-bold min-h-[38px] transition-all flex items-center gap-2 ${
               viewTab === "active"
                 ? "bg-slate-900 text-white shadow-sm"
                 : "bg-slate-50 text-slate-600 hover:bg-slate-100"
@@ -565,7 +565,7 @@ export function AdminOrdersPage() {
           <button
             type="button"
             onClick={() => setViewTab("archived")}
-            className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-xs font-bold min-h-[38px] transition-all flex items-center gap-2 ${
               viewTab === "archived"
                 ? "bg-amber-600 text-white shadow-sm"
                 : "bg-slate-50 text-slate-600 hover:bg-slate-100"
@@ -577,11 +577,11 @@ export function AdminOrdersPage() {
         </div>
 
         {/* Genuine vs Test Filter */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setOrderCategory("genuine")}
-            className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`shrink-0 whitespace-nowrap min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               orderCategory === "genuine"
                 ? "bg-slate-800 text-white"
                 : "text-slate-600 hover:bg-slate-100"
@@ -592,7 +592,7 @@ export function AdminOrdersPage() {
           <button
             type="button"
             onClick={() => setOrderCategory("test")}
-            className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`shrink-0 whitespace-nowrap min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               orderCategory === "test"
                 ? "bg-slate-800 text-white"
                 : "text-slate-600 hover:bg-slate-100"
@@ -603,7 +603,7 @@ export function AdminOrdersPage() {
           <button
             type="button"
             onClick={() => setOrderCategory("all")}
-            className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`shrink-0 whitespace-nowrap min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               orderCategory === "all"
                 ? "bg-slate-800 text-white"
                 : "text-slate-600 hover:bg-slate-100"
@@ -639,8 +639,8 @@ export function AdminOrdersPage() {
         </div>
 
         <div className="w-full overflow-x-auto scrollbar-none pb-0.5" data-testid="admin-operational-filters">
-          <div className="flex items-center gap-1.5 min-w-max">
-            <span className="shrink-0 text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:min-w-max">
+            <span className="shrink-0 whitespace-nowrap text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">
               Queue:
             </span>
             {ADMIN_OPERATIONAL_FILTERS.map((f) => {
@@ -652,7 +652,7 @@ export function AdminOrdersPage() {
                   type="button"
                   data-testid={`admin-filter-${f.key}`}
                   onClick={() => setOperationalFilter(f.key)}
-                  className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold min-h-[38px] transition-all ${
                     active
                       ? "bg-slate-900 text-white shadow-sm"
                       : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"

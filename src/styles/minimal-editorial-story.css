@@ -1358,12 +1358,14 @@
     grid-row: 2;
     min-width: 0;
     width: 100%;
-    gap: 20px;
+    gap: 16px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding: 0 2px 6px;
+    padding: 0 24px 6px 2px;
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
   }
 
   .minimal-editorial-subnav-links::-webkit-scrollbar {
@@ -1422,5 +1424,22 @@
 
   .minimal-carousel-hint {
     display: none;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .minimal-editorial-hero {
+    gap: 14px;
+    padding: 20px 16px 22px;
+  }
+
+  .minimal-editorial-hero-image,
+  .minimal-editorial-hero-image.is-full-bleed {
+    width: auto;
+    max-width: min(100%, 760px);
+    height: auto;
+    max-height: 60dvh;
+    margin-inline: auto;
+    object-fit: contain;
   }
 }

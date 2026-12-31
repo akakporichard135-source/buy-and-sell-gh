@@ -548,7 +548,7 @@ export function BagDrawer() {
         </div>
 
         {effectiveItems.length > 0 && (
-          <div className="bag-drawer-footer" style={{ borderTop: "1px solid #e5e5ea", padding: "18px 20px 24px", background: "#fbfbfd" }}>
+          <div className="bag-drawer-footer">
             <div style={{ marginBottom: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
                 <span style={{ fontSize: "0.95rem", color: "#6e6e73" }}>Subtotal</span>

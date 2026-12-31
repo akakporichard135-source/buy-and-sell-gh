@@ -694,7 +694,7 @@ export function AdminOrderDetailPage() {
               <button
                 type="button"
                 onClick={() => scrollToSection("order-tradein-section")}
-                className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 font-semibold hover:bg-amber-100"
+                className="inline-flex items-center min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 font-semibold hover:bg-amber-100 whitespace-nowrap"
               >
                 Trade-In
               </button>
@@ -702,21 +702,21 @@ export function AdminOrderDetailPage() {
             <button
               type="button"
               onClick={() => scrollToSection("order-payment-section")}
-              className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200"
+              className="inline-flex items-center min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200 whitespace-nowrap"
             >
               Payment
             </button>
             <button
               type="button"
               onClick={() => scrollToSection("order-fulfilment-section")}
-              className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200"
+              className="inline-flex items-center min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200 whitespace-nowrap"
             >
               {order.customer.fulfilmentType === "delivery" ? "Fulfilment & Rider" : "Fulfilment"}
             </button>
             <button
               type="button"
               onClick={() => scrollToSection("order-timeline-section")}
-              className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200"
+              className="inline-flex items-center min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200 whitespace-nowrap"
             >
               History
             </button>

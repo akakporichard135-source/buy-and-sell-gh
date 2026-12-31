@@ -1753,6 +1753,18 @@
   transform: scale(1.05);
 }
 
+@media (max-width: 767px) {
+  .btn-store-card-primary {
+    min-height: 40px;
+    padding: 8px 16px;
+  }
+
+  .btn-store-card-cart {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 /* Load More / Empty States */
 .store-load-more {
   display: flex;
